@@ -1,0 +1,170 @@
+/**
+ * Schema SQL completo de Nexa POS.
+ * Cada sentencia usa CREATE TABLE IF NOT EXISTS para que la migración
+ * sea idempotente y segura de ejecutar en cada arranque de la aplicación.
+ *
+ * Tipos SQLite usados:
+ *   TEXT    → strings, UUIDs, fechas ISO-8601, enums
+ *   INTEGER → booleanos (0/1), conteos
+ *   REAL    → valores monetarios y tasas de cambio
+ */
+
+// --- Configuración del negocio y licencia ---
+const CREATE_BUSINESS_SETTINGS = `
+  CREATE TABLE IF NOT EXISTS business_settings (
+    id                  TEXT PRIMARY KEY,
+    business_name       TEXT NOT NULL,
+    rif                 TEXT NOT NULL,
+    tenant_id           TEXT NOT NULL,
+    license_key         TEXT NOT NULL,
+    license_mode        TEXT NOT NULL CHECK(license_mode IN ('FLAT', 'PER_NODE')),
+    max_nodes           INTEGER NOT NULL DEFAULT 1,
+    enable_credit_system INTEGER NOT NULL DEFAULT 0 CHECK(enable_credit_system IN (0, 1)),
+    enable_cloud_sync   INTEGER NOT NULL DEFAULT 0 CHECK(enable_cloud_sync IN (0, 1))
+  );
+`
+
+// --- Usuarios del sistema ---
+const CREATE_USERS = `
+  CREATE TABLE IF NOT EXISTS users (
+    id            TEXT PRIMARY KEY,
+    username      TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role          TEXT NOT NULL CHECK(role IN ('admin', 'cashier')),
+    p2p_token     TEXT
+  );
+`
+
+// --- Turnos de caja ---
+const CREATE_CASH_SHIFTS = `
+  CREATE TABLE IF NOT EXISTS cash_shifts (
+    id               TEXT PRIMARY KEY,
+    user_id          TEXT NOT NULL REFERENCES users(id),
+    opening_time     TEXT NOT NULL,
+    closing_time     TEXT,
+    opening_balance  REAL NOT NULL DEFAULT 0,
+    expected_balance REAL,
+    actual_balance   REAL,
+    status           TEXT NOT NULL CHECK(status IN ('open', 'closed'))
+  );
+`
+
+// --- Categorías jerárquicas de inventario (parent_id permite sub-categorías) ---
+const CREATE_CATEGORIES = `
+  CREATE TABLE IF NOT EXISTS categories (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    description TEXT,
+    parent_id   TEXT REFERENCES categories(id),
+    updated_at  TEXT NOT NULL
+  );
+`
+
+// --- Productos del inventario ---
+const CREATE_PRODUCTS = `
+  CREATE TABLE IF NOT EXISTS products (
+    id          TEXT PRIMARY KEY,
+    category_id TEXT NOT NULL REFERENCES categories(id),
+    barcode     TEXT UNIQUE,
+    name        TEXT NOT NULL,
+    unit_type   TEXT NOT NULL CHECK(unit_type IN ('unit', 'kg')),
+    price_usd   REAL NOT NULL DEFAULT 0,
+    stock       REAL NOT NULL DEFAULT 0
+  );
+`
+
+// --- Ventas (cabecera) ---
+const CREATE_SALES = `
+  CREATE TABLE IF NOT EXISTS sales (
+    id            TEXT PRIMARY KEY,
+    user_id       TEXT NOT NULL REFERENCES users(id),
+    shift_id      TEXT NOT NULL REFERENCES cash_shifts(id),
+    customer_id   TEXT REFERENCES customers(id),
+    total_usd     REAL NOT NULL DEFAULT 0,
+    exchange_rate REAL NOT NULL DEFAULT 1,
+    total_bs      REAL NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL
+  );
+`
+
+// --- Ítems de cada venta ---
+const CREATE_SALE_ITEMS = `
+  CREATE TABLE IF NOT EXISTS sale_items (
+    id          TEXT PRIMARY KEY,
+    sale_id     TEXT NOT NULL REFERENCES sales(id),
+    product_id  TEXT NOT NULL REFERENCES products(id),
+    quantity    REAL NOT NULL DEFAULT 1,
+    price_usd   REAL NOT NULL DEFAULT 0,
+    total_usd   REAL NOT NULL DEFAULT 0
+  );
+`
+
+// --- Pagos asociados a una venta (soporta pagos mixtos) ---
+const CREATE_SALE_PAYMENTS = `
+  CREATE TABLE IF NOT EXISTS sale_payments (
+    id             TEXT PRIMARY KEY,
+    sale_id        TEXT NOT NULL REFERENCES sales(id),
+    method         TEXT NOT NULL CHECK(method IN ('CASH_USD','CASH_BS','PAGO_MOVIL','ZELLE','CARD','CASHEA')),
+    amount_usd     REAL NOT NULL DEFAULT 0,
+    amount_bs      REAL NOT NULL DEFAULT 0,
+    exchange_rate  REAL NOT NULL DEFAULT 1,
+    reference_code TEXT,
+    created_at     TEXT NOT NULL
+  );
+`
+
+// --- Clientes (usan UUIDv5 basado en número de identificación para evitar duplicados offline) ---
+const CREATE_CUSTOMERS = `
+  CREATE TABLE IF NOT EXISTS customers (
+    id                    TEXT PRIMARY KEY,
+    identification_number TEXT NOT NULL UNIQUE,
+    full_name             TEXT NOT NULL
+  );
+`
+
+// --- Libro mayor de créditos (fiados) ---
+const CREATE_CUSTOMER_LEDGER = `
+  CREATE TABLE IF NOT EXISTS customer_ledger (
+    id            TEXT PRIMARY KEY,
+    customer_id   TEXT NOT NULL REFERENCES customers(id),
+    sale_id       TEXT REFERENCES sales(id),
+    user_id       TEXT NOT NULL REFERENCES users(id),
+    type          TEXT NOT NULL CHECK(type IN ('CHARGE', 'PAYMENT')),
+    amount_usd    REAL NOT NULL DEFAULT 0,
+    exchange_rate REAL NOT NULL DEFAULT 1
+  );
+`
+
+/**
+ * Lista ordenada de todas las sentencias de migración.
+ * El orden importa: las tablas referenciadas deben crearse antes que las que las referencian.
+ */
+export const MIGRATION_STATEMENTS = [
+  CREATE_BUSINESS_SETTINGS,
+  CREATE_USERS,
+  CREATE_CASH_SHIFTS,
+  CREATE_CATEGORIES,
+  CREATE_PRODUCTS,
+  CREATE_CUSTOMERS, // customers debe existir antes que sales (FK customer_id)
+  CREATE_SALES,
+  CREATE_SALE_ITEMS,
+  CREATE_SALE_PAYMENTS,
+  CREATE_CUSTOMER_LEDGER
+]
+
+/**
+ * Nombres de todas las tablas del schema, usados en los tests para verificar
+ * que la migración las creó correctamente.
+ */
+export const ALL_TABLE_NAMES = [
+  'business_settings',
+  'users',
+  'cash_shifts',
+  'categories',
+  'products',
+  'customers',
+  'sales',
+  'sale_items',
+  'sale_payments',
+  'customer_ledger'
+]

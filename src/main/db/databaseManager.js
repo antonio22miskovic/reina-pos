@@ -1,0 +1,118 @@
+import Database from 'better-sqlite3'
+import { join } from 'path'
+import { MIGRATION_STATEMENTS } from './schema'
+
+/**
+ * Nombre del archivo de base de datos en el directorio de datos del usuario.
+ * En producción se almacena en: %APPDATA%/nexa-pos/nexa.sqlite (Windows)
+ */
+const DB_FILENAME = 'nexa.sqlite'
+
+/**
+ * Resuelve la ruta por defecto usando app.getPath('userData') de Electron.
+ * Se encapsula en una función para que los tests puedan omitirla sin importar Electron.
+ * @returns {string} Ruta absoluta al archivo nexa.sqlite
+ */
+function getDefaultDbPath() {
+  // Importación dinámica para evitar que Electron se cargue en el entorno de tests
+  const { app } = require('electron')
+  return join(app.getPath('userData'), DB_FILENAME)
+}
+
+/**
+ * Singleton que administra la conexión a SQLite para todo el proceso principal.
+ * Se garantiza una única instancia activa durante el ciclo de vida de la app.
+ */
+class DatabaseManager {
+  constructor() {
+    // La instancia de better-sqlite3 se inicializa en connect()
+    this._db = null
+  }
+
+  /**
+   * Establece la conexión con la base de datos SQLite, aplica los PRAGMAs
+   * de configuración y ejecuta la migración del schema.
+   *
+   * @param {string} [dbPath] - Ruta opcional al archivo .sqlite.
+   *   Si se omite, usa app.getPath('userData'). Pasar ':memory:' en tests.
+   * @throws {Error} Si la ruta es inválida o la conexión falla.
+   */
+  connect(dbPath) {
+    // Validación estricta: si se provee una ruta debe ser un string no vacío
+    if (dbPath !== undefined && (typeof dbPath !== 'string' || dbPath.trim().length === 0)) {
+      throw new Error('La ruta de la base de datos debe ser un string no vacío.')
+    }
+
+    // Resuelve la ruta final: parámetro explícito o directorio de datos del usuario
+    const resolvedPath = dbPath !== undefined ? dbPath : getDefaultDbPath()
+
+    try {
+      // Abre (o crea) el archivo SQLite; verbose solo en desarrollo para no saturar logs
+      this._db = new Database(resolvedPath)
+
+      // Habilita WAL para permitir lecturas concurrentes sin bloquear escrituras
+      this._db.pragma('journal_mode = WAL')
+
+      // Activa la verificación de claves foráneas (SQLite las ignora por defecto)
+      this._db.pragma('foreign_keys = ON')
+
+      // Ejecuta todas las sentencias de migración dentro de una transacción atómica
+      this._runMigrations()
+    } catch (error) {
+      // Asegura que no quede una conexión parcial en caso de fallo
+      this._db = null
+      throw new Error(`Error al conectar con la base de datos: ${error.message}`)
+    }
+  }
+
+  /**
+   * Ejecuta todas las sentencias CREATE TABLE IF NOT EXISTS en una sola
+   * transacción para garantizar atomicidad: o se crean todas o ninguna.
+   * @private
+   */
+  _runMigrations() {
+    const migrate = this._db.transaction(() => {
+      for (const statement of MIGRATION_STATEMENTS) {
+        this._db.exec(statement)
+      }
+    })
+
+    migrate()
+  }
+
+  /**
+   * Retorna la instancia activa de better-sqlite3.
+   * @returns {import('better-sqlite3').Database}
+   * @throws {Error} Si se llama antes de connect().
+   */
+  getDb() {
+    if (!this._db) {
+      throw new Error('La base de datos no está inicializada. Llama a connect() primero.')
+    }
+    return this._db
+  }
+
+  /**
+   * Cierra la conexión de forma segura.
+   * Debe llamarse cuando la aplicación se cierra (evento 'before-quit').
+   */
+  close() {
+    if (this._db) {
+      this._db.close()
+      this._db = null
+    }
+  }
+
+  /**
+   * Indica si la conexión está activa.
+   * @returns {boolean}
+   */
+  get isConnected() {
+    return this._db !== null && this._db.open
+  }
+}
+
+// Exportamos la clase para poder instanciarla en los tests con ':memory:'
+// y el singleton para uso en el proceso principal de producción
+export { DatabaseManager }
+export const databaseManager = new DatabaseManager()

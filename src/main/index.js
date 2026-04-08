@@ -3,6 +3,7 @@ import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { getHardwareFingerprint } from './utils/hardware'
+import { databaseManager } from './db/databaseManager'
 
 function createWindow() {
   // Crea la ventana principal del navegador
@@ -71,6 +72,9 @@ app.whenReady().then(() => {
     }
   })
 
+  // Tarea 2: Inicializa la base de datos SQLite con WAL y ejecuta la migración del schema
+  databaseManager.connect()
+
   createWindow()
 
   // En macOS es común recrear la ventana al hacer clic en el ícono del dock
@@ -84,4 +88,9 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit()
   }
+})
+
+// Cierra la conexión SQLite de forma limpia antes de que el proceso termine
+app.on('before-quit', () => {
+  databaseManager.close()
 })
