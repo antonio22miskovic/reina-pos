@@ -2,9 +2,10 @@ import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { getHardwareFingerprint } from './utils/hardware'
 
 function createWindow() {
-  // Create the browser window.
+  // Crea la ventana principal del navegador
   const mainWindow = new BrowserWindow({
     width: 900,
     height: 670,
@@ -17,17 +18,18 @@ function createWindow() {
     }
   })
 
+  // Muestra la ventana solo cuando el contenido esté listo para evitar parpadeo
   mainWindow.on('ready-to-show', () => {
     mainWindow.show()
   })
 
+  // Abre los enlaces externos en el navegador del sistema, no dentro de Electron
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
     return { action: 'deny' }
   })
 
-  // HMR for renderer base on electron-vite cli.
-  // Load the remote URL for development or the local html file for production.
+  // En desarrollo carga la URL del servidor HMR de Vite; en producción carga el HTML compilado
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
@@ -35,40 +37,51 @@ function createWindow() {
   }
 }
 
-// This method will be called when Electron has finished
-// initialization and is ready to create browser windows.
-// Some APIs can only be used after this event occurs.
+// Se ejecuta cuando Electron termina su inicialización y está listo para crear ventanas
 app.whenReady().then(() => {
-  // Set app user model id for windows
+  // Establece el identificador del modelo de aplicación para Windows
   electronApp.setAppUserModelId('com.electron')
 
-  // Default open or close DevTools by F12 in development
-  // and ignore CommandOrControl + R in production.
-  // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
+  // Habilita atajos de teclado por defecto (F12 para DevTools, etc.) según el entorno
+  // Ver: https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  // IPC test
+  // Canal IPC de prueba heredado del boilerplate
   ipcMain.on('ping', () => console.log('pong'))
+
+  // Tarea 0: Canal IPC para obtener la huella de hardware.
+  // El handler no recibe parámetros del renderer; toda la lógica y validación
+  // ocurre en getHardwareFingerprint() dentro del proceso principal.
+  ipcMain.handle('get-hardware-id', async () => {
+    try {
+      const fingerprint = await getHardwareFingerprint()
+
+      // Verificación de salida: el hash SHA-256 siempre debe tener exactamente 64 caracteres hex
+      if (typeof fingerprint !== 'string' || fingerprint.length !== 64) {
+        throw new Error('La huella generada tiene un formato inválido.')
+      }
+
+      return { success: true, data: fingerprint }
+    } catch (error) {
+      // Registra el error en el proceso principal para diagnóstico
+      console.error('[get-hardware-id] Error al obtener la huella de hardware:', error)
+      return { success: false, error: error.message }
+    }
+  })
 
   createWindow()
 
+  // En macOS es común recrear la ventana al hacer clic en el ícono del dock
   app.on('activate', function () {
-    // On macOS it's common to re-create a window in the app when the
-    // dock icon is clicked and there are no other windows open.
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
 
-// Quit when all windows are closed, except on macOS. There, it's common
-// for applications and their menu bar to stay active until the user quits
-// explicitly with Cmd + Q.
+// Cierra la aplicación cuando todas las ventanas se cierran, excepto en macOS
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit()
   }
 })
-
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and require them here.
