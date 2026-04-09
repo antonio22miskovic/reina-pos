@@ -1,6 +1,28 @@
 import { ipcMain } from 'electron'
 import { v4 as uuidv4 } from 'uuid'
+import https from 'https'
+import axios from 'axios'
+import * as cheerio from 'cheerio'
 import { databaseManager } from '../db/databaseManager'
+
+/**
+ * Agente HTTPS que desactiva la validación de certificados SSL.
+ * Necesario porque el sitio del BCV tiene problemas crónicos con su certificado.
+ * SOLO se usa para este endpoint público de consulta de tasa.
+ */
+const INSECURE_HTTPS_AGENT = new https.Agent({ rejectUnauthorized: false })
+
+/**
+ * User-Agent de un navegador moderno para evitar bloqueos básicos por bot-detection.
+ */
+const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+
+/**
+ * Timeout máximo para la petición al BCV en milisegundos.
+ * Si el servidor no responde en este tiempo, se retorna error controlado.
+ */
+const BCV_REQUEST_TIMEOUT_MS = 10000
 
 /**
  * Registra todos los handlers IPC relacionados con configuración del sistema:
@@ -130,6 +152,65 @@ export function registerSettingsHandlers() {
       return { success: false, error: error.message }
     }
   })
+
+  // -------------------------------------------------------------------------
+  // settings:fetch-bcv-rate
+  // Hace scraping de la página oficial del BCV para obtener la tasa del dólar.
+  // NO guarda la tasa; solo la retorna para que el usuario la confirme.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('settings:fetch-bcv-rate', async () => {
+    return scrapeBcvRate()
+  })
+}
+
+/**
+ * Realiza el scraping de la tasa del dólar desde el sitio oficial del BCV.
+ * Función pura exportada para facilitar los tests unitarios sin ipcMain.
+ *
+ * @returns {Promise<{ success: true, data: number } | { success: false, error: string }>}
+ */
+export async function scrapeBcvRate() {
+  try {
+    // Petición GET con timeout estricto, SSL desactivado y User-Agent de navegador
+    const response = await axios.get('https://www.bcv.org.ve/', {
+      timeout: BCV_REQUEST_TIMEOUT_MS,
+      httpsAgent: INSECURE_HTTPS_AGENT,
+      headers: { 'User-Agent': BROWSER_USER_AGENT }
+    })
+
+    // Carga el HTML en cheerio para parsear el DOM
+    const $ = cheerio.load(response.data)
+
+    // El BCV publica la tasa del dólar dentro de #dolar > ... > strong
+    const rawText = $('#dolar strong').first().text().trim()
+
+    if (!rawText) {
+      return {
+        success: false,
+        error: 'No se pudo conectar con el BCV. Por favor, ingrese la tasa manualmente.'
+      }
+    }
+
+    // El BCV usa formato venezolano con coma decimal (ej. "36,5521")
+    // Reemplazamos la coma por punto antes de parsear a float
+    const rate = parseFloat(rawText.replace(',', '.'))
+
+    if (isNaN(rate) || rate <= 0) {
+      return {
+        success: false,
+        error: 'No se pudo conectar con el BCV. Por favor, ingrese la tasa manualmente.'
+      }
+    }
+
+    return { success: true, data: rate }
+  } catch (error) {
+    // Captura timeouts, errores de red y cualquier excepción inesperada
+    console.error('[settings:fetch-bcv-rate] Error al consultar el BCV:', error.message)
+    return {
+      success: false,
+      error: 'No se pudo conectar con el BCV. Por favor, ingrese la tasa manualmente.'
+    }
+  }
 }
 
 /**

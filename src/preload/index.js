@@ -55,6 +55,13 @@ const api = {
    */
   getRateHistory: (limit) => ipcRenderer.invoke('settings:get-rate-history', limit),
 
+  /**
+   * Tarea 4 Add-on: Obtiene la tasa oficial del BCV via scraping.
+   * No guarda nada; retorna el valor para que el usuario lo confirme.
+   * @returns {Promise<{ success: boolean, data?: number, error?: string }>}
+   */
+  fetchBcvRate: () => ipcRenderer.invoke('settings:fetch-bcv-rate'),
+
   // ── Tarea 5A: Categorías de inventario ──────────────────────────────────
 
   /**

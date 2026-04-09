@@ -1,7 +1,10 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { v4 as uuidv4 } from 'uuid'
 import { DatabaseManager } from '../../../src/main/db/databaseManager'
-import { validateRatePayload } from '../../../src/main/ipc/settingsHandlers'
+import { validateRatePayload, scrapeBcvRate } from '../../../src/main/ipc/settingsHandlers'
+
+// Mockeamos axios para aislar el scraper de la red real
+vi.mock('axios')
 
 /**
  * Tests de integración para la lógica de tasa de cambio.
@@ -134,5 +137,67 @@ describe('exchange_rates_history — auditoría', () => {
     const count = testDb.prepare('SELECT COUNT(*) as total FROM exchange_rates_history').get()
 
     expect(count.total).toBe(3)
+  })
+})
+
+// ─── Tests del scraper BCV ────────────────────────────────────────────────────
+
+describe('scrapeBcvRate', () => {
+  it('extrae, limpia y retorna la tasa correcta del HTML del BCV', async () => {
+    // Simula la respuesta HTML del BCV con el formato real del sitio
+    const mockHtml = `
+      <div id="dolar">
+        <div class="centrado">
+          <strong> 36,5521 </strong>
+        </div>
+      </div>
+    `
+
+    const axios = await import('axios')
+    axios.default.get = vi.fn().mockResolvedValue({ data: mockHtml })
+
+    const result = await scrapeBcvRate()
+
+    expect(result.success).toBe(true)
+    // Verifica que la coma fue reemplazada por punto y el valor es un float correcto
+    expect(result.data).toBe(36.5521)
+  })
+
+  it('retorna error controlado cuando axios lanza un timeout', async () => {
+    const axios = await import('axios')
+    // Simula un error de timeout de red
+    axios.default.get = vi.fn().mockRejectedValue(new Error('timeout of 10000ms exceeded'))
+
+    const result = await scrapeBcvRate()
+
+    expect(result.success).toBe(false)
+    expect(result.error).toBe(
+      'No se pudo conectar con el BCV. Por favor, ingrese la tasa manualmente.'
+    )
+  })
+
+  it('retorna error controlado cuando el HTML no contiene el elemento esperado', async () => {
+    // Simula un cambio en la estructura del HTML del BCV
+    const axios = await import('axios')
+    axios.default.get = vi.fn().mockResolvedValue({ data: '<html><body>Sin datos</body></html>' })
+
+    const result = await scrapeBcvRate()
+
+    expect(result.success).toBe(false)
+    expect(result.error).toBe(
+      'No se pudo conectar con el BCV. Por favor, ingrese la tasa manualmente.'
+    )
+  })
+
+  it('retorna error si el valor extraído no es un número válido', async () => {
+    // Simula HTML con texto no numérico en el elemento esperado
+    const axios = await import('axios')
+    axios.default.get = vi.fn().mockResolvedValue({
+      data: '<div id="dolar"><strong>N/A</strong></div>'
+    })
+
+    const result = await scrapeBcvRate()
+
+    expect(result.success).toBe(false)
   })
 })
