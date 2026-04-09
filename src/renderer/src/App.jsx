@@ -1,58 +1,44 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
+import { useAppStore } from './store/appStore'
+import SetupWizard from './components/SetupWizard'
+import LoginScreen from './components/LoginScreen'
 
-function App() {
-  const [hardwareId, setHardwareId] = useState(null)
-  const [error, setError] = useState(null)
+export default function App() {
+  const view = useAppStore((s) => s.view)
+  const setView = useAppStore((s) => s.setView)
 
   useEffect(() => {
-    // Al montar el componente solicita la huella de hardware al proceso principal.
-    // La respuesta es un objeto estructurado { success, data?, error? }
+    // Al arrancar, consulta al proceso principal si la app ya fue configurada.
+    // Según la respuesta, redirige al wizard o al login.
     window.api
-      .getHardwareId()
-      .then((response) => {
-        if (response.success) {
-          setHardwareId(response.data)
+      .checkSetupStatus()
+      .then((res) => {
+        if (res.success && res.data.isConfigured) {
+          setView('login')
         } else {
-          // El proceso principal reportó un error controlado
-          setError(response.error ?? 'Error desconocido al leer el hardware.')
+          setView('wizard')
         }
       })
-      .catch((err) => {
-        // Error inesperado en el canal IPC (ej. preload no disponible)
-        setError(err.message)
+      .catch(() => {
+        // Si el IPC falla, mostramos el wizard como fallback seguro
+        setView('wizard')
       })
-  }, [])
+  }, [setView])
 
-  return (
-    <div style={{ padding: '2rem', fontFamily: 'monospace' }}>
-      <h2>Nexa POS — Hardware Fingerprint</h2>
-
-      {/* Estado de carga mientras se calcula el hash */}
-      {!hardwareId && !error && <p>Calculando huella de hardware...</p>}
-
-      {/* Muestra el error si la lectura del hardware falla */}
-      {error && <p style={{ color: 'red' }}>Error: {error}</p>}
-
-      {/* Muestra el hash SHA-256 una vez obtenido */}
-      {hardwareId && (
-        <div>
-          <p>Hardware ID (SHA-256):</p>
-          <code
-            style={{
-              display: 'block',
-              background: '#1e1e1e',
-              color: '#4ec9b0',
-              padding: '1rem',
-              borderRadius: '6px',
-              wordBreak: 'break-all'
-            }}
-          >
-            {hardwareId}
-          </code>
+  // Pantalla de carga mientras se verifica el estado
+  if (view === 'loading') {
+    return (
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-slate-400 text-sm">Iniciando Nexa POS...</p>
         </div>
-      )}
-    </div>
-  )
-}
+      </div>
+    )
+  }
 
-export default App
+  if (view === 'wizard') return <SetupWizard />
+  if (view === 'login') return <LoginScreen />
+
+  return null
+}

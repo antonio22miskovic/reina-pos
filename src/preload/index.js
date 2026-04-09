@@ -9,10 +9,24 @@ import { electronAPI } from '@electron-toolkit/preload'
 const api = {
   /**
    * Tarea 0: Solicita la huella de hardware al proceso principal.
-   * No acepta parámetros externos; retorna la respuesta estructurada { success, data?, error? }.
+   * No acepta parámetros externos; retorna { success, data?, error? }.
    * @returns {Promise<{ success: boolean, data?: string, error?: string }>}
    */
-  getHardwareId: () => ipcRenderer.invoke('get-hardware-id')
+  getHardwareId: () => ipcRenderer.invoke('get-hardware-id'),
+
+  /**
+   * Tarea 2B: Verifica si la app ya fue configurada (existe registro en business_settings).
+   * @returns {Promise<{ success: boolean, data?: { isConfigured: boolean }, error?: string }>}
+   */
+  checkSetupStatus: () => ipcRenderer.invoke('check-setup-status'),
+
+  /**
+   * Tarea 2B: Guarda la configuración inicial del negocio y el usuario administrador.
+   * @param {{ licenseKey: string, businessName: string, rif: string,
+   *           enableCreditSystem: boolean, username: string, password: string }} payload
+   * @returns {Promise<{ success: boolean, error?: string }>}
+   */
+  saveInitialConfig: (payload) => ipcRenderer.invoke('save-initial-config', payload)
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.
