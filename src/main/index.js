@@ -5,6 +5,7 @@ import icon from '../../resources/icon.png?asset'
 import { getHardwareFingerprint } from './utils/hardware'
 import { databaseManager } from './db/databaseManager'
 import { registerSetupHandlers } from './ipc/setupHandlers'
+import { registerAuthHandlers } from './ipc/authHandlers'
 
 function createWindow() {
   // Crea la ventana principal del navegador
@@ -78,6 +79,9 @@ app.whenReady().then(() => {
 
   // Tarea 2B: Registra los handlers IPC del First-Run Wizard
   registerSetupHandlers()
+
+  // Tarea 3: Registra los handlers IPC de autenticación
+  registerAuthHandlers()
 
   createWindow()
 

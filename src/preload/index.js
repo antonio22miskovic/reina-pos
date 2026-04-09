@@ -26,7 +26,14 @@ const api = {
    *           enableCreditSystem: boolean, username: string, password: string }} payload
    * @returns {Promise<{ success: boolean, error?: string }>}
    */
-  saveInitialConfig: (payload) => ipcRenderer.invoke('save-initial-config', payload)
+  saveInitialConfig: (payload) => ipcRenderer.invoke('save-initial-config', payload),
+
+  /**
+   * Tarea 3: Autentica un usuario contra la base de datos.
+   * @param {{ username: string, password: string }} payload
+   * @returns {Promise<{ success: boolean, data?: { id, username, role }, error?: string }>}
+   */
+  login: (payload) => ipcRenderer.invoke('auth:login', payload)
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.

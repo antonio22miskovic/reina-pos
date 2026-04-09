@@ -55,14 +55,16 @@ export function registerSetupHandlers() {
 
       // Ejecuta ambos INSERTs dentro de una transacción atómica
       const insertAll = db.transaction(() => {
-        db.prepare(`
+        db.prepare(
+          `
           INSERT INTO business_settings
             (id, business_name, rif, tenant_id, license_key, license_mode,
              max_nodes, enable_credit_system, enable_cloud_sync)
           VALUES
             (@id, @business_name, @rif, @tenant_id, @license_key, @license_mode,
              @max_nodes, @enable_credit_system, @enable_cloud_sync)
-        `).run({
+        `
+        ).run({
           id: settingsId,
           business_name: payload.businessName.trim(),
           rif: payload.rif.trim().toUpperCase(),
@@ -74,10 +76,12 @@ export function registerSetupHandlers() {
           enable_cloud_sync: 0
         })
 
-        db.prepare(`
+        db.prepare(
+          `
           INSERT INTO users (id, username, password_hash, role, p2p_token)
           VALUES (@id, @username, @password_hash, @role, @p2p_token)
-        `).run({
+        `
+        ).run({
           id: adminId,
           username: payload.username.trim().toLowerCase(),
           password_hash: passwordHash,

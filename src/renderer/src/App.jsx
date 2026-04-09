@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useAppStore } from './store/appStore'
 import SetupWizard from './components/SetupWizard'
 import LoginScreen from './components/LoginScreen'
+import Dashboard from './components/Dashboard'
 
 export default function App() {
   const view = useAppStore((s) => s.view)
@@ -25,7 +26,7 @@ export default function App() {
       })
   }, [setView])
 
-  // Pantalla de carga mientras se verifica el estado
+  // Pantalla de carga mientras se verifica el estado inicial
   if (view === 'loading') {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
@@ -39,6 +40,7 @@ export default function App() {
 
   if (view === 'wizard') return <SetupWizard />
   if (view === 'login') return <LoginScreen />
+  if (view === 'dashboard') return <Dashboard />
 
   return null
 }
