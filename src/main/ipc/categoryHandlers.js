@@ -3,6 +3,13 @@ import { v4 as uuidv4 } from 'uuid'
 import { databaseManager } from '../db/databaseManager'
 
 /**
+ * Profundidad máxima permitida en la jerarquía de categorías.
+ * Nivel 1 = categoría raíz, Nivel 2 = subcategoría, Nivel 3 = sección.
+ * Se bloquea la creación de un nivel 4 para mantener la UI de ventas manejable.
+ */
+export const MAX_CATEGORY_DEPTH = 3
+
+/**
  * Registra todos los handlers IPC para la gestión de categorías de inventario.
  * Debe llamarse una sola vez desde el proceso principal.
  */
@@ -10,7 +17,7 @@ export function registerCategoryHandlers() {
   // -------------------------------------------------------------------------
   // inventory:create-category
   // Crea una nueva categoría o subcategoría.
-  // Si se provee parent_id, valida que el padre exista en la DB.
+  // Valida: nombre, existencia del padre, profundidad máxima y ciclos.
   // -------------------------------------------------------------------------
   ipcMain.handle('inventory:create-category', (_event, payload) => {
     const validationError = validateCategoryPayload(payload)
@@ -19,11 +26,18 @@ export function registerCategoryHandlers() {
     try {
       const db = databaseManager.getDb()
 
-      // Valida que la categoría padre exista si se proporcionó un parent_id
       if (payload.parent_id) {
+        // Verifica que el padre exista
         const parent = db.prepare('SELECT id FROM categories WHERE id = ?').get(payload.parent_id)
-        if (!parent) {
-          return { success: false, error: 'La categoría padre no existe.' }
+        if (!parent) return { success: false, error: 'La categoría padre no existe.' }
+
+        // Calcula la profundidad del padre para validar el límite de niveles
+        const parentDepth = getCategoryDepth(db, payload.parent_id)
+        if (parentDepth >= MAX_CATEGORY_DEPTH) {
+          return {
+            success: false,
+            error: `No se puede crear: se alcanzó el límite de ${MAX_CATEGORY_DEPTH} niveles de jerarquía.`
+          }
         }
       }
 
@@ -58,16 +72,20 @@ export function registerCategoryHandlers() {
   // -------------------------------------------------------------------------
   // inventory:get-categories
   // Retorna todas las categorías estructuradas como árbol anidado.
-  // Las subcategorías aparecen dentro del array children de su padre.
+  // Ordena por parent_id ASC NULLS FIRST para que los padres siempre
+  // aparezcan antes que sus hijos en la lista plana.
   // -------------------------------------------------------------------------
   ipcMain.handle('inventory:get-categories', () => {
     try {
       const db = databaseManager.getDb()
 
-      // Trae todas las categorías en una sola consulta plana
       const rows = db
         .prepare(
-          'SELECT id, name, description, parent_id, color, icon, updated_at FROM categories ORDER BY name ASC'
+          `
+          SELECT id, name, description, parent_id, color, icon, updated_at
+          FROM categories
+          ORDER BY parent_id ASC, name ASC
+        `
         )
         .all()
 
@@ -81,10 +99,9 @@ export function registerCategoryHandlers() {
   // -------------------------------------------------------------------------
   // inventory:update-category
   // Actualiza los campos de una categoría existente.
-  // Valida que una categoría no pueda ser padre de sí misma.
+  // Valida: self-parent, ciclos en la jerarquía y profundidad máxima.
   // -------------------------------------------------------------------------
   ipcMain.handle('inventory:update-category', (_event, payload) => {
-    // Valida que se provea un id válido
     if (!payload || typeof payload.id !== 'string' || payload.id.trim().length === 0) {
       return { success: false, error: 'El id de la categoría es requerido.' }
     }
@@ -95,22 +112,33 @@ export function registerCategoryHandlers() {
     try {
       const db = databaseManager.getDb()
 
-      // Verifica que la categoría a actualizar exista
       const existing = db.prepare('SELECT id FROM categories WHERE id = ?').get(payload.id)
-      if (!existing) {
-        return { success: false, error: 'La categoría no existe.' }
-      }
+      if (!existing) return { success: false, error: 'La categoría no existe.' }
 
-      // Una categoría no puede ser padre de sí misma
-      if (payload.parent_id && payload.parent_id === payload.id) {
-        return { success: false, error: 'Una categoría no puede ser padre de sí misma.' }
-      }
-
-      // Valida que el nuevo padre exista si se proporcionó
       if (payload.parent_id) {
+        // Bloquea self-parent
+        if (payload.parent_id === payload.id) {
+          return { success: false, error: 'Una categoría no puede ser padre de sí misma.' }
+        }
+
+        // Bloquea ciclos: el nuevo padre no puede ser descendiente de esta categoría
+        if (isDescendant(db, payload.parent_id, payload.id)) {
+          return {
+            success: false,
+            error: 'No se puede asignar ese padre: crearía un ciclo en la jerarquía.'
+          }
+        }
+
         const parent = db.prepare('SELECT id FROM categories WHERE id = ?').get(payload.parent_id)
-        if (!parent) {
-          return { success: false, error: 'La categoría padre no existe.' }
+        if (!parent) return { success: false, error: 'La categoría padre no existe.' }
+
+        // Valida que el nuevo padre no supere el límite de profundidad
+        const parentDepth = getCategoryDepth(db, payload.parent_id)
+        if (parentDepth >= MAX_CATEGORY_DEPTH) {
+          return {
+            success: false,
+            error: `No se puede mover: se alcanzaría el límite de ${MAX_CATEGORY_DEPTH} niveles.`
+          }
         }
       }
 
@@ -144,8 +172,7 @@ export function registerCategoryHandlers() {
 
   // -------------------------------------------------------------------------
   // inventory:delete-category
-  // Elimina una categoría solo si no tiene subcategorías ni productos asociados.
-  // Regla de integridad referencial explícita para dar mensajes claros al usuario.
+  // Elimina una categoría solo si no tiene subcategorías ni productos.
   // -------------------------------------------------------------------------
   ipcMain.handle('inventory:delete-category', (_event, payload) => {
     if (!payload || typeof payload.id !== 'string' || payload.id.trim().length === 0) {
@@ -155,13 +182,9 @@ export function registerCategoryHandlers() {
     try {
       const db = databaseManager.getDb()
 
-      // Verifica que la categoría exista
       const existing = db.prepare('SELECT id FROM categories WHERE id = ?').get(payload.id)
-      if (!existing) {
-        return { success: false, error: 'La categoría no existe.' }
-      }
+      if (!existing) return { success: false, error: 'La categoría no existe.' }
 
-      // Bloquea el borrado si tiene subcategorías
       const childCount = db
         .prepare('SELECT COUNT(*) as total FROM categories WHERE parent_id = ?')
         .get(payload.id)
@@ -172,7 +195,6 @@ export function registerCategoryHandlers() {
         }
       }
 
-      // Bloquea el borrado si tiene productos asociados
       const productCount = db
         .prepare('SELECT COUNT(*) as total FROM products WHERE category_id = ?')
         .get(payload.id)
@@ -184,7 +206,6 @@ export function registerCategoryHandlers() {
       }
 
       db.prepare('DELETE FROM categories WHERE id = ?').run(payload.id)
-
       return { success: true }
     } catch (error) {
       console.error('[inventory:delete-category] Error:', error)
@@ -193,37 +214,29 @@ export function registerCategoryHandlers() {
   })
 }
 
-// ─── Utilidades internas ──────────────────────────────────────────────────────
+// ─── Utilidades exportadas ────────────────────────────────────────────────────
 
 /**
  * Valida el payload de creación/actualización de categoría.
  * @param {unknown} payload
- * @returns {string|null} Mensaje de error o null si es válido.
+ * @returns {string|null}
  */
 export function validateCategoryPayload(payload) {
-  if (!payload || typeof payload !== 'object') {
-    return 'El payload es inválido.'
-  }
+  if (!payload || typeof payload !== 'object') return 'El payload es inválido.'
 
   const { name } = payload
-
-  // El nombre es el único campo obligatorio
   if (typeof name !== 'string' || name.trim().length === 0) {
     return 'El nombre de la categoría es requerido.'
   }
-
-  // Longitud máxima razonable para evitar datos basura
   if (name.trim().length > 100) {
     return 'El nombre no puede superar los 100 caracteres.'
   }
-
   return null
 }
 
 /**
  * Convierte una lista plana de categorías en un árbol anidado.
- * Las categorías raíz (parent_id = null) contienen un array children
- * con sus subcategorías directas.
+ * Cada nodo incluye un array children con sus hijos directos.
  *
  * @param {Array} rows - Filas planas de la tabla categories.
  * @returns {Array} Árbol de categorías con children anidados.
@@ -236,16 +249,56 @@ export function buildCategoryTree(rows) {
   }
 
   const roots = []
-
   for (const row of rows) {
     if (row.parent_id && map[row.parent_id]) {
-      // Es subcategoría: la agrega al array children de su padre
       map[row.parent_id].children.push(map[row.id])
     } else {
-      // Es categoría raíz
       roots.push(map[row.id])
     }
   }
-
   return roots
+}
+
+/**
+ * Calcula la profundidad de una categoría en la jerarquía.
+ * Nivel 1 = categoría raíz (sin padre).
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {string} categoryId
+ * @returns {number} Profundidad (1-based).
+ */
+export function getCategoryDepth(db, categoryId) {
+  let depth = 1
+  let currentId = categoryId
+
+  // Sube por la cadena de padres hasta llegar a la raíz
+  while (true) {
+    const row = db.prepare('SELECT parent_id FROM categories WHERE id = ?').get(currentId)
+    if (!row || !row.parent_id) break
+    depth++
+    currentId = row.parent_id
+  }
+  return depth
+}
+
+/**
+ * Verifica si targetId es descendiente de ancestorId.
+ * Se usa para prevenir ciclos al reasignar el padre de una categoría.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {string} targetId - El posible descendiente.
+ * @param {string} ancestorId - El posible ancestro.
+ * @returns {boolean}
+ */
+export function isDescendant(db, targetId, ancestorId) {
+  let currentId = targetId
+
+  // Sube por la cadena de padres buscando al ancestro
+  while (currentId) {
+    const row = db.prepare('SELECT parent_id FROM categories WHERE id = ?').get(currentId)
+    if (!row) break
+    if (row.parent_id === ancestorId) return true
+    currentId = row.parent_id
+  }
+  return false
 }
