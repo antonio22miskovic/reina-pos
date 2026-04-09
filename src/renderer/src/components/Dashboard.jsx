@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Layout from './Layout'
 import CurrencySettings from './CurrencySettings'
+import CategoryManager from './inventory/CategoryManager'
 import { useAppStore } from '../store/appStore'
 
 /**
@@ -32,6 +33,11 @@ export default function Dashboard() {
             Moneda / BCV
           </NavButton>
         )}
+        {currentUser?.role === 'admin' && (
+          <NavButton active={section === 'inventory'} onClick={() => setSection('inventory')}>
+            Inventario
+          </NavButton>
+        )}
       </nav>
 
       {/* Contenido de la sección activa */}
@@ -45,6 +51,7 @@ export default function Dashboard() {
       )}
 
       {section === 'currency' && <CurrencySettings />}
+      {section === 'inventory' && <CategoryManager />}
     </Layout>
   )
 }

@@ -53,7 +53,32 @@ const api = {
    * @param {number} [limit=5]
    * @returns {Promise<{ success: boolean, data?: Array, error?: string }>}
    */
-  getRateHistory: (limit) => ipcRenderer.invoke('settings:get-rate-history', limit)
+  getRateHistory: (limit) => ipcRenderer.invoke('settings:get-rate-history', limit),
+
+  // ── Tarea 5A: Categorías de inventario ──────────────────────────────────
+
+  /**
+   * Crea una nueva categoría o subcategoría.
+   * @param {{ name, description?, parent_id?, color?, icon? }} payload
+   */
+  createCategory: (payload) => ipcRenderer.invoke('inventory:create-category', payload),
+
+  /**
+   * Retorna todas las categorías en formato de árbol anidado.
+   */
+  getCategories: () => ipcRenderer.invoke('inventory:get-categories'),
+
+  /**
+   * Actualiza los campos de una categoría existente.
+   * @param {{ id, name, description?, parent_id?, color?, icon? }} payload
+   */
+  updateCategory: (payload) => ipcRenderer.invoke('inventory:update-category', payload),
+
+  /**
+   * Elimina una categoría si no tiene subcategorías ni productos asociados.
+   * @param {{ id: string }} payload
+   */
+  deleteCategory: (payload) => ipcRenderer.invoke('inventory:delete-category', payload)
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.

@@ -7,6 +7,7 @@ import { databaseManager } from './db/databaseManager'
 import { registerSetupHandlers } from './ipc/setupHandlers'
 import { registerAuthHandlers } from './ipc/authHandlers'
 import { registerSettingsHandlers } from './ipc/settingsHandlers'
+import { registerCategoryHandlers } from './ipc/categoryHandlers'
 
 function createWindow() {
   // Crea la ventana principal del navegador
@@ -86,6 +87,9 @@ app.whenReady().then(() => {
 
   // Tarea 4: Registra los handlers IPC de configuración (tasa de cambio BCV)
   registerSettingsHandlers()
+
+  // Tarea 5A: Registra los handlers IPC de categorías de inventario
+  registerCategoryHandlers()
 
   createWindow()
 

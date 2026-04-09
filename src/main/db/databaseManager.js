@@ -85,6 +85,16 @@ class DatabaseManager {
       if (!hasLastRate) {
         this._db.exec('ALTER TABLE business_settings ADD COLUMN last_rate REAL DEFAULT 0')
       }
+
+      // Migración incremental: agrega color e icon a categories si no existen.
+      const catColumns = this._db.pragma('table_info(categories)')
+      const catNames = catColumns.map((c) => c.name)
+      if (!catNames.includes('color')) {
+        this._db.exec("ALTER TABLE categories ADD COLUMN color TEXT DEFAULT '#6366f1'")
+      }
+      if (!catNames.includes('icon')) {
+        this._db.exec("ALTER TABLE categories ADD COLUMN icon TEXT DEFAULT '📦'")
+      }
     })
 
     migrate()
