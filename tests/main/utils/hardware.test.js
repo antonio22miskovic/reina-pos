@@ -11,7 +11,7 @@ vi.mock('systeminformation', () => ({
 
 // Importamos después del mock para que el módulo reciba la versión mockeada
 import si from 'systeminformation'
-import { getHardwareFingerprint } from './hardware'
+import { getHardwareFingerprint } from '../../../src/main/utils/hardware'
 
 beforeEach(() => {
   // Limpia el estado de los mocks entre cada prueba

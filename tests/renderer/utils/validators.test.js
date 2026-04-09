@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isValidVenezuelanRif, isValidPassword } from './validators'
+import { isValidVenezuelanRif, isValidPassword } from '../../../src/renderer/src/utils/validators'
 
 // ─── Tests del validador de RIF venezolano ────────────────────────────────────
 

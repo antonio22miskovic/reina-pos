@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { v4 as uuidv4 } from 'uuid'
-import { DatabaseManager } from '../db/databaseManager'
-import { validateRatePayload } from './settingsHandlers'
+import { DatabaseManager } from '../../../src/main/db/databaseManager'
+import { validateRatePayload } from '../../../src/main/ipc/settingsHandlers'
 
 /**
  * Tests de integración para la lógica de tasa de cambio.

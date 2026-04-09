@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import bcrypt from 'bcryptjs'
-import { DatabaseManager } from '../db/databaseManager'
-import { validateLoginPayload } from './authHandlers'
+import { DatabaseManager } from '../../../src/main/db/databaseManager'
+import { validateLoginPayload } from '../../../src/main/ipc/authHandlers'
 
 /**
  * Los tests de integración del handler usan una DB en memoria para aislar

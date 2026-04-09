@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatUSD, formatVES, toVES, toUSD } from './currency'
+import { formatUSD, formatVES, toVES, toUSD } from '../../../src/renderer/src/utils/currency'
 
 // ─── Tests de formatUSD ───────────────────────────────────────────────────────
 

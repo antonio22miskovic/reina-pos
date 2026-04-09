@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { DatabaseManager } from './databaseManager'
-import { ALL_TABLE_NAMES } from './schema'
+import { DatabaseManager } from '../../../src/main/db/databaseManager'
+import { ALL_TABLE_NAMES } from '../../../src/main/db/schema'
 
 /**
  * Todos los tests usan ':memory:' para no escribir archivos en disco
