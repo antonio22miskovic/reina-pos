@@ -135,6 +135,16 @@ const CREATE_CUSTOMER_LEDGER = `
   );
 `
 
+// --- Histórico de tasas de cambio BCV (auditoría completa) ---
+const CREATE_EXCHANGE_RATES_HISTORY = `
+  CREATE TABLE IF NOT EXISTS exchange_rates_history (
+    id         TEXT PRIMARY KEY,
+    rate       REAL NOT NULL CHECK(rate > 0),
+    user_id    TEXT NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL
+  );
+`
+
 /**
  * Lista ordenada de todas las sentencias de migración.
  * El orden importa: las tablas referenciadas deben crearse antes que las que las referencian.
@@ -149,7 +159,8 @@ export const MIGRATION_STATEMENTS = [
   CREATE_SALES,
   CREATE_SALE_ITEMS,
   CREATE_SALE_PAYMENTS,
-  CREATE_CUSTOMER_LEDGER
+  CREATE_CUSTOMER_LEDGER,
+  CREATE_EXCHANGE_RATES_HISTORY
 ]
 
 /**
@@ -166,5 +177,6 @@ export const ALL_TABLE_NAMES = [
   'sales',
   'sale_items',
   'sale_payments',
-  'customer_ledger'
+  'customer_ledger',
+  'exchange_rates_history'
 ]

@@ -33,7 +33,27 @@ const api = {
    * @param {{ username: string, password: string }} payload
    * @returns {Promise<{ success: boolean, data?: { id, username, role }, error?: string }>}
    */
-  login: (payload) => ipcRenderer.invoke('auth:login', payload)
+  login: (payload) => ipcRenderer.invoke('auth:login', payload),
+
+  /**
+   * Tarea 4: Actualiza la tasa de cambio BCV y registra en el histórico.
+   * @param {{ rate: number, userId: string }} payload
+   * @returns {Promise<{ success: boolean, data?: { id, rate, createdAt }, error?: string }>}
+   */
+  updateExchangeRate: (payload) => ipcRenderer.invoke('settings:update-exchange-rate', payload),
+
+  /**
+   * Tarea 4: Obtiene la tasa de cambio más reciente del histórico.
+   * @returns {Promise<{ success: boolean, data?: { rate, createdAt, updatedBy }, error?: string }>}
+   */
+  getCurrentRate: () => ipcRenderer.invoke('settings:get-current-rate'),
+
+  /**
+   * Tarea 4: Obtiene los últimos N registros del histórico de tasas.
+   * @param {number} [limit=5]
+   * @returns {Promise<{ success: boolean, data?: Array, error?: string }>}
+   */
+  getRateHistory: (limit) => ipcRenderer.invoke('settings:get-rate-history', limit)
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.

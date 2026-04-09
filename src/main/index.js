@@ -6,6 +6,7 @@ import { getHardwareFingerprint } from './utils/hardware'
 import { databaseManager } from './db/databaseManager'
 import { registerSetupHandlers } from './ipc/setupHandlers'
 import { registerAuthHandlers } from './ipc/authHandlers'
+import { registerSettingsHandlers } from './ipc/settingsHandlers'
 
 function createWindow() {
   // Crea la ventana principal del navegador
@@ -82,6 +83,9 @@ app.whenReady().then(() => {
 
   // Tarea 3: Registra los handlers IPC de autenticación
   registerAuthHandlers()
+
+  // Tarea 4: Registra los handlers IPC de configuración (tasa de cambio BCV)
+  registerSettingsHandlers()
 
   createWindow()
 

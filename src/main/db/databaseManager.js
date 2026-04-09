@@ -68,12 +68,22 @@ class DatabaseManager {
   /**
    * Ejecuta todas las sentencias CREATE TABLE IF NOT EXISTS en una sola
    * transacción para garantizar atomicidad: o se crean todas o ninguna.
+   * También aplica migraciones incrementales (ALTER TABLE) de forma segura.
    * @private
    */
   _runMigrations() {
     const migrate = this._db.transaction(() => {
       for (const statement of MIGRATION_STATEMENTS) {
         this._db.exec(statement)
+      }
+
+      // Migración incremental: agrega last_rate a business_settings si no existe.
+      // SQLite no soporta IF NOT EXISTS en ALTER TABLE, por eso verificamos
+      // primero en pragma table_info antes de intentar agregar la columna.
+      const columns = this._db.pragma('table_info(business_settings)')
+      const hasLastRate = columns.some((col) => col.name === 'last_rate')
+      if (!hasLastRate) {
+        this._db.exec('ALTER TABLE business_settings ADD COLUMN last_rate REAL DEFAULT 0')
       }
     })
 
