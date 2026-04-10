@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import PropTypes from 'prop-types'
 import { useAppStore } from '../../store/appStore'
 import { formatUSD, formatVES, toVES } from '../../utils/currency'
@@ -22,9 +22,8 @@ const EMPTY_FORM = {
 }
 
 /**
- * Aplana el árbol de categorías preservando la profundidad de cada nodo
- * para mostrar indentación visual en el selector del formulario.
- * Se define fuera del componente para evitar problemas de referencia en useCallback.
+ * Aplana el árbol de categorías preservando la profundidad de cada nodo.
+ * Definida fuera del componente para evitar problemas de referencia en useCallback.
  */
 function flattenCategoryTree(nodes, depth = 0) {
   const result = []
@@ -69,7 +68,7 @@ export default function ProductManager() {
   const currentRate = useAppStore((s) => s.currentRate)
 
   const [products, setProducts] = useState([])
-  const [categories, setCategories] = useState([]) // lista plana para el select
+  const [categories, setCategories] = useState([])
   const [form, setForm] = useState(EMPTY_FORM)
   const [editingId, setEditingId] = useState(null)
   const [showForm, setShowForm] = useState(false)
@@ -77,6 +76,19 @@ export default function ProductManager() {
   const [error, setError] = useState(null)
   const [deleteError, setDeleteError] = useState(null)
   const [search, setSearch] = useState('')
+
+  // Estado de duplicado: producto existente con el mismo barcode
+  const [duplicateProduct, setDuplicateProduct] = useState(null)
+  // Indica si se está consultando el barcode en la DB local
+  const [barcodeChecking, setBarcodeChecking] = useState(false)
+
+  // Refs para navegación por teclado sin re-renders
+  const nameRef = useRef(null)
+  const priceRef = useRef(null)
+  const minStockRef = useRef(null)
+
+  // Temporizador para debounce de la validación de barcode
+  const barcodeDebounceRef = useRef(null)
 
   const loadData = useCallback(async () => {
     const [prodRes, catRes] = await Promise.all([
@@ -91,14 +103,58 @@ export default function ProductManager() {
     loadData()
   }, [loadData])
 
+  /**
+   * Verifica en tiempo real si el barcode ya existe en la DB local.
+   * Usa debounce de 300ms para no saturar el IPC con cada tecla.
+   */
+  function checkBarcodeDebounced(barcode) {
+    clearTimeout(barcodeDebounceRef.current)
+    setDuplicateProduct(null)
+
+    if (!barcode.trim()) return
+
+    barcodeDebounceRef.current = setTimeout(async () => {
+      setBarcodeChecking(true)
+      const res = await window.api.getProductByBarcode({ barcode })
+      setBarcodeChecking(false)
+
+      if (res.success && res.data) {
+        // Si estamos editando el mismo producto, no es un duplicado real
+        if (editingId && res.data.id === editingId) return
+        setDuplicateProduct(res.data)
+      }
+    }, 300)
+  }
+
   function handleChange(field, value) {
     setForm((f) => ({ ...f, [field]: value }))
     setError(null)
+
+    // Dispara la validación de duplicado al cambiar el barcode
+    if (field === 'barcode') {
+      checkBarcodeDebounced(value)
+    }
+  }
+
+  /**
+   * Maneja el evento keyDown en el campo barcode.
+   * Los lectores de barras físicos envían Enter al terminar el escaneo.
+   * Al detectarlo, mueve el foco al campo nombre para agilizar el registro.
+   */
+  function handleBarcodeKeyDown(e) {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      // Si hay un duplicado, no avanzamos — el usuario debe decidir
+      if (duplicateProduct) return
+      // Mueve el foco al campo nombre para continuar el registro
+      nameRef.current?.focus()
+    }
   }
 
   function handleNew() {
     setEditingId(null)
     setForm(EMPTY_FORM)
+    setDuplicateProduct(null)
     setError(null)
     setShowForm(true)
   }
@@ -116,14 +172,21 @@ export default function ProductManager() {
       min_stock: String(product.min_stock ?? 5),
       status: product.status ?? 'active'
     })
+    setDuplicateProduct(null)
     setError(null)
     setShowForm(true)
+  }
+
+  // Abre el formulario en modo edición para el producto duplicado detectado
+  function handleEditDuplicate() {
+    if (duplicateProduct) handleEdit(duplicateProduct)
   }
 
   function handleCancel() {
     setShowForm(false)
     setEditingId(null)
     setForm(EMPTY_FORM)
+    setDuplicateProduct(null)
     setError(null)
   }
 
@@ -141,7 +204,12 @@ export default function ProductManager() {
     e.preventDefault()
     setError(null)
 
-    // Convierte los campos numéricos antes de enviar al IPC
+    // Bloquea el envío si hay un duplicado detectado
+    if (duplicateProduct && !editingId) {
+      setError('Este código de barras ya está registrado. Edita el producto existente.')
+      return
+    }
+
     const payload = {
       ...(editingId ? { id: editingId } : {}),
       category_id: form.category_id,
@@ -163,17 +231,16 @@ export default function ProductManager() {
       setShowForm(false)
       setEditingId(null)
       setForm(EMPTY_FORM)
+      setDuplicateProduct(null)
       await loadData()
     } else {
       setError(res.error ?? 'Error al guardar el producto.')
     }
   }
 
-  // Precio en Bs calculado en tiempo real desde el input de USD
   const priceUsdNum = parseFloat(form.price_usd) || 0
   const priceBs = toVES(priceUsdNum, currentRate.rate)
 
-  // Filtro de búsqueda por nombre o barcode
   const filtered = products.filter(
     (p) =>
       p.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -203,7 +270,6 @@ export default function ProductManager() {
         </button>
       </div>
 
-      {/* Error de borrado */}
       {deleteError && (
         <div className="p-3 bg-red-900/30 border border-red-700 rounded-lg">
           <p className="text-sm text-red-300">{deleteError}</p>
@@ -211,9 +277,8 @@ export default function ProductManager() {
       )}
 
       <div className={`grid gap-4 ${showForm ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'}`}>
-        {/* ── Tabla de productos ── */}
+        {/* ── Tabla ── */}
         <div className="bg-slate-800/50 border border-slate-700 rounded-xl overflow-hidden">
-          {/* Buscador */}
           <div className="px-4 py-3 border-b border-slate-700">
             <input
               type="text"
@@ -282,11 +347,7 @@ export default function ProductManager() {
                       <td className="px-4 py-3 text-center">
                         <span
                           className={`text-xs px-2 py-0.5 rounded-full font-medium
-                          ${
-                            p.status === 'active'
-                              ? 'bg-emerald-900/40 text-emerald-400'
-                              : 'bg-slate-700 text-slate-400'
-                          }`}
+                          ${p.status === 'active' ? 'bg-emerald-900/40 text-emerald-400' : 'bg-slate-700 text-slate-400'}`}
                         >
                           {p.status === 'active' ? 'Activo' : 'Inactivo'}
                         </span>
@@ -295,15 +356,13 @@ export default function ProductManager() {
                         <div className="flex gap-1 justify-end">
                           <button
                             onClick={() => handleEdit(p)}
-                            className="px-2 py-1 text-xs text-slate-300 hover:text-white
-                              hover:bg-slate-600 rounded transition-colors"
+                            className="px-2 py-1 text-xs text-slate-300 hover:text-white hover:bg-slate-600 rounded transition-colors"
                           >
                             Editar
                           </button>
                           <button
                             onClick={() => handleDelete(p)}
-                            className="px-2 py-1 text-xs text-red-400 hover:text-red-300
-                              hover:bg-red-900/30 rounded transition-colors"
+                            className="px-2 py-1 text-xs text-red-400 hover:text-red-300 hover:bg-red-900/30 rounded transition-colors"
                           >
                             ✕
                           </button>
@@ -325,29 +384,78 @@ export default function ProductManager() {
             </h3>
 
             <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-              {/* Nombre */}
+              {/* ── Barcode: autoFocus, Enter avanza al nombre ── */}
+              {/* tabIndex 1: primer campo — el lector de barras empieza aquí */}
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">
+                  Código de Barras
+                  {barcodeChecking && (
+                    <span className="ml-2 text-slate-500 normal-case">verificando...</span>
+                  )}
+                </label>
+                <input
+                  type="text"
+                  tabIndex={1}
+                  autoFocus
+                  value={form.barcode}
+                  onChange={(e) => handleChange('barcode', e.target.value)}
+                  onKeyDown={handleBarcodeKeyDown}
+                  placeholder="Escanea o escribe el código"
+                  className={`bg-slate-800 border rounded-lg px-3 py-2 text-white text-sm
+                    placeholder-slate-500 focus:outline-none focus:ring-2 transition-colors
+                    font-mono
+                    ${
+                      duplicateProduct
+                        ? 'border-amber-500 focus:ring-amber-500'
+                        : 'border-slate-600 focus:ring-indigo-500'
+                    }`}
+                />
+                {/* Aviso de duplicado con botón de acción directa */}
+                {duplicateProduct && (
+                  <div
+                    className="flex items-center justify-between p-2 bg-amber-900/30
+                    border border-amber-700 rounded-lg"
+                  >
+                    <p className="text-xs text-amber-300">
+                      ⚠️ Ya registrado:{' '}
+                      <span className="font-semibold">{duplicateProduct.name}</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleEditDuplicate}
+                      className="text-xs text-amber-300 hover:text-white underline ml-2 flex-shrink-0"
+                    >
+                      Editar existente
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* ── Nombre: tabIndex 2, recibe foco tras Enter en barcode ── */}
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">
                   Nombre *
                 </label>
                 <input
+                  ref={nameRef}
                   type="text"
+                  tabIndex={2}
                   value={form.name}
                   onChange={(e) => handleChange('name', e.target.value)}
                   placeholder="Ej: Harina PAN 1kg"
-                  autoFocus
                   className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2
                     text-white text-sm placeholder-slate-500 focus:outline-none
                     focus:ring-2 focus:ring-indigo-500 transition-colors"
                 />
               </div>
 
-              {/* Categoría con indentación jerárquica */}
+              {/* ── Categoría: tabIndex 3 ── */}
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">
                   Categoría *
                 </label>
                 <select
+                  tabIndex={3}
                   value={form.category_id}
                   onChange={(e) => handleChange('category_id', e.target.value)}
                   className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2
@@ -365,28 +473,13 @@ export default function ProductManager() {
                 </select>
               </div>
 
-              {/* Código de barras */}
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">
-                  Código de Barras
-                </label>
-                <input
-                  type="text"
-                  value={form.barcode}
-                  onChange={(e) => handleChange('barcode', e.target.value)}
-                  placeholder="Opcional — debe ser único"
-                  className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2
-                    text-white text-sm placeholder-slate-500 focus:outline-none
-                    focus:ring-2 focus:ring-indigo-500 transition-colors font-mono"
-                />
-              </div>
-
               {/* Tipo de unidad */}
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">
                   Tipo de Unidad *
                 </label>
                 <select
+                  tabIndex={4}
                   value={form.unit_type}
                   onChange={(e) => handleChange('unit_type', e.target.value)}
                   className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2
@@ -401,13 +494,15 @@ export default function ProductManager() {
                 </select>
               </div>
 
-              {/* Precio USD con conversión en tiempo real */}
+              {/* ── Precio USD: tabIndex 5, recibe foco tras Enter en barcode con datos ── */}
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">
                   Precio (USD) *
                 </label>
                 <input
+                  ref={priceRef}
                   type="number"
+                  tabIndex={5}
                   step="0.01"
                   min="0"
                   value={form.price_usd}
@@ -417,7 +512,6 @@ export default function ProductManager() {
                     text-white text-sm placeholder-slate-500 focus:outline-none
                     focus:ring-2 focus:ring-indigo-500 transition-colors"
                 />
-                {/* Conversión en tiempo real a Bs */}
                 {currentRate.rate > 0 && priceUsdNum > 0 && (
                   <p className="text-xs text-slate-400">
                     ≈ <span className="text-emerald-400 font-mono">{formatVES(priceBs)}</span> a
@@ -425,13 +519,11 @@ export default function ProductManager() {
                   </p>
                 )}
                 {currentRate.rate === 0 && (
-                  <p className="text-xs text-amber-500">
-                    ⚠️ Sin tasa BCV configurada — la conversión no está disponible
-                  </p>
+                  <p className="text-xs text-amber-500">⚠️ Sin tasa BCV configurada</p>
                 )}
               </div>
 
-              {/* Stock y Stock Mínimo en fila */}
+              {/* ── Stock y Stock Mínimo: tabIndex 6 y 7 ── */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">
@@ -439,6 +531,7 @@ export default function ProductManager() {
                   </label>
                   <input
                     type="number"
+                    tabIndex={6}
                     step="0.01"
                     min="0"
                     value={form.stock}
@@ -453,13 +546,23 @@ export default function ProductManager() {
                   <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">
                     Stock Mínimo ⚠️
                   </label>
+                  {/* tabIndex 7: último campo — Enter aquí envía el formulario */}
                   <input
+                    ref={minStockRef}
                     type="number"
+                    tabIndex={7}
                     step="1"
                     min="0"
                     value={form.min_stock}
                     onChange={(e) => handleChange('min_stock', e.target.value)}
                     placeholder="5"
+                    onKeyDown={(e) => {
+                      // Enter en el último campo envía el formulario automáticamente
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        handleSubmit(e)
+                      }
+                    }}
                     className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2
                       text-white text-sm placeholder-slate-500 focus:outline-none
                       focus:ring-2 focus:ring-indigo-500 transition-colors"
@@ -498,6 +601,7 @@ export default function ProductManager() {
                 </label>
                 <input
                   type="text"
+                  tabIndex={8}
                   value={form.description}
                   onChange={(e) => handleChange('description', e.target.value)}
                   placeholder="Opcional"
@@ -510,14 +614,26 @@ export default function ProductManager() {
               {error && <p className="text-sm text-red-400">{error}</p>}
 
               <div className="flex gap-3 pt-1">
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500
-                    text-white text-sm font-semibold transition-colors disabled:opacity-50"
-                >
-                  {isSubmitting ? 'Guardando...' : editingId ? 'Actualizar' : 'Crear'}
-                </button>
+                {/* Si hay duplicado, el botón principal cambia a "Editar Existente" */}
+                {duplicateProduct && !editingId ? (
+                  <button
+                    type="button"
+                    onClick={handleEditDuplicate}
+                    className="flex-1 py-2 rounded-lg bg-amber-600 hover:bg-amber-500
+                      text-white text-sm font-semibold transition-colors"
+                  >
+                    Editar Producto Existente
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500
+                      text-white text-sm font-semibold transition-colors disabled:opacity-50"
+                  >
+                    {isSubmitting ? 'Guardando...' : editingId ? 'Actualizar' : 'Crear'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleCancel}

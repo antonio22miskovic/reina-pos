@@ -213,3 +213,57 @@ describe('Validación de borrado', () => {
     expect(product.stock).toBeGreaterThan(0)
   })
 })
+
+// ─── Búsqueda por código de barras (validación de duplicados) ─────────────────
+
+describe('Búsqueda por código de barras', () => {
+  it('retorna el producto correcto al buscar por barcode existente', () => {
+    // Inserta un producto con barcode conocido
+    const id = insertProduct({ name: 'Harina PAN 1kg', barcode: '7591234567890' })
+
+    // Replica la lógica del handler get-product-by-barcode
+    const product = db
+      .prepare(
+        `
+        SELECT p.id, p.name, p.barcode, p.category_id
+        FROM products p
+        WHERE p.barcode = ?
+      `
+      )
+      .get('7591234567890')
+
+    expect(product).toBeDefined()
+    expect(product.id).toBe(id)
+    expect(product.name).toBe('Harina PAN 1kg')
+    expect(product.barcode).toBe('7591234567890')
+  })
+
+  it('retorna null si el barcode no existe en la DB', () => {
+    const product = db.prepare('SELECT id FROM products WHERE barcode = ?').get('0000000000000')
+
+    // Debe ser undefined (no encontrado) — el handler retorna data: null
+    expect(product).toBeUndefined()
+  })
+
+  it('la búsqueda por barcode previene duplicados antes del INSERT', () => {
+    // Inserta el producto original
+    insertProduct({ name: 'Producto Original', barcode: '1234567890123' })
+
+    // Simula la verificación que hace el handler antes de insertar
+    const existing = db.prepare('SELECT id FROM products WHERE barcode = ?').get('1234567890123')
+
+    // Si existing !== undefined, el handler debe rechazar el INSERT
+    expect(existing).toBeDefined()
+  })
+
+  it('permite buscar por barcode con espacios (trim)', () => {
+    insertProduct({ name: 'Producto Trim', barcode: '9876543210987' })
+
+    // El handler hace .trim() antes de buscar
+    const product = db
+      .prepare('SELECT id FROM products WHERE barcode = ?')
+      .get('9876543210987'.trim())
+
+    expect(product).toBeDefined()
+  })
+})

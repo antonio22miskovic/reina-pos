@@ -107,6 +107,13 @@ const api = {
    */
   deleteProduct: (payload) => ipcRenderer.invoke('inventory:delete-product', payload),
 
+  /**
+   * Busca un producto por código de barras exacto (validación en tiempo real).
+   * @param {{ barcode: string }} payload
+   * @returns {Promise<{ success: boolean, data?: Product|null, error?: string }>}
+   */
+  getProductByBarcode: (payload) => ipcRenderer.invoke('inventory:get-product-by-barcode', payload),
+
   // ── Tarea 7: Turnos de caja ──────────────────────────────────────────────
 
   /**

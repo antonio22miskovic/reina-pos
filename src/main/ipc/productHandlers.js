@@ -2,14 +2,7 @@ import { ipcMain } from 'electron'
 import { v4 as uuidv4 } from 'uuid'
 import { databaseManager } from '../db/databaseManager'
 
-/**
- * Tipos de unidad válidos para un producto.
- */
 const VALID_UNIT_TYPES = ['unit', 'kg', 'lt']
-
-/**
- * Estados válidos para un producto.
- */
 const VALID_STATUSES = ['active', 'inactive']
 
 /**
@@ -20,7 +13,6 @@ export function registerProductHandlers() {
   // -------------------------------------------------------------------------
   // inventory:save-product
   // Crea un producto nuevo o actualiza uno existente (upsert por id).
-  // Valida todos los campos antes de tocar la DB.
   // -------------------------------------------------------------------------
   ipcMain.handle('inventory:save-product', (_event, payload) => {
     const validationError = validateProductPayload(payload)
@@ -29,18 +21,15 @@ export function registerProductHandlers() {
     try {
       const db = databaseManager.getDb()
 
-      // Verifica que la categoría referenciada exista
       const category = db.prepare('SELECT id FROM categories WHERE id = ?').get(payload.category_id)
       if (!category) return { success: false, error: 'La categoría seleccionada no existe.' }
 
       const isUpdate = Boolean(payload.id)
 
       if (isUpdate) {
-        // Verifica que el producto a actualizar exista
         const existing = db.prepare('SELECT id FROM products WHERE id = ?').get(payload.id)
         if (!existing) return { success: false, error: 'El producto no existe.' }
 
-        // Verifica unicidad del barcode excluyendo el producto actual
         if (payload.barcode) {
           const duplicate = db
             .prepare('SELECT id FROM products WHERE barcode = ? AND id != ?')
@@ -119,8 +108,7 @@ export function registerProductHandlers() {
 
   // -------------------------------------------------------------------------
   // inventory:get-products
-  // Retorna todos los productos con JOIN a categories para traer category_name.
-  // Incluye el campo calculado is_low_stock para la alerta visual.
+  // Retorna todos los productos con JOIN a categories y campo is_low_stock.
   // -------------------------------------------------------------------------
   ipcMain.handle('inventory:get-products', () => {
     try {
@@ -129,29 +117,62 @@ export function registerProductHandlers() {
       const rows = db
         .prepare(
           `
-          SELECT
-            p.id,
-            p.category_id,
-            c.name        AS category_name,
-            p.barcode,
-            p.name,
-            p.description,
-            p.unit_type,
-            p.price_usd,
-            p.stock,
-            p.min_stock,
-            p.status,
-            CASE WHEN p.stock <= p.min_stock THEN 1 ELSE 0 END AS is_low_stock
-          FROM products p
-          LEFT JOIN categories c ON c.id = p.category_id
-          ORDER BY p.name ASC
-        `
+        SELECT
+          p.id,
+          p.category_id,
+          c.name        AS category_name,
+          p.barcode,
+          p.name,
+          p.description,
+          p.unit_type,
+          p.price_usd,
+          p.stock,
+          p.min_stock,
+          p.status,
+          CASE WHEN p.stock <= p.min_stock THEN 1 ELSE 0 END AS is_low_stock
+        FROM products p
+        LEFT JOIN categories c ON c.id = p.category_id
+        ORDER BY p.name ASC
+      `
         )
         .all()
 
       return { success: true, data: rows }
     } catch (error) {
       console.error('[inventory:get-products] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // inventory:get-product-by-barcode
+  // Busca un producto por su código de barras exacto.
+  // Usado para validación de duplicados en tiempo real en el formulario.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('inventory:get-product-by-barcode', (_event, payload) => {
+    if (!payload || typeof payload.barcode !== 'string' || !payload.barcode.trim()) {
+      return { success: false, error: 'El barcode es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+
+      const product = db
+        .prepare(
+          `
+        SELECT p.id, p.name, p.barcode, p.category_id, p.unit_type,
+               p.price_usd, p.stock, p.min_stock, p.status, p.description,
+               c.name AS category_name
+        FROM products p
+        LEFT JOIN categories c ON c.id = p.category_id
+        WHERE p.barcode = ?
+      `
+        )
+        .get(payload.barcode.trim())
+
+      return { success: true, data: product ?? null }
+    } catch (error) {
+      console.error('[inventory:get-product-by-barcode] Error:', error)
       return { success: false, error: error.message }
     }
   })
@@ -173,7 +194,6 @@ export function registerProductHandlers() {
         .get(payload.id)
       if (!product) return { success: false, error: 'El producto no existe.' }
 
-      // Bloquea el borrado si el producto tiene stock disponible
       if (product.stock > 0) {
         return {
           success: false,
@@ -195,7 +215,7 @@ export function registerProductHandlers() {
 /**
  * Valida el payload de creación/actualización de producto.
  * @param {unknown} payload
- * @returns {string|null} Mensaje de error o null si es válido.
+ * @returns {string|null}
  */
 export function validateProductPayload(payload) {
   if (!payload || typeof payload !== 'object') return 'El payload es inválido.'
@@ -220,8 +240,6 @@ export function validateProductPayload(payload) {
   if (typeof stock !== 'number' || !isFinite(stock) || stock < 0) {
     return 'El stock debe ser un número mayor o igual a cero.'
   }
-
-  // min_stock es opcional pero si se provee debe ser un número >= 0
   if (payload.min_stock !== undefined) {
     if (
       typeof payload.min_stock !== 'number' ||
@@ -231,8 +249,6 @@ export function validateProductPayload(payload) {
       return 'El stock mínimo debe ser un número mayor o igual a cero.'
     }
   }
-
-  // status es opcional pero si se provee debe ser válido
   if (payload.status !== undefined && !VALID_STATUSES.includes(payload.status)) {
     return `El estado debe ser uno de: ${VALID_STATUSES.join(', ')}.`
   }
