@@ -8,6 +8,7 @@ import { registerSetupHandlers } from './ipc/setupHandlers'
 import { registerAuthHandlers } from './ipc/authHandlers'
 import { registerSettingsHandlers } from './ipc/settingsHandlers'
 import { registerCategoryHandlers } from './ipc/categoryHandlers'
+import { registerProductHandlers } from './ipc/productHandlers'
 
 function createWindow() {
   // Crea la ventana principal del navegador
@@ -90,6 +91,9 @@ app.whenReady().then(() => {
 
   // Tarea 5A: Registra los handlers IPC de categorías de inventario
   registerCategoryHandlers()
+
+  // Tarea 5B: Registra los handlers IPC de productos
+  registerProductHandlers()
 
   createWindow()
 

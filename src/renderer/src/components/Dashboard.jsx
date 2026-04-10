@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Layout from './Layout'
 import CurrencySettings from './CurrencySettings'
 import CategoryManager from './inventory/CategoryManager'
+import ProductManager from './inventory/ProductManager'
 import { useAppStore } from '../store/appStore'
 
 /**
@@ -35,7 +36,12 @@ export default function Dashboard() {
         )}
         {currentUser?.role === 'admin' && (
           <NavButton active={section === 'inventory'} onClick={() => setSection('inventory')}>
-            Inventario
+            Categorías
+          </NavButton>
+        )}
+        {currentUser?.role === 'admin' && (
+          <NavButton active={section === 'products'} onClick={() => setSection('products')}>
+            Productos
           </NavButton>
         )}
       </nav>
@@ -52,6 +58,7 @@ export default function Dashboard() {
 
       {section === 'currency' && <CurrencySettings />}
       {section === 'inventory' && <CategoryManager />}
+      {section === 'products' && <ProductManager />}
     </Layout>
   )
 }

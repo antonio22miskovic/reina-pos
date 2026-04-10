@@ -95,6 +95,19 @@ class DatabaseManager {
       if (!catNames.includes('icon')) {
         this._db.exec("ALTER TABLE categories ADD COLUMN icon TEXT DEFAULT '📦'")
       }
+
+      // Migración incremental: agrega columnas nuevas a products (Tarea 5B).
+      const prodColumns = this._db.pragma('table_info(products)')
+      const prodNames = prodColumns.map((c) => c.name)
+      if (!prodNames.includes('description')) {
+        this._db.exec('ALTER TABLE products ADD COLUMN description TEXT')
+      }
+      if (!prodNames.includes('min_stock')) {
+        this._db.exec('ALTER TABLE products ADD COLUMN min_stock REAL NOT NULL DEFAULT 5')
+      }
+      if (!prodNames.includes('status')) {
+        this._db.exec("ALTER TABLE products ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
+      }
     })
 
     migrate()

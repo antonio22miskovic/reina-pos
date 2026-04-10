@@ -85,7 +85,27 @@ const api = {
    * Elimina una categoría si no tiene subcategorías ni productos asociados.
    * @param {{ id: string }} payload
    */
-  deleteCategory: (payload) => ipcRenderer.invoke('inventory:delete-category', payload)
+  deleteCategory: (payload) => ipcRenderer.invoke('inventory:delete-category', payload),
+
+  // ── Tarea 5B: Productos ──────────────────────────────────────────────────
+
+  /**
+   * Crea o actualiza un producto (upsert por id).
+   * @param {{ id?, category_id, barcode?, name, description?, unit_type,
+   *           price_usd, stock, min_stock?, status? }} payload
+   */
+  saveProduct: (payload) => ipcRenderer.invoke('inventory:save-product', payload),
+
+  /**
+   * Retorna todos los productos con category_name y campo is_low_stock.
+   */
+  getProducts: () => ipcRenderer.invoke('inventory:get-products'),
+
+  /**
+   * Elimina un producto solo si su stock es 0.
+   * @param {{ id: string }} payload
+   */
+  deleteProduct: (payload) => ipcRenderer.invoke('inventory:delete-product', payload)
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.
