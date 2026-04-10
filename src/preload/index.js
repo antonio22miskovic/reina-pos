@@ -105,7 +105,28 @@ const api = {
    * Elimina un producto solo si su stock es 0.
    * @param {{ id: string }} payload
    */
-  deleteProduct: (payload) => ipcRenderer.invoke('inventory:delete-product', payload)
+  deleteProduct: (payload) => ipcRenderer.invoke('inventory:delete-product', payload),
+
+  // ── Tarea 7: Turnos de caja ──────────────────────────────────────────────
+
+  /**
+   * Obtiene el turno activo del usuario (status = 'open').
+   * @param {{ userId: string }} payload
+   */
+  getActiveShift: (payload) => ipcRenderer.invoke('shifts:get-active', payload),
+
+  /**
+   * Abre un nuevo turno de caja.
+   * @param {{ userId: string, initialCashUsd?: number, initialCashVes?: number }} payload
+   */
+  openShift: (payload) => ipcRenderer.invoke('shifts:open', payload),
+
+  /**
+   * Cierra el turno activo del usuario.
+   * @param {{ shiftId: string, userId: string, finalCashUsd?: number,
+   *           finalCashVes?: number, notes?: string }} payload
+   */
+  closeShift: (payload) => ipcRenderer.invoke('shifts:close', payload)
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.

@@ -2,7 +2,8 @@ import { create } from 'zustand'
 
 /**
  * Store global de la aplicación.
- * Controla la vista activa, el usuario autenticado y la tasa de cambio activa.
+ * Controla la vista activa, el usuario autenticado, la tasa de cambio
+ * y el turno de caja activo.
  *
  * Vistas posibles:
  *   'loading'   → verificando estado de configuración al arrancar
@@ -10,7 +11,7 @@ import { create } from 'zustand'
  *   'login'     → app configurada, mostrando pantalla de login
  *   'dashboard' → usuario autenticado, mostrando el sistema principal
  */
-export const useAppStore = create((set) => ({
+export const useAppStore = create((set, get) => ({
   // Vista actual de la aplicación
   view: 'loading',
 
@@ -20,26 +21,45 @@ export const useAppStore = create((set) => ({
   // Tasa de cambio BCV activa; se carga al entrar al dashboard
   currentRate: { rate: 0, createdAt: null, updatedBy: null },
 
+  // Turno de caja activo; null si no hay turno abierto
+  activeShift: null,
+
   // Cambia la vista activa
   setView: (view) => set({ view }),
 
   // Guarda el usuario autenticado y redirige al dashboard
   login: (user) => set({ currentUser: user, view: 'dashboard' }),
 
-  // Limpia la sesión y regresa a la pantalla de login
-  logout: () => set({ currentUser: null, view: 'login' }),
+  // Limpia la sesión, el turno activo y regresa al login
+  logout: () => set({ currentUser: null, activeShift: null, view: 'login' }),
 
-  // Actualiza la tasa de cambio en el store desde cualquier componente
+  // Actualiza la tasa de cambio en el store
   setCurrentRate: (rateData) => set({ currentRate: rateData }),
+
+  // Actualiza el turno activo en el store
+  setActiveShift: (shift) => set({ activeShift: shift }),
 
   /**
    * Carga la tasa de cambio actual desde el proceso principal via IPC.
-   * Se llama al montar el Dashboard y después de cada actualización.
    */
   fetchCurrentRate: async () => {
     const response = await window.api.getCurrentRate()
     if (response.success) {
       set({ currentRate: response.data })
+    }
+  },
+
+  /**
+   * Consulta si el usuario actual tiene un turno abierto y lo guarda en el store.
+   * Se llama al montar el Dashboard.
+   */
+  fetchActiveShift: async () => {
+    const { currentUser } = get()
+    if (!currentUser) return
+
+    const response = await window.api.getActiveShift({ userId: currentUser.id })
+    if (response.success) {
+      set({ activeShift: response.data })
     }
   }
 }))

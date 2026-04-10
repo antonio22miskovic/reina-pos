@@ -108,6 +108,27 @@ class DatabaseManager {
       if (!prodNames.includes('status')) {
         this._db.exec("ALTER TABLE products ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
       }
+
+      // Migración incremental: agrega columnas nuevas a cash_shifts (Tarea 7).
+      // La tabla original usa opening_time/closing_time/opening_balance.
+      // Agregamos los campos de moneda dual y notas para el cierre.
+      const shiftColumns = this._db.pragma('table_info(cash_shifts)')
+      const shiftNames = shiftColumns.map((c) => c.name)
+      if (!shiftNames.includes('initial_cash_usd')) {
+        this._db.exec('ALTER TABLE cash_shifts ADD COLUMN initial_cash_usd REAL NOT NULL DEFAULT 0')
+      }
+      if (!shiftNames.includes('initial_cash_ves')) {
+        this._db.exec('ALTER TABLE cash_shifts ADD COLUMN initial_cash_ves REAL NOT NULL DEFAULT 0')
+      }
+      if (!shiftNames.includes('final_cash_usd')) {
+        this._db.exec('ALTER TABLE cash_shifts ADD COLUMN final_cash_usd REAL')
+      }
+      if (!shiftNames.includes('final_cash_ves')) {
+        this._db.exec('ALTER TABLE cash_shifts ADD COLUMN final_cash_ves REAL')
+      }
+      if (!shiftNames.includes('notes')) {
+        this._db.exec('ALTER TABLE cash_shifts ADD COLUMN notes TEXT')
+      }
     })
 
     migrate()

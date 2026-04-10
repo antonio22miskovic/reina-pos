@@ -9,6 +9,7 @@ import { registerAuthHandlers } from './ipc/authHandlers'
 import { registerSettingsHandlers } from './ipc/settingsHandlers'
 import { registerCategoryHandlers } from './ipc/categoryHandlers'
 import { registerProductHandlers } from './ipc/productHandlers'
+import { registerShiftHandlers } from './ipc/shiftHandlers'
 
 function createWindow() {
   // Crea la ventana principal del navegador
@@ -94,6 +95,9 @@ app.whenReady().then(() => {
 
   // Tarea 5B: Registra los handlers IPC de productos
   registerProductHandlers()
+
+  // Tarea 7: Registra los handlers IPC de turnos de caja
+  registerShiftHandlers()
 
   createWindow()
 
