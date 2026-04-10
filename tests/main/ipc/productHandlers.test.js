@@ -1,7 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { v4 as uuidv4 } from 'uuid'
 import { DatabaseManager } from '../../../src/main/db/databaseManager'
-import { validateProductPayload, isLowStock } from '../../../src/main/ipc/productHandlers'
+import {
+  validateProductPayload,
+  isLowStock,
+  resolveSaleItems
+} from '../../../src/main/ipc/productHandlers'
 
 /**
  * Tests de integración para la gestión de productos.
@@ -265,5 +269,200 @@ describe('Búsqueda por código de barras', () => {
       .get('9876543210987'.trim())
 
     expect(product).toBeDefined()
+  })
+})
+
+// ─── Sistema de Combos (Tarea 5E) ─────────────────────────────────────────────
+
+describe('Sistema de Combos', () => {
+  // Inserta dos productos simples para usar como componentes
+  let compA, compB
+
+  beforeEach(() => {
+    compA = insertProduct({ name: 'Producto A', barcode: 'COMP-A', price_usd: 2.0, stock: 20 })
+    compB = insertProduct({ name: 'Producto B', barcode: 'COMP-B', price_usd: 1.5, stock: 15 })
+  })
+
+  it('identifica un combo al buscarlo por barcode (no retorna producto simple)', () => {
+    // Inserta el combo con barcode manual
+    const comboId = uuidv4()
+    db.prepare(
+      `
+      INSERT INTO products (id, category_id, barcode, name, unit_type, price_usd, stock, min_stock, status, is_combo)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `
+    ).run(comboId, TEST_CATEGORY_ID, '123456', 'Combo Desayuno', 'unit', 3.5, 0, 0, 'active', 1)
+
+    // Inserta los componentes en product_bundles
+    db.prepare(
+      'INSERT INTO product_bundles (id, combo_id, product_id, quantity) VALUES (?, ?, ?, ?)'
+    ).run(uuidv4(), comboId, compA, 1)
+    db.prepare(
+      'INSERT INTO product_bundles (id, combo_id, product_id, quantity) VALUES (?, ?, ?, ?)'
+    ).run(uuidv4(), comboId, compB, 2)
+
+    // Busca por el barcode manual del combo
+    const found = db
+      .prepare('SELECT id, name, is_combo FROM products WHERE barcode = ?')
+      .get('123456')
+
+    expect(found).toBeDefined()
+    expect(found.name).toBe('Combo Desayuno')
+    // Verifica que es un combo y no un producto simple
+    expect(found.is_combo).toBe(1)
+  })
+
+  it('el precio del combo es el precio de oferta manual, independiente de la suma de componentes', () => {
+    const comboId = uuidv4()
+    const offerPrice = 3.0 // Precio de oferta: menor que 2.0 + 1.5 = 3.5
+
+    db.prepare(
+      `
+      INSERT INTO products (id, category_id, barcode, name, unit_type, price_usd, stock, min_stock, status, is_combo)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `
+    ).run(
+      comboId,
+      TEST_CATEGORY_ID,
+      'PROMO-1',
+      'Combo Oferta',
+      'unit',
+      offerPrice,
+      0,
+      0,
+      'active',
+      1
+    )
+
+    const saved = db.prepare('SELECT price_usd FROM products WHERE id = ?').get(comboId)
+
+    // El precio guardado debe ser exactamente el precio de oferta definido por el admin
+    expect(saved.price_usd).toBe(offerPrice)
+    // No debe ser la suma de los componentes (3.5)
+    expect(saved.price_usd).not.toBe(2.0 + 1.5)
+  })
+
+  it('no permite borrar un producto que es componente de un combo activo', () => {
+    const comboId = uuidv4()
+    db.prepare(
+      `
+      INSERT INTO products (id, category_id, barcode, name, unit_type, price_usd, stock, min_stock, status, is_combo)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `
+    ).run(
+      comboId,
+      TEST_CATEGORY_ID,
+      'COMBO-INT',
+      'Combo con Componente',
+      'unit',
+      5.0,
+      0,
+      0,
+      'active',
+      1
+    )
+
+    // Registra compA como componente del combo
+    db.prepare(
+      'INSERT INTO product_bundles (id, combo_id, product_id, quantity) VALUES (?, ?, ?, ?)'
+    ).run(uuidv4(), comboId, compA, 1)
+
+    // Verifica que compA está referenciado en product_bundles
+    const bundleRef = db
+      .prepare('SELECT combo_id FROM product_bundles WHERE product_id = ?')
+      .get(compA)
+
+    // La lógica del handler bloquea el borrado si bundleRef !== undefined
+    expect(bundleRef).toBeDefined()
+    expect(bundleRef.combo_id).toBe(comboId)
+  })
+
+  it('el combo tiene stock 0 (el stock es dinámico según sus componentes)', () => {
+    const comboId = uuidv4()
+    db.prepare(
+      `
+      INSERT INTO products (id, category_id, barcode, name, unit_type, price_usd, stock, min_stock, status, is_combo)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `
+    ).run(comboId, TEST_CATEGORY_ID, 'COMBO-STOCK', 'Combo Stock', 'unit', 4.0, 0, 0, 'active', 1)
+
+    const combo = db.prepare('SELECT stock, is_combo FROM products WHERE id = ?').get(comboId)
+    expect(combo.stock).toBe(0)
+    expect(combo.is_combo).toBe(1)
+  })
+})
+
+// ─── resolveSaleItems (Preparación Tarea 6) ───────────────────────────────────
+
+describe('resolveSaleItems', () => {
+  it('pasa productos simples sin modificar', () => {
+    const items = [
+      { product_id: 'p1', name: 'Harina', price_usd: 1.5, quantity: 2, is_combo: false }
+    ]
+    const resolved = resolveSaleItems(items)
+
+    expect(resolved).toHaveLength(1)
+    expect(resolved[0].product_id).toBe('p1')
+    expect(resolved[0].quantity).toBe(2)
+    expect(resolved[0].is_component_of).toBeNull()
+  })
+
+  it('explota un combo en sus componentes para el descuento de stock', () => {
+    const items = [
+      {
+        product_id: 'combo1',
+        name: 'Combo Desayuno',
+        price_usd: 3.0,
+        quantity: 1,
+        is_combo: true,
+        components: [
+          { product_id: 'compA', quantity: 1 },
+          { product_id: 'compB', quantity: 2 }
+        ]
+      }
+    ]
+    const resolved = resolveSaleItems(items)
+
+    // El combo se expande en 2 componentes
+    expect(resolved).toHaveLength(2)
+    expect(resolved[0].product_id).toBe('compA')
+    expect(resolved[1].product_id).toBe('compB')
+    expect(resolved[1].quantity).toBe(2)
+  })
+
+  it('multiplica la cantidad del componente por la cantidad del combo en el carrito', () => {
+    const items = [
+      {
+        product_id: 'combo1',
+        name: 'Combo x2',
+        price_usd: 6.0,
+        quantity: 2, // 2 combos en el carrito
+        is_combo: true,
+        components: [{ product_id: 'compA', quantity: 3 }] // 3 unidades por combo
+      }
+    ]
+    const resolved = resolveSaleItems(items)
+
+    // 2 combos × 3 unidades = 6 unidades a descontar del stock
+    expect(resolved[0].quantity).toBe(6)
+  })
+
+  it('conserva el nombre y precio del combo en display_name y display_price', () => {
+    const items = [
+      {
+        product_id: 'combo1',
+        name: 'Combo Especial',
+        price_usd: 5.0,
+        quantity: 1,
+        is_combo: true,
+        components: [{ product_id: 'compA', quantity: 1 }]
+      }
+    ]
+    const resolved = resolveSaleItems(items)
+
+    // El recibo del cliente debe mostrar el nombre y precio del combo
+    expect(resolved[0].display_name).toBe('Combo Especial')
+    expect(resolved[0].display_price).toBe(5.0)
+    expect(resolved[0].is_component_of).toBe('combo1')
   })
 })

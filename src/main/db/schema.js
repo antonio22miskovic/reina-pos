@@ -145,6 +145,18 @@ const CREATE_EXCHANGE_RATES_HISTORY = `
   );
 `
 
+// --- Componentes de combos/bundles de productos ---
+// combo_id apunta al producto padre (is_combo = 1)
+// product_id apunta al componente individual
+const CREATE_PRODUCT_BUNDLES = `
+  CREATE TABLE IF NOT EXISTS product_bundles (
+    id         TEXT PRIMARY KEY,
+    combo_id   TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    product_id TEXT NOT NULL REFERENCES products(id),
+    quantity   REAL NOT NULL DEFAULT 1 CHECK(quantity > 0)
+  );
+`
+
 /**
  * Lista ordenada de todas las sentencias de migración.
  * El orden importa: las tablas referenciadas deben crearse antes que las que las referencian.
@@ -155,12 +167,13 @@ export const MIGRATION_STATEMENTS = [
   CREATE_CASH_SHIFTS,
   CREATE_CATEGORIES,
   CREATE_PRODUCTS,
-  CREATE_CUSTOMERS, // customers debe existir antes que sales (FK customer_id)
+  CREATE_CUSTOMERS,
   CREATE_SALES,
   CREATE_SALE_ITEMS,
   CREATE_SALE_PAYMENTS,
   CREATE_CUSTOMER_LEDGER,
-  CREATE_EXCHANGE_RATES_HISTORY
+  CREATE_EXCHANGE_RATES_HISTORY,
+  CREATE_PRODUCT_BUNDLES
 ]
 
 /**
@@ -178,5 +191,6 @@ export const ALL_TABLE_NAMES = [
   'sale_items',
   'sale_payments',
   'customer_ledger',
-  'exchange_rates_history'
+  'exchange_rates_history',
+  'product_bundles'
 ]

@@ -109,10 +109,16 @@ const api = {
 
   /**
    * Busca un producto por código de barras exacto (validación en tiempo real).
+   * Si es combo, incluye sus componentes.
    * @param {{ barcode: string }} payload
-   * @returns {Promise<{ success: boolean, data?: Product|null, error?: string }>}
    */
   getProductByBarcode: (payload) => ipcRenderer.invoke('inventory:get-product-by-barcode', payload),
+
+  /**
+   * Tarea 5E: Retorna los componentes de un combo.
+   * @param {{ comboId: string }} payload
+   */
+  getBundleComponents: (payload) => ipcRenderer.invoke('inventory:get-bundle-components', payload),
 
   // ── Tarea 7: Turnos de caja ──────────────────────────────────────────────
 

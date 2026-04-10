@@ -108,6 +108,10 @@ class DatabaseManager {
       if (!prodNames.includes('status')) {
         this._db.exec("ALTER TABLE products ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
       }
+      // Tarea 5E: is_combo indica si el producto es un bundle de otros productos
+      if (!prodNames.includes('is_combo')) {
+        this._db.exec('ALTER TABLE products ADD COLUMN is_combo INTEGER NOT NULL DEFAULT 0')
+      }
 
       // Migración incremental: agrega columnas nuevas a cash_shifts (Tarea 7).
       // La tabla original usa opening_time/closing_time/opening_balance.
