@@ -166,37 +166,47 @@ export function registerSettingsHandlers() {
   // catalog:search-open-food-facts
   // Busca productos en la API pública de Open Food Facts desde el Main Process.
   // El renderer no puede hacer fetch externo por el CSP; se delega aquí.
+  // Incluye un reintento automático si el servidor responde con 503.
   // -------------------------------------------------------------------------
   ipcMain.handle('catalog:search-open-food-facts', async (_event, payload) => {
     if (!payload || typeof payload.query !== 'string' || !payload.query.trim()) {
       return { success: false, error: 'El término de búsqueda es requerido.' }
     }
 
-    try {
-      const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(payload.query.trim())}&search_simple=1&action=process&json=1&page_size=50`
+    const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(payload.query.trim())}&search_simple=1&action=process&json=1&page_size=50`
 
-      const response = await axios.get(url, {
-        timeout: 15000,
-        headers: { 'User-Agent': BROWSER_USER_AGENT }
-      })
+    // Intenta la petición hasta 2 veces antes de retornar error (Open Food Facts es inestable)
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const response = await axios.get(url, {
+          timeout: 15000,
+          headers: { 'User-Agent': BROWSER_USER_AGENT }
+        })
 
-      // Normaliza los resultados al formato que necesita el frontend
-      const products = (response.data.products ?? [])
-        .map((p) => ({
-          barcode: p.code ?? null,
-          name: p.product_name || p.product_name_es || null,
-          brand: p.brands ?? null,
-          image: p.image_small_url ?? p.image_url ?? null,
-          category: p.categories_tags?.[0]?.replace('en:', '') ?? null
-        }))
-        .filter((p) => p.name && p.name.trim().length > 0)
+        const products = (response.data.products ?? [])
+          .map((p) => ({
+            barcode: p.code ?? null,
+            name: p.product_name || p.product_name_es || null,
+            brand: p.brands ?? null,
+            image: p.image_small_url ?? p.image_url ?? null,
+            category: p.categories_tags?.[0]?.replace('en:', '') ?? null
+          }))
+          .filter((p) => p.name && p.name.trim().length > 0)
 
-      return { success: true, data: products }
-    } catch (error) {
-      console.error('[catalog:search-open-food-facts] Error:', error.message)
-      return {
-        success: false,
-        error: 'No se pudo conectar con Open Food Facts. Verifica tu conexión a internet.'
+        return { success: true, data: products }
+      } catch (error) {
+        const status = error.response?.status
+        // Si es 503 y aún quedan intentos, espera 1 segundo y reintenta
+        if (status === 503 && attempt < 2) {
+          console.warn(`[catalog:search-open-food-facts] 503 en intento ${attempt}, reintentando...`)
+          await new Promise((r) => setTimeout(r, 1000))
+          continue
+        }
+        console.error('[catalog:search-open-food-facts] Error:', error.message)
+        return {
+          success: false,
+          error: 'No se pudo conectar con Open Food Facts. Verifica tu conexión a internet.'
+        }
       }
     }
   })
