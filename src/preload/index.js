@@ -127,6 +127,13 @@ const api = {
    */
   importExcel: (rows) => ipcRenderer.invoke('inventory:import-excel', rows),
 
+  /**
+   * Tarea 5C: Busca productos en Open Food Facts desde el Main Process.
+   * Se delega al Main para evitar el bloqueo del CSP en el renderer.
+   * @param {{ query: string }} payload
+   */
+  searchOpenFoodFacts: (payload) => ipcRenderer.invoke('catalog:search-open-food-facts', payload),
+
   // ── Tarea 7: Turnos de caja ──────────────────────────────────────────────
 
   /**

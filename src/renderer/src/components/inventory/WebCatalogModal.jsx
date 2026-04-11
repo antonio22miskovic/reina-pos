@@ -28,8 +28,8 @@ export default function WebCatalogModal({ categories, onImport, onClose }) {
   const pageResults = results.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
   /**
-   * Consulta la API de Open Food Facts con el término de búsqueda.
-   * Usa fetch nativo del renderer (no IPC) ya que es una API pública.
+   * Consulta Open Food Facts via IPC (Main Process) para evitar el bloqueo del CSP.
+   * El renderer no puede hacer fetch a dominios externos directamente en Electron.
    */
   async function handleSearch(e) {
     e.preventDefault()
@@ -41,27 +41,15 @@ export default function WebCatalogModal({ categories, onImport, onClose }) {
     setSelected(new Set())
     setPage(1)
 
-    try {
-      const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query.trim())}&search_simple=1&action=process&json=1&page_size=50`
-      const res = await fetch(url)
+    const res = await window.api.searchOpenFoodFacts({ query: query.trim() })
 
-      if (!res.ok) throw new Error(`Error HTTP ${res.status}`)
+    setIsSearching(false)
 
-      const data = await res.json()
-      const products = (data.products ?? []).map((p) => ({
-        barcode: p.code ?? null,
-        name: p.product_name || p.product_name_es || 'Sin nombre',
-        brand: p.brands ?? null,
-        image: p.image_small_url ?? p.image_url ?? null,
-        category: p.categories_tags?.[0]?.replace('en:', '') ?? null
-      })).filter((p) => p.name && p.name !== 'Sin nombre')
-
-      setResults(products)
-      if (products.length === 0) setSearchError('Sin resultados para esa búsqueda.')
-    } catch (err) {
-      setSearchError(`No se pudo conectar con Open Food Facts: ${err.message}`)
-    } finally {
-      setIsSearching(false)
+    if (res.success) {
+      setResults(res.data)
+      if (res.data.length === 0) setSearchError('Sin resultados para esa búsqueda.')
+    } else {
+      setSearchError(res.error)
     }
   }
 
@@ -110,13 +98,23 @@ export default function WebCatalogModal({ categories, onImport, onClose }) {
         <div className="px-6 py-4 border-b border-slate-700 flex items-center justify-between flex-shrink-0">
           <div>
             <h2 className="text-lg font-bold text-white">Catálogo Web</h2>
-            <p className="text-slate-400 text-xs mt-0.5">Busca en Open Food Facts y agrega al inventario</p>
+            <p className="text-slate-400 text-xs mt-0.5">
+              Busca en Open Food Facts y agrega al inventario
+            </p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white text-xl leading-none">✕</button>
+          <button
+            onClick={onClose}
+            className="text-slate-400 hover:text-white text-xl leading-none"
+          >
+            ✕
+          </button>
         </div>
 
         {/* Buscador */}
-        <form onSubmit={handleSearch} className="px-6 py-4 border-b border-slate-700 flex gap-3 flex-shrink-0">
+        <form
+          onSubmit={handleSearch}
+          className="px-6 py-4 border-b border-slate-700 flex gap-3 flex-shrink-0"
+        >
           <input
             type="text"
             value={query}
@@ -179,7 +177,9 @@ export default function WebCatalogModal({ categories, onImport, onClose }) {
                           src={product.image}
                           alt={product.name}
                           className="w-full h-full object-cover"
-                          onError={(e) => { e.target.style.display = 'none' }}
+                          onError={(e) => {
+                            e.target.style.display = 'none'
+                          }}
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center text-slate-600 text-xl">
@@ -236,7 +236,10 @@ export default function WebCatalogModal({ categories, onImport, onClose }) {
               className="px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white
                 text-sm font-semibold transition-colors disabled:opacity-50"
             >
-              Importar {selected.size > 0 ? `${selected.size} seleccionado${selected.size > 1 ? 's' : ''}` : ''}
+              Importar{' '}
+              {selected.size > 0
+                ? `${selected.size} seleccionado${selected.size > 1 ? 's' : ''}`
+                : ''}
             </button>
           </div>
         )}
@@ -248,7 +251,8 @@ export default function WebCatalogModal({ categories, onImport, onClose }) {
           <div className="bg-slate-900 border border-slate-700 rounded-xl shadow-2xl w-full max-w-sm p-6">
             <h3 className="text-white font-semibold mb-1">Asignar Precio y Categoría</h3>
             <p className="text-slate-400 text-xs mb-4">
-              Para {assignModal.indices.length} producto{assignModal.indices.length > 1 ? 's' : ''} seleccionado{assignModal.indices.length > 1 ? 's' : ''}
+              Para {assignModal.indices.length} producto{assignModal.indices.length > 1 ? 's' : ''}{' '}
+              seleccionado{assignModal.indices.length > 1 ? 's' : ''}
             </p>
 
             <div className="flex flex-col gap-3">
@@ -282,7 +286,9 @@ export default function WebCatalogModal({ categories, onImport, onClose }) {
                   <option value="">— Crear categoría automáticamente</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {'  '.repeat(c.depth)}{c.depth > 0 ? 'L ' : ''}{c.name}
+                      {'  '.repeat(c.depth)}
+                      {c.depth > 0 ? 'L ' : ''}
+                      {c.name}
                     </option>
                   ))}
                 </select>
