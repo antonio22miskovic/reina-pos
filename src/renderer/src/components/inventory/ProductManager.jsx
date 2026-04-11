@@ -2,6 +2,9 @@ import { useState, useEffect, useCallback, useRef } from "react"
 import PropTypes from "prop-types"
 import { useAppStore } from "../../store/appStore"
 import { formatUSD, formatVES, toVES } from "../../utils/currency"
+import { parseExcelFile, downloadTemplate } from "../../utils/excelImport"
+import ImportPreviewModal from "./ImportPreviewModal"
+import WebCatalogModal from "./WebCatalogModal"
 
 const UNIT_TYPES = [
   { value: "unit", label: "Unidad" },
@@ -76,6 +79,13 @@ export default function ProductManager() {
   const nameRef = useRef(null)
   const minStockRef = useRef(null)
   const barcodeDebounceRef = useRef(null)
+  // Ref oculto para el input de archivo Excel
+  const fileInputRef = useRef(null)
+
+  // Estado de los modales de importación
+  const [importRows, setImportRows] = useState(null)
+  const [showWebCatalog, setShowWebCatalog] = useState(false)
+  const [importResult, setImportResult] = useState(null)
 
   const loadData = useCallback(async () => {
     const [prodRes, catRes] = await Promise.all([window.api.getProducts(), window.api.getCategories()])
@@ -105,6 +115,43 @@ export default function ProductManager() {
   function handleCancel() { setShowForm(false); setEditingId(null); setForm(EMPTY_FORM); setDuplicateProduct(null); setError(null) }
   async function handleDelete(product) { setDeleteError(null); const res = await window.api.deleteProduct({ id: product.id }); if (res.success) await loadData(); else setDeleteError(res.error) }
 
+  // Procesa el archivo Excel seleccionado y abre el modal de previsualización
+  async function handleFileSelected(e) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    e.target.value = '' // Permite seleccionar el mismo archivo de nuevo
+    try {
+      const rows = await parseExcelFile(file)
+      setImportRows(rows)
+    } catch (err) {
+      setDeleteError(err.message)
+    }
+  }
+
+  // Envía las filas seleccionadas al handler IPC de importación
+  async function handleConfirmImport(selectedRows) {
+    const res = await window.api.importExcel(selectedRows)
+    setImportRows(null)
+    if (res.success) {
+      setImportResult(`Importados: ${res.data.inserted} · Omitidos (duplicados): ${res.data.skipped}`)
+      await loadData()
+    } else {
+      setDeleteError(res.error)
+    }
+  }
+
+  // Importa productos desde el catálogo web (Open Food Facts)
+  async function handleWebImport(rows) {
+    const res = await window.api.importExcel(rows)
+    setShowWebCatalog(false)
+    if (res.success) {
+      setImportResult(`Importados: ${res.data.inserted} · Omitidos: ${res.data.skipped}`)
+      await loadData()
+    } else {
+      setDeleteError(res.error)
+    }
+  }
+
   async function handleSubmit(e) {
     e.preventDefault(); setError(null)
     if (duplicateProduct && !editingId) { setError("Este codigo de barras ya esta registrado."); return }
@@ -129,7 +176,16 @@ export default function ProductManager() {
         </div>
         <button onClick={handleNew} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition-colors flex items-center gap-2"><span className="text-lg leading-none">+</span> Nuevo Producto</button>
       </div>
+      {/* Input oculto para selección de archivo Excel */}
+      <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleFileSelected} />
+      {/* Grupo de botones de importación */}
+      <div className="flex gap-2 flex-wrap">
+        <button onClick={() => fileInputRef.current?.click()} className="px-3 py-1.5 rounded-lg border border-slate-600 text-slate-300 text-xs hover:bg-slate-700 transition-colors flex items-center gap-1.5">📥 Importar Excel</button>
+        <button onClick={() => setShowWebCatalog(true)} className="px-3 py-1.5 rounded-lg border border-slate-600 text-slate-300 text-xs hover:bg-slate-700 transition-colors flex items-center gap-1.5">🌐 Catalogo Web</button>
+        <button onClick={downloadTemplate} className="px-3 py-1.5 rounded-lg border border-slate-600 text-slate-300 text-xs hover:bg-slate-700 transition-colors flex items-center gap-1.5">📄 Descargar Plantilla</button>
+      </div>
       {deleteError && <div className="p-3 bg-red-900/30 border border-red-700 rounded-lg"><p className="text-sm text-red-300">{deleteError}</p></div>}
+      {importResult && <div className="p-3 bg-emerald-900/30 border border-emerald-700 rounded-lg flex items-center justify-between"><p className="text-sm text-emerald-300">{importResult}</p><button onClick={() => setImportResult(null)} className="text-emerald-400 hover:text-white text-xs ml-4">✕</button></div>}
       <div className={`grid gap-4 ${showForm ? "grid-cols-1 xl:grid-cols-2" : "grid-cols-1"}`}>
         <div className="bg-slate-800/50 border border-slate-700 rounded-xl overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-700"><input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar por nombre o codigo de barras..." className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" /></div>
@@ -165,6 +221,22 @@ export default function ProductManager() {
           </div>
         )}
       </div>
+
+      {importRows && (
+        <ImportPreviewModal
+          rows={importRows}
+          onConfirm={handleConfirmImport}
+          onClose={() => setImportRows(null)}
+        />
+      )}
+
+      {showWebCatalog && (
+        <WebCatalogModal
+          categories={categories}
+          onImport={handleWebImport}
+          onClose={() => setShowWebCatalog(false)}
+        />
+      )}
     </div>
   )
 }

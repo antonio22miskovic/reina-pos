@@ -120,6 +120,13 @@ const api = {
    */
   getBundleComponents: (payload) => ipcRenderer.invoke('inventory:get-bundle-components', payload),
 
+  /**
+   * Tarea 5C: Importa un array de productos validados desde Excel/CSV.
+   * Crea categorías faltantes automáticamente.
+   * @param {Array} rows - Filas validadas del Excel
+   */
+  importExcel: (rows) => ipcRenderer.invoke('inventory:import-excel', rows),
+
   // ── Tarea 7: Turnos de caja ──────────────────────────────────────────────
 
   /**
