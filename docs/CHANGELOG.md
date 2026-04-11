@@ -1,39 +1,39 @@
-# NEXA POS — CHANGELOG DE DESARROLLO
+﻿# NEXA POS â€” CHANGELOG DE DESARROLLO
 
 > Historial completo de cambios, commit a commit, test a test.
-> Última actualización: Abril 2026
+> Ãšltima actualizaciÃ³n: Abril 2026
 
 ---
 
-## Stack Tecnológico
+## Stack TecnolÃ³gico
 
-| Capa | Tecnología |
+| Capa | TecnologÃ­a |
 |---|---|
 | Runtime | Electron.js + electron-vite |
 | Frontend | React 19 + Vite + Tailwind CSS v4 |
 | State | Zustand |
 | Base de Datos | SQLite (better-sqlite3, WAL mode) |
-| Autenticación | bcryptjs |
+| AutenticaciÃ³n | bcryptjs |
 | IDs | uuid (v4/v5) |
 | Hardware | systeminformation |
 | HTTP | axios + cheerio |
 | Excel | xlsx |
 | Tests | Vitest |
 
-## Reglas Globales de Código
+## Reglas Globales de CÃ³digo
 
-- **Idioma:** Código en inglés, comentarios en español
-- **Validación:** Estricta en cada función y handler IPC
+- **Idioma:** CÃ³digo en inglÃ©s, comentarios en espaÃ±ol
+- **ValidaciÃ³n:** Estricta en cada funciÃ³n y handler IPC
 - **Respuesta IPC:** Siempre `{ success, data?, error? }`
 - **Errores:** `try/catch` en todas las operaciones async del Main Process
-- **Tests:** Obligatorios por cada módulo nuevo
+- **Tests:** Obligatorios por cada mÃ³dulo nuevo
 
 ---
 
-## `33a12c6` — feat(task-0): Hardware Fingerprint (Licenciamiento)
+## `33a12c6` â€” feat(task-0): Hardware Fingerprint (Licenciamiento)
 
 ### Objetivo
-Generar un identificador único e inmutable por máquina para el sistema de licenciamiento anti-piratería.
+Generar un identificador Ãºnico e inmutable por mÃ¡quina para el sistema de licenciamiento anti-piraterÃ­a.
 
 ### Archivos
 - `src/main/utils/hardware.js`
@@ -41,26 +41,26 @@ Generar un identificador único e inmutable por máquina para el sistema de lice
 
 ### Cambios
 - `getHardwareFingerprint()`: lee `baseboard.serial` + `cpu.processorId` via `systeminformation` en paralelo, genera SHA-256 con `crypto` nativo de Node
-- `isValidHardwareString()`: rechaza null, vacíos, solo espacios y caracteres de control (ASCII 0-31)
+- `isValidHardwareString()`: rechaza null, vacÃ­os, solo espacios y caracteres de control (ASCII 0-31)
 - Fallbacks seguros: `UNKNOWN_BASEBOARD` / `UNKNOWN_CPU` para VMs sin acceso a WMI
 - Handler IPC `get-hardware-id` con respuesta `{ success, data: hash }`
-- Verificación de salida: hash debe tener exactamente 64 chars hex
-- Mostrado en `App.jsx` para verificación visual
+- VerificaciÃ³n de salida: hash debe tener exactamente 64 chars hex
+- Mostrado en `App.jsx` para verificaciÃ³n visual
 
 ### Tests (7)
-| # | Descripción | Estado |
+| # | DescripciÃ³n | Estado |
 |---|---|---|
-| 1 | Retorna hash SHA-256 válido (64 chars hex) en lectura exitosa | ✅ |
-| 2 | Determinismo: misma entrada = mismo hash siempre | ✅ |
-| 3 | Fallback cuando hardware retorna null | ✅ |
-| 4 | Fallback cuando hardware retorna strings vacíos | ✅ |
-| 5 | Fallback a cpu.brand cuando processorId no disponible | ✅ |
-| 6 | Lanza error cuando systeminformation falla completamente | ✅ |
-| 7 | Hashes distintos para máquinas con hardware diferente | ✅ |
+| 1 | Retorna hash SHA-256 vÃ¡lido (64 chars hex) en lectura exitosa | âœ… |
+| 2 | Determinismo: misma entrada = mismo hash siempre | âœ… |
+| 3 | Fallback cuando hardware retorna null | âœ… |
+| 4 | Fallback cuando hardware retorna strings vacÃ­os | âœ… |
+| 5 | Fallback a cpu.brand cuando processorId no disponible | âœ… |
+| 6 | Lanza error cuando systeminformation falla completamente | âœ… |
+| 7 | Hashes distintos para mÃ¡quinas con hardware diferente | âœ… |
 
 ---
 
-## `b613eb2` — feat(task-2a): Motor SQLite + WAL + Schema Migration
+## `b613eb2` â€” feat(task-2a): Motor SQLite + WAL + Schema Migration
 
 ### Objetivo
 Establecer la capa de persistencia del proceso principal con SQLite en modo WAL.
@@ -74,32 +74,32 @@ Establecer la capa de persistencia del proceso principal con SQLite en modo WAL.
 - 11 tablas con `CREATE TABLE IF NOT EXISTS` (idempotente)
 - `PRAGMA journal_mode = WAL` + `PRAGMA foreign_keys = ON`
 - Clase `DatabaseManager`: `connect()`, `_runMigrations()`, `getDb()`, `close()`
-- Importación dinámica de `electron` para compatibilidad con Vitest
-- Exporta clase (tests) y singleton (producción)
-- Migración en transacción atómica: o se crean todas las tablas o ninguna
+- ImportaciÃ³n dinÃ¡mica de `electron` para compatibilidad con Vitest
+- Exporta clase (tests) y singleton (producciÃ³n)
+- MigraciÃ³n en transacciÃ³n atÃ³mica: o se crean todas las tablas o ninguna
 
 ### Tests (12)
-| # | Descripción | Estado |
+| # | DescripciÃ³n | Estado |
 |---|---|---|
-| 1 | Se conecta correctamente a DB en memoria | ✅ |
-| 2 | Activa WAL (o 'memory' en :memory: que no soporta WAL) | ✅ |
-| 3 | Activa foreign_keys = 1 | ✅ |
-| 4 | isConnected false antes de connect() | ✅ |
-| 5 | isConnected false después de close() | ✅ |
-| 6 | Crea todas las tablas del schema (sqlite_master) | ✅ |
-| 7 | Migración idempotente: connect() dos veces sin error | ✅ |
-| 8 | Error si getDb() antes de connect() | ✅ |
-| 9 | Error si ruta es string vacío | ✅ |
-| 10 | Error si ruta es solo espacios | ✅ |
-| 11 | Error si ruta no es string | ✅ |
-| 12 | Error si ruta apunta a directorio inexistente | ✅ |
+| 1 | Se conecta correctamente a DB en memoria | âœ… |
+| 2 | Activa WAL (o 'memory' en :memory: que no soporta WAL) | âœ… |
+| 3 | Activa foreign_keys = 1 | âœ… |
+| 4 | isConnected false antes de connect() | âœ… |
+| 5 | isConnected false despuÃ©s de close() | âœ… |
+| 6 | Crea todas las tablas del schema (sqlite_master) | âœ… |
+| 7 | MigraciÃ³n idempotente: connect() dos veces sin error | âœ… |
+| 8 | Error si getDb() antes de connect() | âœ… |
+| 9 | Error si ruta es string vacÃ­o | âœ… |
+| 10 | Error si ruta es solo espacios | âœ… |
+| 11 | Error si ruta no es string | âœ… |
+| 12 | Error si ruta apunta a directorio inexistente | âœ… |
 
 ---
 
-## `ec15635` — feat(task-2b): First-Run Wizard UI & Logic
+## `ec15635` â€” feat(task-2b): First-Run Wizard UI & Logic
 
 ### Objetivo
-Implementar el flujo de primer arranque con wizard de 3 pasos y validación de RIF venezolano.
+Implementar el flujo de primer arranque con wizard de 3 pasos y validaciÃ³n de RIF venezolano.
 
 ### Archivos
 - `src/main/ipc/setupHandlers.js`
@@ -113,53 +113,53 @@ Implementar el flujo de primer arranque con wizard de 3 pasos y validación de R
 
 ### Cambios
 - `check-setup-status`: verifica si `business_settings` tiene datos
-- `save-initial-config`: bcrypt 12 rondas + transacción atómica (INSERT business_settings + users)
+- `save-initial-config`: bcrypt 12 rondas + transacciÃ³n atÃ³mica (INSERT business_settings + users)
 - Wizard 3 pasos dark mode: Licencia, Negocio (RIF venezolano), Admin
-- Validación RIF: `/^[VJGEPvjgep]-\d{8,9}(-\d)?$/`
+- ValidaciÃ³n RIF: `/^[VJGEPvjgep]-\d{8,9}(-\d)?$/`
 - Toggle Enable Credit System
 - Zustand store: vistas `loading/wizard/login/dashboard`
-- `App.jsx`: `checkSetupStatus()` al montar → wizard o login
+- `App.jsx`: `checkSetupStatus()` al montar â†’ wizard o login
 
 ### Tests (25)
-**isValidVenezuelanRif — válidos (7)**
+**isValidVenezuelanRif â€” vÃ¡lidos (7)**
 | # | Caso | Estado |
 |---|---|---|
-| 1 | J-12345678-0 (8 dígitos + verificador) | ✅ |
-| 2 | V-09876543 (8 dígitos sin verificador) | ✅ |
-| 3 | G-123456789 (9 dígitos) | ✅ |
-| 4 | E-12345678-1 | ✅ |
-| 5 | P-98765432-3 | ✅ |
-| 6 | j-12345678-0 (minúscula) | ✅ |
-| 7 | v-09876543 (minúscula) | ✅ |
+| 1 | J-12345678-0 (8 dÃ­gitos + verificador) | âœ… |
+| 2 | V-09876543 (8 dÃ­gitos sin verificador) | âœ… |
+| 3 | G-123456789 (9 dÃ­gitos) | âœ… |
+| 4 | E-12345678-1 | âœ… |
+| 5 | P-98765432-3 | âœ… |
+| 6 | j-12345678-0 (minÃºscula) | âœ… |
+| 7 | v-09876543 (minÃºscula) | âœ… |
 
-**isValidVenezuelanRif — inválidos (8)**
+**isValidVenezuelanRif â€” invÃ¡lidos (8)**
 | # | Caso | Estado |
 |---|---|---|
-| 8 | A-12345678 (letra no permitida) | ✅ |
-| 9 | A-123 (menos de 8 dígitos) | ✅ |
-| 10 | J12345678 (sin guion) | ✅ |
-| 11 | 12345678 (solo números) | ✅ |
-| 12 | '' (vacío) | ✅ |
-| 13 | null | ✅ |
-| 14 | undefined | ✅ |
-| 15 | J-1234567A (char no numérico) | ✅ |
-| 16 | J-1234 5678 (espacio interno) | ✅ |
+| 8 | A-12345678 (letra no permitida) | âœ… |
+| 9 | A-123 (menos de 8 dÃ­gitos) | âœ… |
+| 10 | J12345678 (sin guion) | âœ… |
+| 11 | 12345678 (solo nÃºmeros) | âœ… |
+| 12 | '' (vacÃ­o) | âœ… |
+| 13 | null | âœ… |
+| 14 | undefined | âœ… |
+| 15 | J-1234567A (char no numÃ©rico) | âœ… |
+| 16 | J-1234 5678 (espacio interno) | âœ… |
 
 **isValidPassword (5)**
 | # | Caso | Estado |
 |---|---|---|
-| 17 | Acepta exactamente 8 caracteres | ✅ |
-| 18 | Acepta más de 8 caracteres | ✅ |
-| 19 | Rechaza menos de 8 caracteres | ✅ |
-| 20 | Rechaza string vacío | ✅ |
-| 21-25 | Rechaza null, undefined, etc. | ✅ |
+| 17 | Acepta exactamente 8 caracteres | âœ… |
+| 18 | Acepta mÃ¡s de 8 caracteres | âœ… |
+| 19 | Rechaza menos de 8 caracteres | âœ… |
+| 20 | Rechaza string vacÃ­o | âœ… |
+| 21-25 | Rechaza null, undefined, etc. | âœ… |
 
 ---
 
-## `010a891` — feat(task-3): Authentication & IPC Bridge Security
+## `010a891` â€” feat(task-3): Authentication & IPC Bridge Security
 
 ### Objetivo
-Sistema de login seguro con protección contra timing attacks y user enumeration.
+Sistema de login seguro con protecciÃ³n contra timing attacks y user enumeration.
 
 ### Archivos
 - `src/main/ipc/authHandlers.js`
@@ -171,37 +171,37 @@ Sistema de login seguro con protección contra timing attacks y user enumeration
 
 ### Cambios
 - `auth:login` con timing attack prevention (bcrypt.compare con hash ficticio si usuario no existe)
-- User enumeration prevention: mensaje genérico `"Invalid credentials."` siempre
+- User enumeration prevention: mensaje genÃ©rico `"Invalid credentials."` siempre
 - Nunca retorna `password_hash` en la respuesta
-- Validación longitud máxima 256 chars en username y password
-- Normalización username a minúsculas antes de consulta
+- ValidaciÃ³n longitud mÃ¡xima 256 chars en username y password
+- NormalizaciÃ³n username a minÃºsculas antes de consulta
 - `LoginScreen`: toggle show/hide password + spinner de carga
-- `Layout`: avatar con inicial, nombre, rol y botón Logout
+- `Layout`: avatar con inicial, nombre, rol y botÃ³n Logout
 - Store: `login(user)`, `logout()`, `currentUser`
 
 ### Tests (13)
-| # | Descripción | Estado |
+| # | DescripciÃ³n | Estado |
 |---|---|---|
-| 1 | validateLoginPayload: retorna null para payload válido | ✅ |
-| 2 | Error si payload null | ✅ |
-| 3 | Error si username vacío | ✅ |
-| 4 | Error si password vacío | ✅ |
-| 5 | Error si username > 256 chars | ✅ |
-| 6 | Error si password > 256 chars | ✅ |
-| 7 | loginLogic: retorna success:true con { id, username, role } | ✅ |
-| 8 | Nunca incluye password_hash en respuesta exitosa | ✅ |
-| 9 | Acepta username en mayúsculas (normalización) | ✅ |
-| 10 | Contraseña incorrecta → "Invalid credentials." | ✅ |
-| 11 | Usuario inexistente → mismo mensaje genérico (anti user enumeration) | ✅ |
-| 12 | Payload null → success:false | ✅ |
-| 13 | Username numérico → success:false | ✅ |
+| 1 | validateLoginPayload: retorna null para payload vÃ¡lido | âœ… |
+| 2 | Error si payload null | âœ… |
+| 3 | Error si username vacÃ­o | âœ… |
+| 4 | Error si password vacÃ­o | âœ… |
+| 5 | Error si username > 256 chars | âœ… |
+| 6 | Error si password > 256 chars | âœ… |
+| 7 | loginLogic: retorna success:true con { id, username, role } | âœ… |
+| 8 | Nunca incluye password_hash en respuesta exitosa | âœ… |
+| 9 | Acepta username en mayÃºsculas (normalizaciÃ³n) | âœ… |
+| 10 | ContraseÃ±a incorrecta â†’ "Invalid credentials." | âœ… |
+| 11 | Usuario inexistente â†’ mismo mensaje genÃ©rico (anti user enumeration) | âœ… |
+| 12 | Payload null â†’ success:false | âœ… |
+| 13 | Username numÃ©rico â†’ success:false | âœ… |
 
 ---
 
-## `9926925` — feat(task-4): BCV Exchange Rate Module
+## `9926925` â€” feat(task-4): BCV Exchange Rate Module
 
 ### Objetivo
-Gestión de tasa de cambio USD/VES con histórico de auditoría e indicador visual en el header.
+GestiÃ³n de tasa de cambio USD/VES con histÃ³rico de auditorÃ­a e indicador visual en el header.
 
 ### Archivos
 - `src/main/ipc/settingsHandlers.js`
@@ -210,215 +210,215 @@ Gestión de tasa de cambio USD/VES con histórico de auditoría e indicador visu
 - `src/renderer/src/components/Layout.jsx` (actualizado)
 - `src/renderer/src/utils/currency.js`
 - `tests/renderer/utils/currency.test.js`
-- `src/main/db/databaseManager.js` (migración `last_rate`)
+- `src/main/db/databaseManager.js` (migraciÃ³n `last_rate`)
 
 ### Cambios
 - Tabla `exchange_rates_history` + columna `last_rate` en `business_settings`
-- `settings:update-exchange-rate`: valida rate > 0, inserta histórico, actualiza caché en transacción
+- `settings:update-exchange-rate`: valida rate > 0, inserta histÃ³rico, actualiza cachÃ© en transacciÃ³n
 - `settings:get-current-rate`: JOIN con users para traer username
-- `settings:get-rate-history`: últimos N registros (límite validado 1-100)
-- Indicador BCV en header: 🟢 verde (hoy), �� ámbar (desactualizada), ⚫ gris (sin tasa)
-- Tooltip con fecha y usuario de última actualización
+- `settings:get-rate-history`: Ãºltimos N registros (lÃ­mite validado 1-100)
+- Indicador BCV en header: ðŸŸ¢ verde (hoy), ï¿½ï¿½ Ã¡mbar (desactualizada), âš« gris (sin tasa)
+- Tooltip con fecha y usuario de Ãºltima actualizaciÃ³n
 - `currency.js`: `formatUSD()`, `formatVES()`, `toVES()`, `toUSD()` con `toFixed(2)`
 
 ### Tests (32)
 **validateRatePayload (8)**
 | # | Caso | Estado |
 |---|---|---|
-| 1 | Acepta payload válido | ✅ |
-| 2 | Rechaza rate = 0 | ✅ |
-| 3 | Rechaza rate negativa | ✅ |
-| 4 | Rechaza rate string | ✅ |
-| 5 | Rechaza rate Infinity | ✅ |
-| 6 | Rechaza rate NaN | ✅ |
-| 7 | Rechaza userId vacío | ✅ |
-| 8 | Rechaza payload null | ✅ |
+| 1 | Acepta payload vÃ¡lido | âœ… |
+| 2 | Rechaza rate = 0 | âœ… |
+| 3 | Rechaza rate negativa | âœ… |
+| 4 | Rechaza rate string | âœ… |
+| 5 | Rechaza rate Infinity | âœ… |
+| 6 | Rechaza rate NaN | âœ… |
+| 7 | Rechaza userId vacÃ­o | âœ… |
+| 8 | Rechaza payload null | âœ… |
 
-**Auditoría (4)**
+**AuditorÃ­a (4)**
 | # | Caso | Estado |
 |---|---|---|
-| 9 | Guarda user_id correcto en el registro | ✅ |
-| 10 | Guarda la tasa correcta | ✅ |
-| 11 | Actualiza last_rate en business_settings | ✅ |
-| 12 | Acumula múltiples registros correctamente | ✅ |
+| 9 | Guarda user_id correcto en el registro | âœ… |
+| 10 | Guarda la tasa correcta | âœ… |
+| 11 | Actualiza last_rate en business_settings | âœ… |
+| 12 | Acumula mÃºltiples registros correctamente | âœ… |
 
 **currency.js (20)**
 | # | Caso | Estado |
 |---|---|---|
-| 13-16 | formatUSD: positivo, cero, no numérico, Infinity | ✅ |
-| 17-18 | formatVES: positivo, no numérico | ✅ |
-| 19 | toVES: $10 × 36.55 = exactamente 365.50 (no 365.5000000001) | ✅ |
-| 20-25 | toVES: $1, $0, rate=0, negativa, no numérico, 2 decimales | ✅ |
-| 26-28 | toUSD: 365.50÷36.55=$10, rate=0, null | ✅ |
+| 13-16 | formatUSD: positivo, cero, no numÃ©rico, Infinity | âœ… |
+| 17-18 | formatVES: positivo, no numÃ©rico | âœ… |
+| 19 | toVES: $10 Ã— 36.55 = exactamente 365.50 (no 365.5000000001) | âœ… |
+| 20-25 | toVES: $1, $0, rate=0, negativa, no numÃ©rico, 2 decimales | âœ… |
+| 26-28 | toUSD: 365.50Ã·36.55=$10, rate=0, null | âœ… |
 
 ---
 
-## `8596ef9` — feat(task-4-addon): BCV Web Scraper
+## `8596ef9` â€” feat(task-4-addon): BCV Web Scraper
 
 ### Objetivo
-Obtener la tasa oficial del BCV via scraping para autocompletar el input sin guardar automáticamente.
+Obtener la tasa oficial del BCV via scraping para autocompletar el input sin guardar automÃ¡ticamente.
 
 ### Archivos
-- `src/main/ipc/settingsHandlers.js` (función `scrapeBcvRate`)
-- `src/renderer/src/components/CurrencySettings.jsx` (botón BCV)
+- `src/main/ipc/settingsHandlers.js` (funciÃ³n `scrapeBcvRate`)
+- `src/renderer/src/components/CurrencySettings.jsx` (botÃ³n BCV)
 
 ### Cambios
 - `settings:fetch-bcv-rate`: GET a `bcv.org.ve`, SSL desactivado (`rejectUnauthorized: false`), User-Agent Chrome, cheerio parsea `#dolar strong`
-- Limpieza de datos: coma venezolana → punto, `parseFloat`
-- Botón "⚡ Obtener del BCV" autocompleta input **SIN guardar**
+- Limpieza de datos: coma venezolana â†’ punto, `parseFloat`
+- BotÃ³n "âš¡ Obtener del BCV" autocompleta input **SIN guardar**
 - Spinner durante consulta, error en rojo si falla
 
 ### Tests (4)
 | # | Caso | Estado |
 |---|---|---|
-| 1 | HTML mock exitoso: `36,5521` → `36.5521` | ✅ |
-| 2 | Timeout de red → error controlado | ✅ |
-| 3 | HTML sin elemento esperado → error | ✅ |
-| 4 | Valor no numérico en elemento → error | ✅ |
+| 1 | HTML mock exitoso: `36,5521` â†’ `36.5521` | âœ… |
+| 2 | Timeout de red â†’ error controlado | âœ… |
+| 3 | HTML sin elemento esperado â†’ error | âœ… |
+| 4 | Valor no numÃ©rico en elemento â†’ error | âœ… |
 
 ---
 
-## `6c4631f` — refactor: Migración de Tests a `tests/`
+## `6c4631f` â€” refactor: MigraciÃ³n de Tests a `tests/`
 
 ### Objetivo
-Separar archivos de prueba del código de producción.
+Separar archivos de prueba del cÃ³digo de producciÃ³n.
 
 ### Cambios
 - 6 archivos `.test.js` movidos de `src/` a `tests/`
 - Estructura: `tests/main/db/`, `tests/main/ipc/`, `tests/main/utils/`, `tests/renderer/utils/`
 - Imports actualizados a `../../../src/...`
-- Vitest detecta automáticamente con `**/*.test.js`
+- Vitest detecta automÃ¡ticamente con `**/*.test.js`
 
 ---
 
-## `d2a926c` + `77f0bc9` — feat(task-5a): Inventory Categories CRUD
+## `d2a926c` + `77f0bc9` â€” feat(task-5a): Inventory Categories CRUD
 
 ### Objetivo
-Gestión completa de categorías jerárquicas con límite de profundidad y prevención de ciclos.
+GestiÃ³n completa de categorÃ­as jerÃ¡rquicas con lÃ­mite de profundidad y prevenciÃ³n de ciclos.
 
 ### Archivos
 - `src/main/ipc/categoryHandlers.js`
 - `tests/main/ipc/categoryHandlers.test.js`
 - `src/renderer/src/components/inventory/CategoryManager.jsx`
-- `src/main/db/databaseManager.js` (migración `color`, `icon`)
+- `src/main/db/databaseManager.js` (migraciÃ³n `color`, `icon`)
 
 ### Cambios
-- CRUD completo con árbol anidado (`buildCategoryTree` O(1) via mapa)
-- Migración incremental: columnas `color` e `icon` en `categories`
-- `MAX_CATEGORY_DEPTH = 3` (Categoría > Subcategoría > Sección)
-- `getCategoryDepth()`: sube cadena de `parent_id` hasta la raíz
+- CRUD completo con Ã¡rbol anidado (`buildCategoryTree` O(1) via mapa)
+- MigraciÃ³n incremental: columnas `color` e `icon` en `categories`
+- `MAX_CATEGORY_DEPTH = 3` (CategorÃ­a > SubcategorÃ­a > SecciÃ³n)
+- `getCategoryDepth()`: sube cadena de `parent_id` hasta la raÃ­z
 - `isDescendant()`: previene ciclos al reasignar padre
-- Botón `+` en cada nodo: abre formulario con `parent_id` preseleccionado (1 clic)
-- Select de padre con indentación visual y badge de nivel
+- BotÃ³n `+` en cada nodo: abre formulario con `parent_id` preseleccionado (1 clic)
+- Select de padre con indentaciÃ³n visual y badge de nivel
 - Barra de color lateral por profundidad (indigo/violet/teal)
 
 ### Tests (28)
 **validateCategoryPayload (5)**
 | # | Caso | Estado |
 |---|---|---|
-| 1 | Acepta payload válido | ✅ |
-| 2 | Rechaza null | ✅ |
-| 3 | Rechaza nombre vacío | ✅ |
-| 4 | Rechaza solo espacios | ✅ |
-| 5 | Rechaza nombre > 100 caracteres | ✅ |
+| 1 | Acepta payload vÃ¡lido | âœ… |
+| 2 | Rechaza null | âœ… |
+| 3 | Rechaza nombre vacÃ­o | âœ… |
+| 4 | Rechaza solo espacios | âœ… |
+| 5 | Rechaza nombre > 100 caracteres | âœ… |
 
 **buildCategoryTree (5)**
 | # | Caso | Estado |
 |---|---|---|
-| 6 | Lista vacía → [] | ✅ |
-| 7 | Raíces sin hijos | ✅ |
-| 8 | Anida subcategorías en padre correcto | ✅ |
-| 9 | Múltiples niveles (Víveres > Harinas > Maíz) | ✅ |
-| 10 | Múltiples raíces con hijos distintos | ✅ |
+| 6 | Lista vacÃ­a â†’ [] | âœ… |
+| 7 | RaÃ­ces sin hijos | âœ… |
+| 8 | Anida subcategorÃ­as en padre correcto | âœ… |
+| 9 | MÃºltiples niveles (VÃ­veres > Harinas > MaÃ­z) | âœ… |
+| 10 | MÃºltiples raÃ­ces con hijos distintos | âœ… |
 
 **getCategoryDepth (3)**
 | # | Caso | Estado |
 |---|---|---|
-| 11 | Nivel 1 para categoría raíz | ✅ |
-| 12 | Nivel 2 para subcategoría directa | ✅ |
-| 13 | Nivel 3 para sección (tercer nivel) | ✅ |
+| 11 | Nivel 1 para categorÃ­a raÃ­z | âœ… |
+| 12 | Nivel 2 para subcategorÃ­a directa | âœ… |
+| 13 | Nivel 3 para secciÃ³n (tercer nivel) | âœ… |
 
-**Límite de profundidad (3)**
+**LÃ­mite de profundidad (3)**
 | # | Caso | Estado |
 |---|---|---|
-| 14 | MAX_CATEGORY_DEPTH = 3 | ✅ |
-| 15 | Bloquea creación de nivel 4 | ✅ |
-| 16 | Permite exactamente nivel 3 | ✅ |
+| 14 | MAX_CATEGORY_DEPTH = 3 | âœ… |
+| 15 | Bloquea creaciÃ³n de nivel 4 | âœ… |
+| 16 | Permite exactamente nivel 3 | âœ… |
 
 **isDescendant (4)**
 | # | Caso | Estado |
 |---|---|---|
-| 17 | false si no hay relación de descendencia | ✅ |
-| 18 | true si target es hijo directo del ancestro | ✅ |
-| 19 | true si target es nieto del ancestro | ✅ |
-| 20 | false para self-check | ✅ |
+| 17 | false si no hay relaciÃ³n de descendencia | âœ… |
+| 18 | true si target es hijo directo del ancestro | âœ… |
+| 19 | true si target es nieto del ancestro | âœ… |
+| 20 | false para self-check | âœ… |
 
-**Creación, Lectura y Borrado (8)**
+**CreaciÃ³n, Lectura y Borrado (8)**
 | # | Caso | Estado |
 |---|---|---|
-| 21 | Crea categoría principal correctamente | ✅ |
-| 22 | Crea subcategoría con parent_id válido | ✅ |
-| 23 | Guarda color e ícono correctamente | ✅ |
-| 24 | Árbol con subcategorías anidadas | ✅ |
-| 25 | Categorías sin padre aparecen como raíces | ✅ |
-| 26 | No permite borrar si tiene subcategorías | ✅ |
-| 27 | Permite borrar sin hijos ni productos | ✅ |
-| 28 | No permite borrar si tiene productos asociados | ✅ |
+| 21 | Crea categorÃ­a principal correctamente | âœ… |
+| 22 | Crea subcategorÃ­a con parent_id vÃ¡lido | âœ… |
+| 23 | Guarda color e Ã­cono correctamente | âœ… |
+| 24 | Ãrbol con subcategorÃ­as anidadas | âœ… |
+| 25 | CategorÃ­as sin padre aparecen como raÃ­ces | âœ… |
+| 26 | No permite borrar si tiene subcategorÃ­as | âœ… |
+| 27 | Permite borrar sin hijos ni productos | âœ… |
+| 28 | No permite borrar si tiene productos asociados | âœ… |
 
 ---
 
-## `6e2a791` — feat(task-5b): Product CRUD, Pricing & Stock Alerts
+## `6e2a791` â€” feat(task-5b): Product CRUD, Pricing & Stock Alerts
 
 ### Objetivo
-Gestión de productos con precios multimoneda, alertas de stock bajo y validaciones de integridad.
+GestiÃ³n de productos con precios multimoneda, alertas de stock bajo y validaciones de integridad.
 
 ### Archivos
 - `src/main/ipc/productHandlers.js`
 - `tests/main/ipc/productHandlers.test.js`
 - `src/renderer/src/components/inventory/ProductManager.jsx`
-- `src/main/db/databaseManager.js` (migración `description`, `min_stock`, `status`)
+- `src/main/db/databaseManager.js` (migraciÃ³n `description`, `min_stock`, `status`)
 
 ### Cambios
-- Migración incremental: `description`, `min_stock` (DEFAULT 5), `status` (DEFAULT active) en `products`
-- `inventory:save-product`: upsert por id, barcode único, FK categoría validada
+- MigraciÃ³n incremental: `description`, `min_stock` (DEFAULT 5), `status` (DEFAULT active) en `products`
+- `inventory:save-product`: upsert por id, barcode Ãºnico, FK categorÃ­a validada
 - `inventory:get-products`: JOIN + `is_low_stock` calculado en SQL
 - `inventory:delete-product`: bloquea si `stock > 0`
-- `StockBadge`: "Agotado" rojo si `stock=0`, ⚠️ ámbar si `stock<=min_stock`
-- Conversión USD→Bs en tiempo real con `currentRate` del store
-- Selector de categoría con indentación jerárquica
+- `StockBadge`: "Agotado" rojo si `stock=0`, âš ï¸ Ã¡mbar si `stock<=min_stock`
+- ConversiÃ³n USDâ†’Bs en tiempo real con `currentRate` del store
+- Selector de categorÃ­a con indentaciÃ³n jerÃ¡rquica
 
 ### Tests (24)
-| # | Descripción | Estado |
+| # | DescripciÃ³n | Estado |
 |---|---|---|
-| 1 | validateProductPayload: acepta payload válido | ✅ |
-| 2-4 | Rechaza null, nombre vacío, category_id vacío | ✅ |
-| 5 | Rechaza unit_type inválido | ✅ |
-| 6 | Acepta kg y lt | ✅ |
-| 7 | Rechaza price_usd negativo | ✅ |
-| 8 | Acepta price_usd = 0 | ✅ |
-| 9 | Rechaza stock negativo | ✅ |
-| 10 | Rechaza min_stock negativo | ✅ |
-| 11 | Rechaza status inválido | ✅ |
-| 12 | Permite dos productos sin barcode (null no viola UNIQUE) | ✅ |
-| 13 | Bloquea mismo barcode | ✅ |
-| 14 | Permite barcodes distintos | ✅ |
-| 15 | isLowStock: true cuando stock < min_stock (3 < 5) | ✅ |
-| 16 | isLowStock: true cuando stock === min_stock (5 = 5) | ✅ |
-| 17 | isLowStock: false cuando stock > min_stock (6 > 5) | ✅ |
-| 18 | isLowStock: true cuando stock = 0 | ✅ |
-| 19 | isLowStock: false para inputs inválidos | ✅ |
-| 20 | Precio float almacenado con precisión | ✅ |
-| 21 | Precio 0 almacenado correctamente | ✅ |
-| 22 | $10 × 36.55 = exactamente 365.50 Bs | ✅ |
-| 23 | Permite borrar producto con stock 0 | ✅ |
-| 24 | Bloquea borrar producto con stock > 0 | ✅ |
+| 1 | validateProductPayload: acepta payload vÃ¡lido | âœ… |
+| 2-4 | Rechaza null, nombre vacÃ­o, category_id vacÃ­o | âœ… |
+| 5 | Rechaza unit_type invÃ¡lido | âœ… |
+| 6 | Acepta kg y lt | âœ… |
+| 7 | Rechaza price_usd negativo | âœ… |
+| 8 | Acepta price_usd = 0 | âœ… |
+| 9 | Rechaza stock negativo | âœ… |
+| 10 | Rechaza min_stock negativo | âœ… |
+| 11 | Rechaza status invÃ¡lido | âœ… |
+| 12 | Permite dos productos sin barcode (null no viola UNIQUE) | âœ… |
+| 13 | Bloquea mismo barcode | âœ… |
+| 14 | Permite barcodes distintos | âœ… |
+| 15 | isLowStock: true cuando stock < min_stock (3 < 5) | âœ… |
+| 16 | isLowStock: true cuando stock === min_stock (5 = 5) | âœ… |
+| 17 | isLowStock: false cuando stock > min_stock (6 > 5) | âœ… |
+| 18 | isLowStock: true cuando stock = 0 | âœ… |
+| 19 | isLowStock: false para inputs invÃ¡lidos | âœ… |
+| 20 | Precio float almacenado con precisiÃ³n | âœ… |
+| 21 | Precio 0 almacenado correctamente | âœ… |
+| 22 | $10 Ã— 36.55 = exactamente 365.50 Bs | âœ… |
+| 23 | Permite borrar producto con stock 0 | âœ… |
+| 24 | Bloquea borrar producto con stock > 0 | âœ… |
 
 ---
 
-## `d11b259` — feat(barcode-ux): Escáner de Barras y Validación en Tiempo Real
+## `d11b259` â€” feat(barcode-ux): EscÃ¡ner de Barras y ValidaciÃ³n en Tiempo Real
 
 ### Objetivo
-Optimizar el formulario de productos para trabajar con lectores de códigos de barras físicos.
+Optimizar el formulario de productos para trabajar con lectores de cÃ³digos de barras fÃ­sicos.
 
 ### Archivos
 - `src/main/ipc/productHandlers.js` (handler `get-product-by-barcode`)
@@ -428,24 +428,24 @@ Optimizar el formulario de productos para trabajar con lectores de códigos de b
 ### Cambios
 - `inventory:get-product-by-barcode`: busca por barcode exacto con JOIN a categories
 - `autoFocus` en campo barcode (primer campo del formulario)
-- `onKeyDown` en barcode: Enter mueve foco al nombre (flujo lector físico)
-- Validación de duplicados con debounce 300ms
-- Borde ámbar + banner + botón "Editar existente" si hay duplicado
-- Botón principal cambia a "Editar Producto Existente" si hay duplicado
-- `tabIndex` 1-8: Barcode→Nombre→Categoría→Unidad→Precio→Stock→MinStock→Desc
-- Enter en `min_stock` (último campo) envía el formulario automáticamente
+- `onKeyDown` en barcode: Enter mueve foco al nombre (flujo lector fÃ­sico)
+- ValidaciÃ³n de duplicados con debounce 300ms
+- Borde Ã¡mbar + banner + botÃ³n "Editar existente" si hay duplicado
+- BotÃ³n principal cambia a "Editar Producto Existente" si hay duplicado
+- `tabIndex` 1-8: Barcodeâ†’Nombreâ†’CategorÃ­aâ†’Unidadâ†’Precioâ†’Stockâ†’MinStockâ†’Desc
+- Enter en `min_stock` (Ãºltimo campo) envÃ­a el formulario automÃ¡ticamente
 
 ### Tests (4)
-| # | Descripción | Estado |
+| # | DescripciÃ³n | Estado |
 |---|---|---|
-| 1 | Retorna producto correcto al buscar por barcode existente | ✅ |
-| 2 | Retorna null si barcode no existe | ✅ |
-| 3 | La búsqueda previa previene duplicados antes del INSERT | ✅ |
-| 4 | Permite buscar con trim() (espacios ignorados) | ✅ |
+| 1 | Retorna producto correcto al buscar por barcode existente | âœ… |
+| 2 | Retorna null si barcode no existe | âœ… |
+| 3 | La bÃºsqueda previa previene duplicados antes del INSERT | âœ… |
+| 4 | Permite buscar con trim() (espacios ignorados) | âœ… |
 
 ---
 
-## `8c9106d` — feat(task-7): Shift Management (Turnos de Caja)
+## `8c9106d` â€” feat(task-7): Shift Management (Turnos de Caja)
 
 ### Objetivo
 Apertura, seguimiento y cierre de turnos con bloqueo de seguridad en el dashboard.
@@ -457,15 +457,15 @@ Apertura, seguimiento y cierre de turnos con bloqueo de seguridad en el dashboar
 - `src/renderer/src/components/shifts/CloseShiftView.jsx`
 - `src/renderer/src/components/Dashboard.jsx` (reescrito)
 - `src/renderer/src/store/appStore.js` (activeShift)
-- `src/main/db/databaseManager.js` (migración cash_shifts)
+- `src/main/db/databaseManager.js` (migraciÃ³n cash_shifts)
 
 ### Cambios
-- Migración incremental: `initial_cash_usd`, `initial_cash_ves`, `final_cash_usd`, `final_cash_ves`, `notes` en `cash_shifts`
+- MigraciÃ³n incremental: `initial_cash_usd`, `initial_cash_ves`, `final_cash_usd`, `final_cash_ves`, `notes` en `cash_shifts`
 - `shifts:get-active`: JOIN con users, `total_sales_usd` preparado para Tarea 8
 - `shifts:open`: bloquea si ya hay turno abierto para el usuario
 - `shifts:close`: calcula `expected_balance` sumando ventas del turno
 - `OpenShiftScreen`: pantalla de bloqueo con formulario de efectivo inicial USD y Bs
-- `CloseShiftView`: resumen de jornada (duración, ventas, montos) + formulario de cierre
+- `CloseShiftView`: resumen de jornada (duraciÃ³n, ventas, montos) + formulario de cierre
 - `Dashboard`: verifica turno al montar, bloquea si no hay turno activo
 - Store: `activeShift`, `fetchActiveShift()`, `logout()` limpia el turno
 
@@ -473,97 +473,97 @@ Apertura, seguimiento y cierre de turnos con bloqueo de seguridad en el dashboar
 **validateOpenPayload (7)**
 | # | Caso | Estado |
 |---|---|---|
-| 1 | Acepta payload válido (solo userId) | ✅ |
-| 2 | Acepta con montos iniciales válidos | ✅ |
-| 3 | Rechaza payload null | ✅ |
-| 4 | Rechaza userId vacío | ✅ |
-| 5 | Rechaza initialCashUsd negativo | ✅ |
-| 6 | Rechaza initialCashVes negativo | ✅ |
-| 7 | Acepta montos iniciales en cero | ✅ |
+| 1 | Acepta payload vÃ¡lido (solo userId) | âœ… |
+| 2 | Acepta con montos iniciales vÃ¡lidos | âœ… |
+| 3 | Rechaza payload null | âœ… |
+| 4 | Rechaza userId vacÃ­o | âœ… |
+| 5 | Rechaza initialCashUsd negativo | âœ… |
+| 6 | Rechaza initialCashVes negativo | âœ… |
+| 7 | Acepta montos iniciales en cero | âœ… |
 
 **validateClosePayload (4)**
 | # | Caso | Estado |
 |---|---|---|
-| 8 | Acepta payload válido | ✅ |
-| 9 | Rechaza shiftId vacío | ✅ |
-| 10 | Rechaza userId vacío | ✅ |
-| 11 | Rechaza finalCashUsd negativo | ✅ |
+| 8 | Acepta payload vÃ¡lido | âœ… |
+| 9 | Rechaza shiftId vacÃ­o | âœ… |
+| 10 | Rechaza userId vacÃ­o | âœ… |
+| 11 | Rechaza finalCashUsd negativo | âœ… |
 
 **Apertura (4)**
 | # | Caso | Estado |
 |---|---|---|
-| 12 | Crea turno con status 'open' correctamente | ✅ |
-| 13 | Persiste montos iniciales USD y Bs | ✅ |
-| 14 | No permite doble turno para mismo usuario | ✅ |
-| 15 | Permite turnos simultáneos a usuarios distintos | ✅ |
+| 12 | Crea turno con status 'open' correctamente | âœ… |
+| 13 | Persiste montos iniciales USD y Bs | âœ… |
+| 14 | No permite doble turno para mismo usuario | âœ… |
+| 15 | Permite turnos simultÃ¡neos a usuarios distintos | âœ… |
 
 **Cierre (4)**
 | # | Caso | Estado |
 |---|---|---|
-| 16 | Guarda timestamp de closing_time | ✅ |
-| 17 | Persiste montos finales USD y Bs | ✅ |
-| 18 | Turno cerrado no aparece como activo | ✅ |
-| 19 | Persiste notas del cierre | ✅ |
+| 16 | Guarda timestamp de closing_time | âœ… |
+| 17 | Persiste montos finales USD y Bs | âœ… |
+| 18 | Turno cerrado no aparece como activo | âœ… |
+| 19 | Persiste notas del cierre | âœ… |
 
 ---
 
-## `c182d56` + `3176831` — feat(task-5e): Sistema de Combos (Bundles)
+## `c182d56` + `3176831` â€” feat(task-5e): Sistema de Combos (Bundles)
 
 ### Objetivo
-Registrar combos con códigos manuales y precios de oferta, descontando automáticamente los productos individuales al venderse.
+Registrar combos con cÃ³digos manuales y precios de oferta, descontando automÃ¡ticamente los productos individuales al venderse.
 
 ### Archivos
 - `src/main/db/schema.js` (tabla `product_bundles`)
 - `src/main/ipc/productHandlers.js` (combos + `resolveSaleItems`)
 - `tests/main/ipc/productHandlers.test.js`
 - `src/renderer/src/components/inventory/ProductManager.jsx` (reescrito)
-- `src/main/db/databaseManager.js` (migración `is_combo`)
+- `src/main/db/databaseManager.js` (migraciÃ³n `is_combo`)
 
 ### Cambios
 - Tabla `product_bundles`: `id`, `combo_id` FK `ON DELETE CASCADE`, `product_id` FK, `quantity`
-- Migración incremental: `is_combo INTEGER DEFAULT 0` en `products`
-- `save-product`: guarda componentes en transacción atómica si `is_combo=true`
+- MigraciÃ³n incremental: `is_combo INTEGER DEFAULT 0` en `products`
+- `save-product`: guarda componentes en transacciÃ³n atÃ³mica si `is_combo=true`
 - `get-product-by-barcode`: adjunta componentes si es combo
 - `delete-product`: bloquea si el producto es componente de un combo activo
 - `get-bundle-components`: nuevo handler
-- `resolveSaleItems()`: explota combos para descuento de stock (preparación Tarea 6)
-- Switch "¿Es un Combo?" en formulario
+- `resolveSaleItems()`: explota combos para descuento de stock (preparaciÃ³n Tarea 6)
+- Switch "Â¿Es un Combo?" en formulario
 - `BundleComponentSelector`: buscador dropdown + control de cantidad
-- Badge "Combo" en tabla, `StockBadge` muestra "Dinámico"
+- Badge "Combo" en tabla, `StockBadge` muestra "DinÃ¡mico"
 
 ### Fix incluido
-- `ProductManager.jsx` tenía bytes nulos (0x00) que impedían a esbuild detectar el `export default`
-- Síntoma: pantalla en blanco al arrancar la app
-- Solución: reescribir con PowerShell `[System.IO.File]::WriteAllText()` UTF-8 sin BOM
+- `ProductManager.jsx` tenÃ­a bytes nulos (0x00) que impedÃ­an a esbuild detectar el `export default`
+- SÃ­ntoma: pantalla en blanco al arrancar la app
+- SoluciÃ³n: reescribir con PowerShell `[System.IO.File]::WriteAllText()` UTF-8 sin BOM
 
 ### Tests (12 nuevos)
 **Combos (4)**
 | # | Caso | Estado |
 |---|---|---|
-| 1 | Identifica combo por barcode (is_combo = 1) | ✅ |
-| 2 | Precio de oferta manual ≠ suma de componentes | ✅ |
-| 3 | No permite borrar componente de combo activo | ✅ |
-| 4 | Stock del combo = 0 (dinámico) | ✅ |
+| 1 | Identifica combo por barcode (is_combo = 1) | âœ… |
+| 2 | Precio de oferta manual â‰  suma de componentes | âœ… |
+| 3 | No permite borrar componente de combo activo | âœ… |
+| 4 | Stock del combo = 0 (dinÃ¡mico) | âœ… |
 
 **resolveSaleItems (4)**
 | # | Caso | Estado |
 |---|---|---|
-| 5 | Pasa productos simples sin modificar | ✅ |
-| 6 | Explota combo en componentes para descuento de stock | ✅ |
-| 7 | Multiplica cantidad: 2 combos × 3 uds = 6 uds | ✅ |
-| 8 | Conserva display_name y display_price del combo para el recibo | ✅ |
+| 5 | Pasa productos simples sin modificar | âœ… |
+| 6 | Explota combo en componentes para descuento de stock | âœ… |
+| 7 | Multiplica cantidad: 2 combos Ã— 3 uds = 6 uds | âœ… |
+| 8 | Conserva display_name y display_price del combo para el recibo | âœ… |
 
-**Búsqueda barcode (4)**
+**BÃºsqueda barcode (4)**
 | # | Caso | Estado |
 |---|---|---|
-| 9 | Retorna producto correcto | ✅ |
-| 10 | Retorna null si no existe | ✅ |
-| 11 | Previene duplicados antes del INSERT | ✅ |
-| 12 | Permite buscar con trim() | ✅ |
+| 9 | Retorna producto correcto | âœ… |
+| 10 | Retorna null si no existe | âœ… |
+| 11 | Previene duplicados antes del INSERT | âœ… |
+| 12 | Permite buscar con trim() | âœ… |
 
 ---
 
-## `b0d5e06` + `633b07b` + `a288102` — feat(task-5c): Importación Masiva Excel + Catálogo Web
+## `b0d5e06` + `633b07b` + `a288102` â€” feat(task-5c): ImportaciÃ³n Masiva Excel + CatÃ¡logo Web
 
 ### Objetivo
 Importar productos masivamente desde Excel/CSV y desde la API de Open Food Facts.
@@ -573,7 +573,7 @@ Importar productos masivamente desde Excel/CSV y desde la API de Open Food Facts
 - `tests/renderer/utils/excelImport.test.js`
 - `src/renderer/src/components/inventory/ImportPreviewModal.jsx`
 - `src/renderer/src/components/inventory/WebCatalogModal.jsx`
-- `src/renderer/src/components/inventory/ProductManager.jsx` (botones importación)
+- `src/renderer/src/components/inventory/ProductManager.jsx` (botones importaciÃ³n)
 - `src/main/ipc/productHandlers.js` (handler `inventory:import-excel`)
 - `src/main/ipc/settingsHandlers.js` (handler `catalog:search-open-food-facts`)
 - `src/preload/index.js` (`importExcel`, `searchOpenFoodFacts`)
@@ -581,69 +581,69 @@ Importar productos masivamente desde Excel/CSV y desde la API de Open Food Facts
 
 ### Cambios
 **excelImport.js**
-- `parseExcelFile()`: lee `File` con `FileReader` + XLSX, normaliza headers a minúsculas
+- `parseExcelFile()`: lee `File` con `FileReader` + XLSX, normaliza headers a minÃºsculas
 - `validateRow()`: valida `name` y `price_usd`, marca `_valid`/`_errors` por fila
 - `downloadTemplate()`: genera y descarga CSV plantilla con columnas correctas
 - `TEMPLATE_COLUMNS` y `REQUIRED_COLUMNS` exportadas
 
 **inventory:import-excel (Main Process)**
-- Crea categorías faltantes automáticamente (caché por nombre en la transacción)
+- Crea categorÃ­as faltantes automÃ¡ticamente (cachÃ© por nombre en la transacciÃ³n)
 - Omite barcodes duplicados (`skipped++`)
-- Transacción atómica con contadores `inserted/skipped/errors`
+- TransacciÃ³n atÃ³mica con contadores `inserted/skipped/errors`
 
 **ImportPreviewModal.jsx**
 - Tabla paginada (`PAGE_SIZE=20`) con checkboxes por fila
-- Checkbox maestro por página (selecciona/deselecciona válidas)
-- Filas inválidas en rojo con mensajes de error
-- Pre-selecciona todas las filas válidas al abrir
-- Botón "Importar X productos seleccionados"
+- Checkbox maestro por pÃ¡gina (selecciona/deselecciona vÃ¡lidas)
+- Filas invÃ¡lidas en rojo con mensajes de error
+- Pre-selecciona todas las filas vÃ¡lidas al abrir
+- BotÃ³n "Importar X productos seleccionados"
 
 **WebCatalogModal.jsx**
-- Búsqueda en Open Food Facts via IPC (Main Process, no `fetch` directo)
+- BÃºsqueda en Open Food Facts via IPC (Main Process, no `fetch` directo)
 - Lista paginada (`PAGE_SIZE=10`) con foto, nombre, marca y checkbox
-- Sub-modal para asignar precio USD y categoría local antes de importar
-- Retry automático con espera 1s si Open Food Facts responde 503
+- Sub-modal para asignar precio USD y categorÃ­a local antes de importar
+- Retry automÃ¡tico con espera 1s si Open Food Facts responde 503
 
 **ProductManager.jsx**
-- Botones "📥 Importar Excel", "🌐 Catálogo Web", "�� Descargar Plantilla"
-- Input file oculto para selección de Excel
-- Banner verde de resultado tras importación exitosa
+- Botones "ðŸ“¥ Importar Excel", "ðŸŒ CatÃ¡logo Web", "ï¿½ï¿½ Descargar Plantilla"
+- Input file oculto para selecciÃ³n de Excel
+- Banner verde de resultado tras importaciÃ³n exitosa
 
-**Fix arquitectónico**
+**Fix arquitectÃ³nico**
 - El renderer no puede hacer `fetch()` a dominios externos en Electron por el CSP
-- Solución: delegar la petición al Main Process via IPC usando `axios`
+- SoluciÃ³n: delegar la peticiÃ³n al Main Process via IPC usando `axios`
 - CSP actualizado: `img-src` agrega `https://images.openfoodfacts.org`
 
 ### Tests (18 nuevos)
 **validateRow (12)**
 | # | Caso | Estado |
 |---|---|---|
-| 1 | Fila completa y correcta → _valid: true | ✅ |
-| 2 | Sin nombre → _valid: false, error incluye 'nombre' | ✅ |
-| 3 | Sin nombre (undefined) → _valid: false | ✅ |
-| 4 | Precio negativo → _valid: false | ✅ |
-| 5 | Precio no numérico → _valid: false | ✅ |
-| 6 | Precio = 0 → _valid: true | ✅ |
-| 7 | Sin barcode → _valid: true, barcode: null | ✅ |
-| 8 | Barcode con espacios → trim() aplicado | ✅ |
-| 9 | Sin categoría → usa 'Importados' por defecto | ✅ |
-| 10 | unit_type inválido → usa 'unit' por defecto | ✅ |
-| 11 | _index = fila + 2 (header ocupa fila 1 en Excel) | ✅ |
-| 12 | Múltiples errores acumulados en una sola fila | ✅ |
+| 1 | Fila completa y correcta â†’ _valid: true | âœ… |
+| 2 | Sin nombre â†’ _valid: false, error incluye 'nombre' | âœ… |
+| 3 | Sin nombre (undefined) â†’ _valid: false | âœ… |
+| 4 | Precio negativo â†’ _valid: false | âœ… |
+| 5 | Precio no numÃ©rico â†’ _valid: false | âœ… |
+| 6 | Precio = 0 â†’ _valid: true | âœ… |
+| 7 | Sin barcode â†’ _valid: true, barcode: null | âœ… |
+| 8 | Barcode con espacios â†’ trim() aplicado | âœ… |
+| 9 | Sin categorÃ­a â†’ usa 'Importados' por defecto | âœ… |
+| 10 | unit_type invÃ¡lido â†’ usa 'unit' por defecto | âœ… |
+| 11 | _index = fila + 2 (header ocupa fila 1 en Excel) | âœ… |
+| 12 | MÃºltiples errores acumulados en una sola fila | âœ… |
 
-**Paginación 500 filas (4)**
+**PaginaciÃ³n 500 filas (4)**
 | # | Caso | Estado |
 |---|---|---|
-| 13 | 500 items / PAGE_SIZE 20 = 25 páginas | ✅ |
-| 14 | Última página con items restantes correctos (503 → 3) | ✅ |
-| 15 | 500 filas válidas generadas sin errores de rendimiento | ✅ |
-| 16 | Filtro: cada 10 filas inválida → 50 inválidas de 500 | ✅ |
+| 13 | 500 items / PAGE_SIZE 20 = 25 pÃ¡ginas | âœ… |
+| 14 | Ãšltima pÃ¡gina con items restantes correctos (503 â†’ 3) | âœ… |
+| 15 | 500 filas vÃ¡lidas generadas sin errores de rendimiento | âœ… |
+| 16 | Filtro: cada 10 filas invÃ¡lida â†’ 50 invÃ¡lidas de 500 | âœ… |
 
 **TEMPLATE_COLUMNS (2)**
 | # | Caso | Estado |
 |---|---|---|
-| 17 | Incluye name, price_usd, barcode, category, stock, min_stock | ✅ |
-| 18 | Columnas requeridas presentes | ✅ |
+| 17 | Incluye name, price_usd, barcode, category, stock, min_stock | âœ… |
+| 18 | Columnas requeridas presentes | âœ… |
 
 ---
 
@@ -652,30 +652,30 @@ Importar productos masivamente desde Excel/CSV y desde la API de Open Food Facts
 ## Problemas Encontrados y Soluciones
 
 ### 1. NODE_MODULE_VERSION mismatch (better-sqlite3)
-- **Causa:** `better-sqlite3` es un módulo nativo que necesita binarios distintos para Node.js estándar (Vitest) y Electron.
+- **Causa:** `better-sqlite3` es un mÃ³dulo nativo que necesita binarios distintos para Node.js estÃ¡ndar (Vitest) y Electron.
 - **Para tests:** `npm rebuild better-sqlite3`
 - **Para la app:** `npx electron-rebuild -f -w better-sqlite3`
 
 ### 2. Archivo bloqueado por Electron al escribir
 - **Causa:** Electron tiene el archivo `.node` en uso en memoria.
-- **Solución:** `Get-Process | Where-Object {$_.Name -match "electron"} | Stop-Process -Force`
+- **SoluciÃ³n:** `Get-Process | Where-Object {$_.Name -match "electron"} | Stop-Process -Force`
 
 ### 3. ProductManager.jsx con bytes nulos (0x00)
-- **Causa:** Múltiples `fsAppend` sobre archivo recién creado generaron bytes nulos intercalados.
-- **Síntoma:** esbuild no detecta `export default` → pantalla en blanco al arrancar.
-- **Solución:** Reescribir con PowerShell `[System.IO.File]::WriteAllText()` UTF-8 sin BOM.
+- **Causa:** MÃºltiples `fsAppend` sobre archivo reciÃ©n creado generaron bytes nulos intercalados.
+- **SÃ­ntoma:** esbuild no detecta `export default` â†’ pantalla en blanco al arrancar.
+- **SoluciÃ³n:** Reescribir con PowerShell `[System.IO.File]::WriteAllText()` UTF-8 sin BOM.
 
 ### 4. productHandlers.js con handlers duplicados y sintaxis rota
-- **Causa:** `strReplace` insertó código fuera de la función `registerProductHandlers`.
-- **Solución:** Reescribir el archivo completo con PowerShell.
+- **Causa:** `strReplace` insertÃ³ cÃ³digo fuera de la funciÃ³n `registerProductHandlers`.
+- **SoluciÃ³n:** Reescribir el archivo completo con PowerShell.
 
 ### 5. fetch() bloqueado en renderer (Open Food Facts)
 - **Causa:** CSP de Electron bloquea peticiones a dominios externos desde el renderer.
-- **Solución:** Delegar la petición al Main Process via IPC usando `axios`.
+- **SoluciÃ³n:** Delegar la peticiÃ³n al Main Process via IPC usando `axios`.
 
 ### 6. Open Food Facts responde 503 ocasionalmente
 - **Causa:** Servidor inestable bajo carga alta.
-- **Solución:** Retry automático con espera de 1 segundo antes del segundo intento.
+- **SoluciÃ³n:** Retry automÃ¡tico con espera de 1 segundo antes del segundo intento.
 
 ---
 
@@ -683,36 +683,36 @@ Importar productos masivamente desde Excel/CSV y desde la API de Open Food Facts
 
 | Archivo | Tests | Estado |
 |---|---|---|
-| `tests/main/ipc/productHandlers.test.js` | 40 | ✅ |
-| `tests/main/ipc/categoryHandlers.test.js` | 28 | ✅ |
-| `tests/renderer/utils/validators.test.js` | 25 | ✅ |
-| `tests/main/ipc/shiftHandlers.test.js` | 19 | ✅ |
-| `tests/renderer/utils/excelImport.test.js` | 18 | ✅ |
-| `tests/main/ipc/settingsHandlers.test.js` | 16 | ✅ |
-| `tests/main/ipc/authHandlers.test.js` | 13 | ✅ |
-| `tests/main/db/databaseManager.test.js` | 12 | ✅ |
-| `tests/renderer/utils/currency.test.js` | 20 | ✅ |
-| `tests/main/utils/hardware.test.js` | 7 | ✅ |
-| **TOTAL** | **185** | **✅** |
+| `tests/main/ipc/productHandlers.test.js` | 40 | âœ… |
+| `tests/main/ipc/categoryHandlers.test.js` | 28 | âœ… |
+| `tests/renderer/utils/validators.test.js` | 25 | âœ… |
+| `tests/main/ipc/shiftHandlers.test.js` | 19 | âœ… |
+| `tests/renderer/utils/excelImport.test.js` | 18 | âœ… |
+| `tests/main/ipc/settingsHandlers.test.js` | 16 | âœ… |
+| `tests/main/ipc/authHandlers.test.js` | 13 | âœ… |
+| `tests/main/db/databaseManager.test.js` | 12 | âœ… |
+| `tests/renderer/utils/currency.test.js` | 20 | âœ… |
+| `tests/main/utils/hardware.test.js` | 7 | âœ… |
+| **TOTAL** | **185** | **âœ…** |
 
 ---
 
 ## Tablas SQLite Activas (12)
 
-| Tabla | Descripción |
+| Tabla | DescripciÃ³n |
 |---|---|
-| `business_settings` | Config del negocio, licencia, `last_rate` (caché BCV) |
+| `business_settings` | Config del negocio, licencia, `last_rate` (cachÃ© BCV) |
 | `users` | Credenciales y roles |
 | `cash_shifts` | Turnos de caja con montos USD/Bs |
-| `categories` | Inventario jerárquico (`parent_id`, `color`, `icon`) |
+| `categories` | Inventario jerÃ¡rquico (`parent_id`, `color`, `icon`) |
 | `products` | Productos con `is_combo`, `min_stock`, `status` |
 | `product_bundles` | Componentes de combos (`ON DELETE CASCADE`) |
 | `customers` | Clientes UUIDv5 |
 | `sales` | Cabecera de ventas |
-| `sale_items` | Líneas de venta |
+| `sale_items` | LÃ­neas de venta |
 | `sale_payments` | Pagos mixtos (USD/Bs/Zelle/etc.) |
 | `customer_ledger` | Libro mayor de fiados |
-| `exchange_rates_history` | Histórico BCV con auditoría |
+| `exchange_rates_history` | HistÃ³rico BCV con auditorÃ­a |
 
 ---
 
@@ -720,90 +720,176 @@ Importar productos masivamente desde Excel/CSV y desde la API de Open Food Facts
 
 ```
 nexa-pos/
-├── docs/
-│   ├── ARCHITECTURE.md
-│   ├── ROADMAP.md
-│   └── CHANGELOG.md          ← este archivo
-├── src/
-│   ├── main/
-│   │   ├── index.js           ← Entry point Main Process
-│   │   ├── db/
-│   │   │   ├── schema.js      ← 12 tablas SQL
-│   │   │   └── databaseManager.js
-│   │   ├── ipc/
-│   │   │   ├── setupHandlers.js
-│   │   │   ├── authHandlers.js
-│   │   │   ├── settingsHandlers.js  ← BCV + scraper + Open Food Facts
-│   │   │   ├── categoryHandlers.js
-│   │   │   ├── productHandlers.js   ← combos + barcode + import-excel
-│   │   │   └── shiftHandlers.js
-│   │   └── utils/
-│   │       └── hardware.js
-│   ├── preload/
-│   │   └── index.js           ← contextBridge window.api
-│   └── renderer/
-│       ├── index.html         ← CSP configurado
-│       └── src/
-│           ├── App.jsx
-│           ├── store/
-│           │   └── appStore.js  ← view, currentUser, currentRate, activeShift
-│           ├── components/
-│           │   ├── SetupWizard.jsx
-│           │   ├── LoginScreen.jsx
-│           │   ├── Layout.jsx
-│           │   ├── Dashboard.jsx
-│           │   ├── CurrencySettings.jsx
-│           │   ├── inventory/
-│           │   │   ├── CategoryManager.jsx
-│           │   │   ├── ProductManager.jsx
-│           │   │   ├── ImportPreviewModal.jsx
-│           │   │   └── WebCatalogModal.jsx
-│           │   └── shifts/
-│           │       ├── OpenShiftScreen.jsx
-│           │       └── CloseShiftView.jsx
-│           └── utils/
-│               ├── validators.js    ← RIF, password
-│               ├── currency.js      ← formatUSD, formatVES, toVES, toUSD
-│               └── excelImport.js   ← parseExcelFile, validateRow, downloadTemplate
+â”œâ”€â”€ docs/
+â”‚   â”œâ”€â”€ ARCHITECTURE.md
+â”‚   â”œâ”€â”€ ROADMAP.md
+â”‚   â””â”€â”€ CHANGELOG.md          â† este archivo
+â”œâ”€â”€ src/
+â”‚   â”œâ”€â”€ main/
+â”‚   â”‚   â”œâ”€â”€ index.js           â† Entry point Main Process
+â”‚   â”‚   â”œâ”€â”€ db/
+â”‚   â”‚   â”‚   â”œâ”€â”€ schema.js      â† 12 tablas SQL
+â”‚   â”‚   â”‚   â””â”€â”€ databaseManager.js
+â”‚   â”‚   â”œâ”€â”€ ipc/
+â”‚   â”‚   â”‚   â”œâ”€â”€ setupHandlers.js
+â”‚   â”‚   â”‚   â”œâ”€â”€ authHandlers.js
+â”‚   â”‚   â”‚   â”œâ”€â”€ settingsHandlers.js  â† BCV + scraper + Open Food Facts
+â”‚   â”‚   â”‚   â”œâ”€â”€ categoryHandlers.js
+â”‚   â”‚   â”‚   â”œâ”€â”€ productHandlers.js   â† combos + barcode + import-excel
+â”‚   â”‚   â”‚   â””â”€â”€ shiftHandlers.js
+â”‚   â”‚   â””â”€â”€ utils/
+â”‚   â”‚       â””â”€â”€ hardware.js
+â”‚   â”œâ”€â”€ preload/
+â”‚   â”‚   â””â”€â”€ index.js           â† contextBridge window.api
+â”‚   â””â”€â”€ renderer/
+â”‚       â”œâ”€â”€ index.html         â† CSP configurado
+â”‚       â””â”€â”€ src/
+â”‚           â”œâ”€â”€ App.jsx
+â”‚           â”œâ”€â”€ store/
+â”‚           â”‚   â””â”€â”€ appStore.js  â† view, currentUser, currentRate, activeShift
+â”‚           â”œâ”€â”€ components/
+â”‚           â”‚   â”œâ”€â”€ SetupWizard.jsx
+â”‚           â”‚   â”œâ”€â”€ LoginScreen.jsx
+â”‚           â”‚   â”œâ”€â”€ Layout.jsx
+â”‚           â”‚   â”œâ”€â”€ Dashboard.jsx
+â”‚           â”‚   â”œâ”€â”€ CurrencySettings.jsx
+â”‚           â”‚   â”œâ”€â”€ inventory/
+â”‚           â”‚   â”‚   â”œâ”€â”€ CategoryManager.jsx
+â”‚           â”‚   â”‚   â”œâ”€â”€ ProductManager.jsx
+â”‚           â”‚   â”‚   â”œâ”€â”€ ImportPreviewModal.jsx
+â”‚           â”‚   â”‚   â””â”€â”€ WebCatalogModal.jsx
+â”‚           â”‚   â””â”€â”€ shifts/
+â”‚           â”‚       â”œâ”€â”€ OpenShiftScreen.jsx
+â”‚           â”‚       â””â”€â”€ CloseShiftView.jsx
+â”‚           â””â”€â”€ utils/
+â”‚               â”œâ”€â”€ validators.js    â† RIF, password
+â”‚               â”œâ”€â”€ currency.js      â† formatUSD, formatVES, toVES, toUSD
+â”‚               â””â”€â”€ excelImport.js   â† parseExcelFile, validateRow, downloadTemplate
 tests/
-├── main/
-│   ├── db/databaseManager.test.js
-│   ├── ipc/
-│   │   ├── authHandlers.test.js
-│   │   ├── settingsHandlers.test.js
-│   │   ├── categoryHandlers.test.js
-│   │   ├── productHandlers.test.js
-│   │   └── shiftHandlers.test.js
-│   └── utils/hardware.test.js
-└── renderer/
-    └── utils/
-        ├── validators.test.js
-        ├── currency.test.js
-        └── excelImport.test.js
+â”œâ”€â”€ main/
+â”‚   â”œâ”€â”€ db/databaseManager.test.js
+â”‚   â”œâ”€â”€ ipc/
+â”‚   â”‚   â”œâ”€â”€ authHandlers.test.js
+â”‚   â”‚   â”œâ”€â”€ settingsHandlers.test.js
+â”‚   â”‚   â”œâ”€â”€ categoryHandlers.test.js
+â”‚   â”‚   â”œâ”€â”€ productHandlers.test.js
+â”‚   â”‚   â””â”€â”€ shiftHandlers.test.js
+â”‚   â””â”€â”€ utils/hardware.test.js
+â””â”€â”€ renderer/
+    â””â”€â”€ utils/
+        â”œâ”€â”€ validators.test.js
+        â”œâ”€â”€ currency.test.js
+        â””â”€â”€ excelImport.test.js
 ```
 
 ---
 
 ## Historial de Commits
 
-| Hash | Tipo | Descripción |
+| Hash | Tipo | DescripciÃ³n |
 |---|---|---|
 | `33a12c6` | feat | Hardware fingerprint (Tarea 0) |
 | `b613eb2` | feat | Motor SQLite + WAL + schema (Tarea 2A) |
 | `ec15635` | feat | First-Run Wizard (Tarea 2B) |
-| `010a891` | feat | Autenticación segura (Tarea 3) |
-| `9926925` | feat | Módulo tasa BCV (Tarea 4) |
+| `010a891` | feat | AutenticaciÃ³n segura (Tarea 3) |
+| `9926925` | feat | MÃ³dulo tasa BCV (Tarea 4) |
 | `8596ef9` | feat | Scraper BCV (Tarea 4 Add-on) |
 | `6c4631f` | refactor | Tests a directorio tests/ |
-| `d2a926c` | feat | CRUD categorías (Tarea 5A) |
-| `77f0bc9` | refactor | Jerarquía + límite profundidad (Tarea 5A) |
+| `d2a926c` | feat | CRUD categorÃ­as (Tarea 5A) |
+| `77f0bc9` | refactor | JerarquÃ­a + lÃ­mite profundidad (Tarea 5A) |
 | `6e2a791` | feat | CRUD productos + alertas stock (Tarea 5B) |
-| `d11b259` | feat | Escáner barras + validación duplicados |
+| `d11b259` | feat | EscÃ¡ner barras + validaciÃ³n duplicados |
 | `8c9106d` | feat | Turnos de caja (Tarea 7) |
 | `c182d56` | feat | Sistema de combos (Tarea 5E) |
 | `3176831` | fix | ProductManager.jsx archivo corrupto |
-| `b0d5e06` | feat | Importación Excel + catálogo web (Tarea 5C) |
-| `633b07b` | fix | Búsqueda Open Food Facts via IPC |
-| `a288102` | fix | Retry automático en Open Food Facts 503 |
+| `b0d5e06` | feat | ImportaciÃ³n Excel + catÃ¡logo web (Tarea 5C) |
+| `633b07b` | fix | BÃºsqueda Open Food Facts via IPC |
+| `a288102` | fix | Retry automÃ¡tico en Open Food Facts 503 |
 
-**Último commit:** `a288102` — pusheado a `origin/main`
+**Ãšltimo commit:** `a288102` â€” pusheado a `origin/main`
+
+---
+
+## `[PRÃ“XIMO]` â€” feat(task-5f): Control de Mermas y Ajustes de Inventario
+
+### Objetivo
+Trazabilidad completa de cada cambio de stock fuera de ventas: mermas, vencimientos, uso interno, donaciones y correcciones manuales.
+
+### Archivos
+- `src/main/db/schema.js` (tabla `inventory_movements`)
+- `src/main/ipc/inventoryHandlers.js` (nuevo)
+- `tests/main/ipc/inventoryHandlers.test.js` (nuevo)
+- `src/renderer/src/components/inventory/StockAdjustmentModal.jsx` (nuevo)
+- `src/renderer/src/components/inventory/ProductManager.jsx` (botÃ³n Ajustar)
+- `src/main/index.js` (registra registerInventoryHandlers)
+- `src/preload/index.js` (expone adjustStock, getMovements)
+
+### Cambios
+**Base de Datos**
+- Nueva tabla `inventory_movements`: id, product_id FK, user_id FK, type CHECK, quantity REAL, notes TEXT, created_at TEXT
+
+**inventoryHandlers.js**
+- `inventory:adjust-stock`: transacciÃ³n atÃ³mica que inserta en `inventory_movements` y actualiza `products.stock`
+  - Bloquea ajustes sobre combos (`is_combo = 1`)
+  - Para mermas (damaged/expired/etc.): bloquea si stock resultante < 0
+  - Para `correction`: permite stock negativo (diferencia contable)
+  - LÃ³gica de delta: correction usa `-quantity` (negativo suma, positivo resta)
+- `inventory:get-movements`: historial paginado con JOIN a users (mÃ¡x 200 registros)
+- `validateAdjustPayload()`: valida productId, userId, type, quantity con reglas por tipo
+- `VALID_MOVEMENT_TYPES` exportado: damaged, expired, internal_use, donation, correction
+
+**StockAdjustmentModal.jsx**
+- Selector visual de tipo con Ã­cono y color por razÃ³n
+- Input de cantidad con preview del stock resultante en tiempo real
+- Borde rojo y bloqueo del botÃ³n si stock resultante < 0
+- Textarea de notas opcional
+- Muestra stock actual del producto en el header del modal
+
+**ProductManager.jsx**
+- BotÃ³n "Ajustar" (Ã¡mbar) en cada fila de la tabla, oculto para combos
+- Integra `StockAdjustmentModal` con recarga automÃ¡tica tras el ajuste
+
+### Tests (21 nuevos)
+**validateAdjustPayload (10)**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Acepta payload vÃ¡lido de merma | âœ… |
+| 2 | Acepta correcciÃ³n con cantidad negativa (suma stock) | âœ… |
+| 3 | Rechaza payload null | âœ… |
+| 4 | Rechaza productId vacÃ­o | âœ… |
+| 5 | Rechaza userId vacÃ­o | âœ… |
+| 6 | Rechaza tipo invÃ¡lido | âœ… |
+| 7 | Rechaza cantidad cero en merma | âœ… |
+| 8 | Rechaza cantidad negativa en merma | âœ… |
+| 9 | Rechaza correcciÃ³n con cantidad cero | âœ… |
+| 10 | Acepta todos los tipos vÃ¡lidos | âœ… |
+
+**TransacciÃ³n de ajuste (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 11 | Descuenta stock y registra movimiento en transacciÃ³n atÃ³mica | âœ… |
+| 12 | Guarda notas del ajuste correctamente | âœ… |
+| 13 | Bloquea si stock resultante serÃ­a negativo (no modifica nada) | âœ… |
+
+**RestricciÃ³n combos (2)**
+| # | Caso | Estado |
+|---|---|---|
+| 14 | Retorna error al intentar ajustar un combo | âœ… |
+| 15 | No inserta movimiento al intentar ajustar un combo | âœ… |
+
+**CorrecciÃ³n de stock (5)**
+| # | Caso | Estado |
+|---|---|---|
+| 16 | Suma stock cuando quantity de correction es negativa | âœ… |
+| 17 | Resta stock cuando quantity de correction es positiva | âœ… |
+| 18 | Permite correcciÃ³n que deja stock en cero | âœ… |
+| 19 | Permite correcciÃ³n que deja stock negativo (ajuste contable) | âœ… |
+| 20 | El movimiento registra el delta correcto en el histÃ³rico | âœ… |
+
+**Historial (1)**
+| # | Caso | Estado |
+|---|---|---|
+| 21 | Acumula mÃºltiples movimientos para el mismo producto | âœ… |
+
+
+

@@ -5,6 +5,7 @@ import { formatUSD, formatVES, toVES } from "../../utils/currency"
 import { parseExcelFile, downloadTemplate } from "../../utils/excelImport"
 import ImportPreviewModal from "./ImportPreviewModal"
 import WebCatalogModal from "./WebCatalogModal"
+import StockAdjustmentModal from "./StockAdjustmentModal"
 
 const UNIT_TYPES = [
   { value: "unit", label: "Unidad" },
@@ -86,6 +87,8 @@ export default function ProductManager() {
   const [importRows, setImportRows] = useState(null)
   const [showWebCatalog, setShowWebCatalog] = useState(false)
   const [importResult, setImportResult] = useState(null)
+  // Estado del modal de ajuste de stock
+  const [adjustingProduct, setAdjustingProduct] = useState(null)
 
   const loadData = useCallback(async () => {
     const [prodRes, catRes] = await Promise.all([window.api.getProducts(), window.api.getCategories()])
@@ -193,7 +196,7 @@ export default function ProductManager() {
             <div className="flex flex-col items-center justify-center py-12 gap-3"><span className="text-4xl">📦</span><p className="text-slate-500 text-sm">{search ? "Sin resultados." : "Sin productos aun."}</p>{!search && <button onClick={handleNew} className="text-indigo-400 hover:text-indigo-300 text-sm underline">Crear el primero</button>}</div>
           ) : (
             <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-slate-400 text-xs uppercase tracking-wider border-b border-slate-700"><th className="px-4 py-3 text-left">Producto</th><th className="px-4 py-3 text-left">Categoria</th><th className="px-4 py-3 text-right">Precio USD</th><th className="px-4 py-3 text-right">Precio Bs</th><th className="px-4 py-3 text-right">Stock</th><th className="px-4 py-3 text-center">Estado</th><th className="px-4 py-3" /></tr></thead>
-              <tbody>{filtered.map(p => (<tr key={p.id} className="border-t border-slate-700/50 hover:bg-slate-700/20 transition-colors"><td className="px-4 py-3"><div className="flex items-center gap-2">{Boolean(p.is_combo) && <span className="text-xs px-1.5 py-0.5 rounded bg-indigo-900/50 text-indigo-300 border border-indigo-700 flex-shrink-0">Combo</span>}<div><p className="text-white font-medium">{p.name}</p>{p.barcode && <p className="text-slate-500 text-xs font-mono">{p.barcode}</p>}</div></div></td><td className="px-4 py-3 text-slate-400 text-xs">{p.category_name ?? "—"}</td><td className="px-4 py-3 text-right font-mono text-white">{formatUSD(p.price_usd)}</td><td className="px-4 py-3 text-right font-mono text-slate-300 text-xs">{currentRate.rate > 0 ? formatVES(toVES(p.price_usd, currentRate.rate)) : "—"}</td><td className="px-4 py-3 text-right"><StockBadge stock={p.stock} minStock={p.min_stock ?? 5} isCombo={Boolean(p.is_combo)} /></td><td className="px-4 py-3 text-center"><span className={`text-xs px-2 py-0.5 rounded-full font-medium ${p.status === "active" ? "bg-emerald-900/40 text-emerald-400" : "bg-slate-700 text-slate-400"}`}>{p.status === "active" ? "Activo" : "Inactivo"}</span></td><td className="px-4 py-3"><div className="flex gap-1 justify-end"><button onClick={() => handleEdit(p)} className="px-2 py-1 text-xs text-slate-300 hover:text-white hover:bg-slate-600 rounded transition-colors">Editar</button><button onClick={() => handleDelete(p)} className="px-2 py-1 text-xs text-red-400 hover:text-red-300 hover:bg-red-900/30 rounded transition-colors">x</button></div></td></tr>))}</tbody>
+              <tbody>{filtered.map(p => (<tr key={p.id} className="border-t border-slate-700/50 hover:bg-slate-700/20 transition-colors"><td className="px-4 py-3"><div className="flex items-center gap-2">{Boolean(p.is_combo) && <span className="text-xs px-1.5 py-0.5 rounded bg-indigo-900/50 text-indigo-300 border border-indigo-700 flex-shrink-0">Combo</span>}<div><p className="text-white font-medium">{p.name}</p>{p.barcode && <p className="text-slate-500 text-xs font-mono">{p.barcode}</p>}</div></div></td><td className="px-4 py-3 text-slate-400 text-xs">{p.category_name ?? "—"}</td><td className="px-4 py-3 text-right font-mono text-white">{formatUSD(p.price_usd)}</td><td className="px-4 py-3 text-right font-mono text-slate-300 text-xs">{currentRate.rate > 0 ? formatVES(toVES(p.price_usd, currentRate.rate)) : "—"}</td><td className="px-4 py-3 text-right"><StockBadge stock={p.stock} minStock={p.min_stock ?? 5} isCombo={Boolean(p.is_combo)} /></td><td className="px-4 py-3 text-center"><span className={`text-xs px-2 py-0.5 rounded-full font-medium ${p.status === "active" ? "bg-emerald-900/40 text-emerald-400" : "bg-slate-700 text-slate-400"}`}>{p.status === "active" ? "Activo" : "Inactivo"}</span></td><td className="px-4 py-3"><div className="flex gap-1 justify-end"><button onClick={() => handleEdit(p)} className="px-2 py-1 text-xs text-slate-300 hover:text-white hover:bg-slate-600 rounded transition-colors">Editar</button>{!p.is_combo && <button onClick={() => setAdjustingProduct(p)} className="px-2 py-1 text-xs text-amber-400 hover:text-amber-300 hover:bg-amber-900/30 rounded transition-colors">Ajustar</button>}<button onClick={() => handleDelete(p)} className="px-2 py-1 text-xs text-red-400 hover:text-red-300 hover:bg-red-900/30 rounded transition-colors">x</button></div></td></tr>))}</tbody>
             </table></div>
           )}
         </div>
@@ -235,6 +238,18 @@ export default function ProductManager() {
           categories={categories}
           onImport={handleWebImport}
           onClose={() => setShowWebCatalog(false)}
+        />
+      )}
+
+      {/* Modal de ajuste de stock (mermas y correcciones) */}
+      {adjustingProduct && (
+        <StockAdjustmentModal
+          product={adjustingProduct}
+          onClose={() => setAdjustingProduct(null)}
+          onSuccess={async () => {
+            setAdjustingProduct(null)
+            await loadData()
+          }}
         />
       )}
     </div>

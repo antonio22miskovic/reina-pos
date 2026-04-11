@@ -153,7 +153,21 @@ const api = {
    * @param {{ shiftId: string, userId: string, finalCashUsd?: number,
    *           finalCashVes?: number, notes?: string }} payload
    */
-  closeShift: (payload) => ipcRenderer.invoke('shifts:close', payload)
+  closeShift: (payload) => ipcRenderer.invoke('shifts:close', payload),
+
+  // ── Tarea 5F: Ajustes de inventario (mermas) ─────────────────────────────
+
+  /**
+   * Registra un ajuste de stock (merma, corrección, etc.) en transacción atómica.
+   * @param {{ productId, userId, type, quantity, notes? }} payload
+   */
+  adjustStock: (payload) => ipcRenderer.invoke('inventory:adjust-stock', payload),
+
+  /**
+   * Retorna el historial de movimientos de un producto.
+   * @param {{ productId: string, limit?: number }} payload
+   */
+  getMovements: (payload) => ipcRenderer.invoke('inventory:get-movements', payload)
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.

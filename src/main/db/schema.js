@@ -157,9 +157,23 @@ const CREATE_PRODUCT_BUNDLES = `
   );
 `
 
+// --- Movimientos de inventario (mermas, ajustes, correcciones) ---
+// Tarea 5F: trazabilidad completa de cada cambio de stock fuera de ventas.
+// quantity puede ser negativo solo en tipo 'correction' (para sumar stock).
+const CREATE_INVENTORY_MOVEMENTS = `
+  CREATE TABLE IF NOT EXISTS inventory_movements (
+    id         TEXT PRIMARY KEY,
+    product_id TEXT NOT NULL REFERENCES products(id),
+    user_id    TEXT NOT NULL REFERENCES users(id),
+    type       TEXT NOT NULL CHECK(type IN ('damaged','expired','internal_use','donation','correction')),
+    quantity   REAL NOT NULL,
+    notes      TEXT,
+    created_at TEXT NOT NULL
+  );
+`
+
 /**
  * Lista ordenada de todas las sentencias de migración.
- * El orden importa: las tablas referenciadas deben crearse antes que las que las referencian.
  */
 export const MIGRATION_STATEMENTS = [
   CREATE_BUSINESS_SETTINGS,
@@ -173,7 +187,8 @@ export const MIGRATION_STATEMENTS = [
   CREATE_SALE_PAYMENTS,
   CREATE_CUSTOMER_LEDGER,
   CREATE_EXCHANGE_RATES_HISTORY,
-  CREATE_PRODUCT_BUNDLES
+  CREATE_PRODUCT_BUNDLES,
+  CREATE_INVENTORY_MOVEMENTS
 ]
 
 /**
@@ -192,5 +207,6 @@ export const ALL_TABLE_NAMES = [
   'sale_payments',
   'customer_ledger',
   'exchange_rates_history',
-  'product_bundles'
+  'product_bundles',
+  'inventory_movements'
 ]
