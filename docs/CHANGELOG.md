@@ -893,3 +893,42 @@ Trazabilidad completa de cada cambio de stock fuera de ventas: mermas, vencimien
 
 
 
+
+---
+
+## `[PRÓXIMO]` — fix(task-5c): Asignación Individual de Precio y Categoría en Web Catalog
+
+### Problema detectado en QA
+El sub-modal de confirmación del catálogo web aplicaba un único `price_usd`
+y una única `category` a todos los productos seleccionados simultáneamente,
+lo que era incorrecto cuando el usuario seleccionaba múltiples productos
+con precios distintos.
+
+### Solución
+Refactorización completa del sub-modal de confirmación en `WebCatalogModal.jsx`.
+
+### Archivos
+- `src/renderer/src/components/inventory/WebCatalogModal.jsx`
+
+### Cambios
+**Estado refactorizado**
+- Reemplaza `assignForm: { price_usd, category_id }` (formulario simple)
+  por `importConfig: { [idx]: { price_usd, category_id } }` (mapa por índice).
+- `selectedProducts`: lista derivada con `useMemo` de los índices seleccionados.
+- `allConfigured`: computed con `useMemo` que verifica que TODOS los productos
+  tengan precio válido (>= 0) y categoría seleccionada antes de habilitar el botón.
+
+**UI del sub-modal**
+- Tabla iterativa con una fila por producto seleccionado.
+- Cada fila muestra: nombre, barcode, marca + input de precio + select de categoría.
+- Header sticky con columnas: Producto / Precio USD * / Categoría *.
+- `max-height: 85vh` con scroll interno para soportar 10+ productos sin desbordarse.
+- Borde rojo en input de precio si el valor es inválido.
+- Borde ámbar en select de categoría si falta seleccionar.
+- Indicador de progreso: "X / N configurados" en el footer.
+- Botón "Guardar N productos" deshabilitado hasta que todos estén configurados.
+
+**Lógica de envío**
+- `handleConfirmImport()` mapea `selectedProducts` combinándolos con
+  `importConfig[idx]` para construir el array final con precios y categorías
+  individuales antes de llamar a `onImport(rows)`.
