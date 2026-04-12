@@ -6,6 +6,9 @@ import { parseExcelFile, downloadTemplate } from "../../utils/excelImport"
 import ImportPreviewModal from "./ImportPreviewModal"
 import WebCatalogModal from "./WebCatalogModal"
 import StockAdjustmentModal from "./StockAdjustmentModal"
+import Pagination from "../ui/Pagination"
+
+const PAGE_SIZE = 20
 
 const UNIT_TYPES = [
   { value: "unit", label: "Unidad" },
@@ -14,17 +17,14 @@ const UNIT_TYPES = [
 ]
 
 const EMPTY_FORM = {
-  category_id: "",
-  barcode: "",
-  name: "",
-  description: "",
-  unit_type: "unit",
-  price_usd: "",
-  stock: "",
-  min_stock: "5",
-  status: "active",
-  is_combo: false,
-  components: []
+  category_id: "", barcode: "", name: "", description: "",
+  unit_type: "unit", price_usd: "", stock: "", min_stock: "5",
+  status: "active", is_combo: false, components: []
+}
+
+const EMPTY_FILTERS = {
+  name: "", category_id: "", price_min: "", price_max: "",
+  low_stock: false, status: ""
 }
 
 function flattenCategoryTree(nodes, depth = 0) {
@@ -63,40 +63,75 @@ function BundleComponentSelector({ components, allProducts, onChange }) {
   )
 }
 BundleComponentSelector.propTypes = { components: PropTypes.array.isRequired, allProducts: PropTypes.array.isRequired, onChange: PropTypes.func.isRequired }
-
 export default function ProductManager() {
   const currentRate = useAppStore(s => s.currentRate)
+  const currentUser = useAppStore(s => s.currentUser)
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
+  const [meta, setMeta] = useState({ totalCount: 0, page: 1, pageSize: PAGE_SIZE, totalPages: 1 })
+  const [filters, setFilters] = useState(EMPTY_FILTERS)
+  const [activeFilters, setActiveFilters] = useState(EMPTY_FILTERS)
   const [form, setForm] = useState(EMPTY_FORM)
   const [editingId, setEditingId] = useState(null)
   const [showForm, setShowForm] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState(null)
   const [deleteError, setDeleteError] = useState(null)
-  const [search, setSearch] = useState("")
-  const [duplicateProduct, setDuplicateProduct] = useState(null)
-  const [barcodeChecking, setBarcodeChecking] = useState(false)
-  const nameRef = useRef(null)
-  const minStockRef = useRef(null)
-  const barcodeDebounceRef = useRef(null)
-  // Ref oculto para el input de archivo Excel
-  const fileInputRef = useRef(null)
-
-  // Estado de los modales de importación
   const [importRows, setImportRows] = useState(null)
   const [showWebCatalog, setShowWebCatalog] = useState(false)
   const [importResult, setImportResult] = useState(null)
-  // Estado del modal de ajuste de stock
   const [adjustingProduct, setAdjustingProduct] = useState(null)
+  const [quickStockId, setQuickStockId] = useState(null)
+  const [quickStockValue, setQuickStockValue] = useState("")
+  const [quickStockSaving, setQuickStockSaving] = useState(false)
+  const nameRef = useRef(null)
+  const minStockRef = useRef(null)
+  const barcodeDebounceRef = useRef(null)
+  const [duplicateProduct, setDuplicateProduct] = useState(null)
+  const [barcodeChecking, setBarcodeChecking] = useState(false)
+  const fileInputRef = useRef(null)
 
-  const loadData = useCallback(async () => {
-    const [prodRes, catRes] = await Promise.all([window.api.getProducts(), window.api.getCategories()])
-    if (prodRes.success) setProducts(prodRes.data)
+  const loadData = useCallback(async (page = 1, filtersToApply = activeFilters) => {
+    const payload = {
+      page,
+      pageSize: PAGE_SIZE,
+      filters: {
+        name: filtersToApply.name || undefined,
+        category_id: filtersToApply.category_id || undefined,
+        price_min: filtersToApply.price_min !== "" ? parseFloat(filtersToApply.price_min) : undefined,
+        price_max: filtersToApply.price_max !== "" ? parseFloat(filtersToApply.price_max) : undefined,
+        low_stock: filtersToApply.low_stock || undefined,
+        status: filtersToApply.status || undefined
+      }
+    }
+    const [prodRes, catRes] = await Promise.all([
+      window.api.getProducts(payload),
+      window.api.getCategories()
+    ])
+    if (prodRes.success) {
+      setProducts(prodRes.data)
+      if (prodRes.meta) setMeta(prodRes.meta)
+    }
     if (catRes.success) setCategories(flattenCategoryTree(catRes.data))
-  }, [])
+  }, [activeFilters])
 
-  useEffect(() => { loadData() }, [loadData])
+  useEffect(() => { loadData(1) }, [loadData])
+
+  function handleFilterChange(field, value) {
+    setFilters(f => ({ ...f, [field]: value }))
+  }
+
+  function handleApplyFilters(e) {
+    e.preventDefault()
+    setActiveFilters(filters)
+    loadData(1, filters)
+  }
+
+  function handleClearFilters() {
+    setFilters(EMPTY_FILTERS)
+    setActiveFilters(EMPTY_FILTERS)
+    loadData(1, EMPTY_FILTERS)
+  }
 
   function checkBarcodeDebounced(barcode) {
     clearTimeout(barcodeDebounceRef.current)
@@ -116,44 +151,7 @@ export default function ProductManager() {
   function handleEdit(product) { setEditingId(product.id); setForm({ category_id: product.category_id, barcode: product.barcode ?? "", name: product.name, description: product.description ?? "", unit_type: product.unit_type, price_usd: String(product.price_usd), stock: String(product.stock), min_stock: String(product.min_stock ?? 5), status: product.status ?? "active", is_combo: Boolean(product.is_combo), components: [] }); setDuplicateProduct(null); setError(null); setShowForm(true) }
   function handleEditDuplicate() { if (duplicateProduct) handleEdit(duplicateProduct) }
   function handleCancel() { setShowForm(false); setEditingId(null); setForm(EMPTY_FORM); setDuplicateProduct(null); setError(null) }
-  async function handleDelete(product) { setDeleteError(null); const res = await window.api.deleteProduct({ id: product.id }); if (res.success) await loadData(); else setDeleteError(res.error) }
-
-  // Procesa el archivo Excel seleccionado y abre el modal de previsualización
-  async function handleFileSelected(e) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    e.target.value = '' // Permite seleccionar el mismo archivo de nuevo
-    try {
-      const rows = await parseExcelFile(file)
-      setImportRows(rows)
-    } catch (err) {
-      setDeleteError(err.message)
-    }
-  }
-
-  // Envía las filas seleccionadas al handler IPC de importación
-  async function handleConfirmImport(selectedRows) {
-    const res = await window.api.importExcel(selectedRows)
-    setImportRows(null)
-    if (res.success) {
-      setImportResult(`Importados: ${res.data.inserted} · Omitidos (duplicados): ${res.data.skipped}`)
-      await loadData()
-    } else {
-      setDeleteError(res.error)
-    }
-  }
-
-  // Importa productos desde el catálogo web (Open Food Facts)
-  async function handleWebImport(rows) {
-    const res = await window.api.importExcel(rows)
-    setShowWebCatalog(false)
-    if (res.success) {
-      setImportResult(`Importados: ${res.data.inserted} · Omitidos: ${res.data.skipped}`)
-      await loadData()
-    } else {
-      setDeleteError(res.error)
-    }
-  }
+  async function handleDelete(product) { setDeleteError(null); const res = await window.api.deleteProduct({ id: product.id }); if (res.success) await loadData(meta.page); else setDeleteError(res.error) }
 
   async function handleSubmit(e) {
     e.preventDefault(); setError(null)
@@ -162,50 +160,129 @@ export default function ProductManager() {
     setIsSubmitting(true)
     const res = await window.api.saveProduct(payload)
     setIsSubmitting(false)
-    if (res.success) { setShowForm(false); setEditingId(null); setForm(EMPTY_FORM); setDuplicateProduct(null); await loadData() } else { setError(res.error ?? "Error al guardar.") }
+    if (res.success) { setShowForm(false); setEditingId(null); setForm(EMPTY_FORM); setDuplicateProduct(null); await loadData(meta.page) } else { setError(res.error ?? "Error al guardar.") }
+  }
+
+  async function handleFileSelected(e) {
+    const file = e.target.files?.[0]; if (!file) return; e.target.value = ""
+    try { const rows = await parseExcelFile(file); setImportRows(rows) } catch (err) { setDeleteError(err.message) }
+  }
+
+  async function handleConfirmImport(selectedRows) {
+    const res = await window.api.importExcel(selectedRows); setImportRows(null)
+    if (res.success) { setImportResult("Importados: " + res.data.inserted + " - Omitidos: " + res.data.skipped); await loadData(1) } else { setDeleteError(res.error) }
+  }
+
+  async function handleWebImport(rows) {
+    const res = await window.api.importExcel(rows); setShowWebCatalog(false)
+    if (res.success) { setImportResult("Importados: " + res.data.inserted + " - Omitidos: " + res.data.skipped); await loadData(1) } else { setDeleteError(res.error) }
+  }
+
+  async function handleQuickStockSave(product) {
+    const newStock = parseFloat(quickStockValue)
+    if (isNaN(newStock) || newStock < 0) return
+    setQuickStockSaving(true)
+    const res = await window.api.quickUpdateStock({ productId: product.id, newStock, userId: currentUser.id, notes: "Ajuste rapido desde tabla" })
+    setQuickStockSaving(false)
+    if (res.success) { setQuickStockId(null); setQuickStockValue(""); await loadData(meta.page) } else { setDeleteError(res.error) }
   }
 
   const priceUsdNum = parseFloat(form.price_usd) || 0
   const priceBs = toVES(priceUsdNum, currentRate.rate)
-  const filtered = products.filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || (p.barcode ?? "").toLowerCase().includes(search.toLowerCase()))
   const lowStockCount = products.filter(p => p.is_low_stock).length
+  const hasActiveFilters = Object.values(activeFilters).some(v => v !== "" && v !== false)
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 className="text-xl font-bold text-white">Productos</h2>
           {lowStockCount > 0 && <p className="text-amber-400 text-xs mt-0.5">! {lowStockCount} producto{lowStockCount > 1 ? "s" : ""} con stock bajo</p>}
         </div>
-        <button onClick={handleNew} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition-colors flex items-center gap-2"><span className="text-lg leading-none">+</span> Nuevo Producto</button>
+        <div className="flex gap-2 flex-wrap">
+          <button onClick={handleNew} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition-colors flex items-center gap-2"><span className="text-lg leading-none">+</span> Nuevo</button>
+          <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleFileSelected} />
+          <button onClick={() => fileInputRef.current?.click()} className="px-3 py-1.5 rounded-lg border border-slate-600 text-slate-300 text-xs hover:bg-slate-700 transition-colors">Importar Excel</button>
+          <button onClick={() => setShowWebCatalog(true)} className="px-3 py-1.5 rounded-lg border border-slate-600 text-slate-300 text-xs hover:bg-slate-700 transition-colors">Catalogo Web</button>
+          <button onClick={downloadTemplate} className="px-3 py-1.5 rounded-lg border border-slate-600 text-slate-300 text-xs hover:bg-slate-700 transition-colors">Plantilla CSV</button>
+        </div>
       </div>
-      {/* Input oculto para selección de archivo Excel */}
-      <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleFileSelected} />
-      {/* Grupo de botones de importación */}
-      <div className="flex gap-2 flex-wrap">
-        <button onClick={() => fileInputRef.current?.click()} className="px-3 py-1.5 rounded-lg border border-slate-600 text-slate-300 text-xs hover:bg-slate-700 transition-colors flex items-center gap-1.5">📥 Importar Excel</button>
-        <button onClick={() => setShowWebCatalog(true)} className="px-3 py-1.5 rounded-lg border border-slate-600 text-slate-300 text-xs hover:bg-slate-700 transition-colors flex items-center gap-1.5">🌐 Catalogo Web</button>
-        <button onClick={downloadTemplate} className="px-3 py-1.5 rounded-lg border border-slate-600 text-slate-300 text-xs hover:bg-slate-700 transition-colors flex items-center gap-1.5">📄 Descargar Plantilla</button>
-      </div>
+
       {deleteError && <div className="p-3 bg-red-900/30 border border-red-700 rounded-lg"><p className="text-sm text-red-300">{deleteError}</p></div>}
-      {importResult && <div className="p-3 bg-emerald-900/30 border border-emerald-700 rounded-lg flex items-center justify-between"><p className="text-sm text-emerald-300">{importResult}</p><button onClick={() => setImportResult(null)} className="text-emerald-400 hover:text-white text-xs ml-4">✕</button></div>}
+      {importResult && <div className="p-3 bg-emerald-900/30 border border-emerald-700 rounded-lg flex items-center justify-between"><p className="text-sm text-emerald-300">{importResult}</p><button onClick={() => setImportResult(null)} className="text-emerald-400 hover:text-white text-xs ml-4">x</button></div>}
+
+      {/* Barra de filtros */}
+      <form onSubmit={handleApplyFilters} className="bg-slate-800/50 border border-slate-700 rounded-xl p-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          <input type="text" value={filters.name} onChange={e => handleFilterChange("name", e.target.value)} placeholder="Nombre o barcode..." className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 col-span-2 md:col-span-1" />
+          <select value={filters.category_id} onChange={e => handleFilterChange("category_id", e.target.value)} className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="">Todas las categorias</option>
+            {categories.map(c => <option key={c.id} value={c.id}>{"  ".repeat(c.depth)}{c.name}</option>)}
+          </select>
+          <input type="number" value={filters.price_min} onChange={e => handleFilterChange("price_min", e.target.value)} placeholder="Precio min $" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <input type="number" value={filters.price_max} onChange={e => handleFilterChange("price_max", e.target.value)} placeholder="Precio max $" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" checked={filters.low_stock} onChange={e => handleFilterChange("low_stock", e.target.checked)} className="accent-amber-500 w-4 h-4" />
+            <span className="text-slate-300 text-xs">Solo stock bajo</span>
+          </label>
+          <div className="flex gap-2">
+            <button type="submit" className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors">Filtrar</button>
+            {hasActiveFilters && <button type="button" onClick={handleClearFilters} className="px-3 py-2 rounded-lg border border-slate-600 text-slate-400 text-xs hover:bg-slate-700 transition-colors">Limpiar</button>}
+          </div>
+        </div>
+      </form>
+
       <div className={`grid gap-4 ${showForm ? "grid-cols-1 xl:grid-cols-2" : "grid-cols-1"}`}>
         <div className="bg-slate-800/50 border border-slate-700 rounded-xl overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-700"><input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar por nombre o codigo de barras..." className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" /></div>
-          {filtered.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 gap-3"><span className="text-4xl">📦</span><p className="text-slate-500 text-sm">{search ? "Sin resultados." : "Sin productos aun."}</p>{!search && <button onClick={handleNew} className="text-indigo-400 hover:text-indigo-300 text-sm underline">Crear el primero</button>}</div>
+          {products.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 gap-3"><span className="text-4xl">📦</span><p className="text-slate-500 text-sm">{hasActiveFilters ? "Sin resultados para los filtros aplicados." : "Sin productos aun."}</p>{!hasActiveFilters && <button onClick={handleNew} className="text-indigo-400 hover:text-indigo-300 text-sm underline">Crear el primero</button>}</div>
           ) : (
-            <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-slate-400 text-xs uppercase tracking-wider border-b border-slate-700"><th className="px-4 py-3 text-left">Producto</th><th className="px-4 py-3 text-left">Categoria</th><th className="px-4 py-3 text-right">Precio USD</th><th className="px-4 py-3 text-right">Precio Bs</th><th className="px-4 py-3 text-right">Stock</th><th className="px-4 py-3 text-center">Estado</th><th className="px-4 py-3" /></tr></thead>
-              <tbody>{filtered.map(p => (<tr key={p.id} className="border-t border-slate-700/50 hover:bg-slate-700/20 transition-colors"><td className="px-4 py-3"><div className="flex items-center gap-2">{Boolean(p.is_combo) && <span className="text-xs px-1.5 py-0.5 rounded bg-indigo-900/50 text-indigo-300 border border-indigo-700 flex-shrink-0">Combo</span>}<div><p className="text-white font-medium">{p.name}</p>{p.barcode && <p className="text-slate-500 text-xs font-mono">{p.barcode}</p>}</div></div></td><td className="px-4 py-3 text-slate-400 text-xs">{p.category_name ?? "—"}</td><td className="px-4 py-3 text-right font-mono text-white">{formatUSD(p.price_usd)}</td><td className="px-4 py-3 text-right font-mono text-slate-300 text-xs">{currentRate.rate > 0 ? formatVES(toVES(p.price_usd, currentRate.rate)) : "—"}</td><td className="px-4 py-3 text-right"><StockBadge stock={p.stock} minStock={p.min_stock ?? 5} isCombo={Boolean(p.is_combo)} /></td><td className="px-4 py-3 text-center"><span className={`text-xs px-2 py-0.5 rounded-full font-medium ${p.status === "active" ? "bg-emerald-900/40 text-emerald-400" : "bg-slate-700 text-slate-400"}`}>{p.status === "active" ? "Activo" : "Inactivo"}</span></td><td className="px-4 py-3"><div className="flex gap-1 justify-end"><button onClick={() => handleEdit(p)} className="px-2 py-1 text-xs text-slate-300 hover:text-white hover:bg-slate-600 rounded transition-colors">Editar</button>{!p.is_combo && <button onClick={() => setAdjustingProduct(p)} className="px-2 py-1 text-xs text-amber-400 hover:text-amber-300 hover:bg-amber-900/30 rounded transition-colors">Ajustar</button>}<button onClick={() => handleDelete(p)} className="px-2 py-1 text-xs text-red-400 hover:text-red-300 hover:bg-red-900/30 rounded transition-colors">x</button></div></td></tr>))}</tbody>
-            </table></div>
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead><tr className="text-slate-400 text-xs uppercase tracking-wider border-b border-slate-700"><th className="px-4 py-3 text-left">Producto</th><th className="px-4 py-3 text-left">Categoria</th><th className="px-4 py-3 text-right">Precio USD</th><th className="px-4 py-3 text-right">Precio Bs</th><th className="px-4 py-3 text-right">Stock</th><th className="px-4 py-3 text-center">Estado</th><th className="px-4 py-3" /></tr></thead>
+                  <tbody>
+                    {products.map(p => (
+                      <tr key={p.id} className="border-t border-slate-700/50 hover:bg-slate-700/20 transition-colors">
+                        <td className="px-4 py-3"><div className="flex items-center gap-2">{Boolean(p.is_combo) && <span className="text-xs px-1.5 py-0.5 rounded bg-indigo-900/50 text-indigo-300 border border-indigo-700 flex-shrink-0">Combo</span>}<div><p className="text-white font-medium">{p.name}</p>{p.barcode && <p className="text-slate-500 text-xs font-mono">{p.barcode}</p>}</div></div></td>
+                        <td className="px-4 py-3 text-slate-400 text-xs">{p.category_name ?? "—"}</td>
+                        <td className="px-4 py-3 text-right font-mono text-white">{formatUSD(p.price_usd)}</td>
+                        <td className="px-4 py-3 text-right font-mono text-slate-300 text-xs">{currentRate.rate > 0 ? formatVES(toVES(p.price_usd, currentRate.rate)) : "—"}</td>
+                        <td className="px-4 py-3 text-right">
+                          {/* Quick Stock: edicion inline si stock <= 0 y no es combo */}
+                          {!p.is_combo && p.stock <= 0 && quickStockId === p.id ? (
+                            <div className="flex items-center gap-1 justify-end">
+                              <input type="number" min="0" step="1" value={quickStockValue} onChange={e => setQuickStockValue(e.target.value)} onKeyDown={e => { if (e.key === "Enter") handleQuickStockSave(p); if (e.key === "Escape") { setQuickStockId(null); setQuickStockValue("") } }} autoFocus className="w-16 bg-slate-800 border border-indigo-500 rounded px-2 py-1 text-white text-xs text-center focus:outline-none" />
+                              <button onClick={() => handleQuickStockSave(p)} disabled={quickStockSaving} className="text-emerald-400 hover:text-emerald-300 text-sm disabled:opacity-50" title="Guardar">💾</button>
+                              <button onClick={() => { setQuickStockId(null); setQuickStockValue("") }} className="text-slate-500 hover:text-slate-300 text-xs">x</button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1 justify-end group">
+                              <StockBadge stock={p.stock} minStock={p.min_stock ?? 5} isCombo={Boolean(p.is_combo)} />
+                              {!p.is_combo && p.stock <= 0 && (
+                                <button onClick={() => { setQuickStockId(p.id); setQuickStockValue("") }} className="opacity-0 group-hover:opacity-100 text-indigo-400 hover:text-indigo-300 text-xs ml-1 transition-opacity" title="Editar stock rapido">✏️</button>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-center"><span className={"text-xs px-2 py-0.5 rounded-full font-medium " + (p.status === "active" ? "bg-emerald-900/40 text-emerald-400" : "bg-slate-700 text-slate-400")}>{p.status === "active" ? "Activo" : "Inactivo"}</span></td>
+                        <td className="px-4 py-3"><div className="flex gap-1 justify-end"><button onClick={() => handleEdit(p)} className="px-2 py-1 text-xs text-slate-300 hover:text-white hover:bg-slate-600 rounded transition-colors">Editar</button>{!p.is_combo && <button onClick={() => setAdjustingProduct(p)} className="px-2 py-1 text-xs text-amber-400 hover:text-amber-300 hover:bg-amber-900/30 rounded transition-colors">Ajustar</button>}<button onClick={() => handleDelete(p)} className="px-2 py-1 text-xs text-red-400 hover:text-red-300 hover:bg-red-900/30 rounded transition-colors">x</button></div></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination page={meta.page} totalPages={meta.totalPages} totalCount={meta.totalCount} pageSize={meta.pageSize} onPageChange={page => loadData(page)} />
+            </>
           )}
         </div>
+
         {showForm && (
           <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-5 overflow-y-auto max-h-[80vh]">
             <h3 className="text-sm font-semibold text-white mb-4">{editingId ? "Editar Producto" : "Nuevo Producto"}</h3>
             <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-              <div className="flex items-center justify-between bg-indigo-900/20 border border-indigo-700/50 rounded-lg px-3 py-2.5"><div><p className="text-sm text-white font-medium">Es un Combo?</p><p className="text-xs text-slate-400">Agrupa varios productos con precio de oferta</p></div><button type="button" onClick={() => handleChange("is_combo", !form.is_combo)} className={`relative w-10 h-5 rounded-full transition-colors ${form.is_combo ? "bg-indigo-500" : "bg-slate-600"}`} role="switch" aria-checked={form.is_combo}><span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${form.is_combo ? "translate-x-5" : "translate-x-0"}`} /></button></div>
-              <div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Codigo de Barras {barcodeChecking && <span className="ml-2 text-slate-500 normal-case">verificando...</span>}</label><input type="text" tabIndex={1} autoFocus value={form.barcode} onChange={e => handleChange("barcode", e.target.value)} onKeyDown={handleBarcodeKeyDown} placeholder={form.is_combo ? "Ej: PROMO-1" : "Escanea o escribe"} className={`bg-slate-800 border rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 transition-colors font-mono ${duplicateProduct ? "border-amber-500 focus:ring-amber-500" : "border-slate-600 focus:ring-indigo-500"}`} />{duplicateProduct && <div className="flex items-center justify-between p-2 bg-amber-900/30 border border-amber-700 rounded-lg"><p className="text-xs text-amber-300">! Ya registrado: <span className="font-semibold">{duplicateProduct.name}</span></p><button type="button" onClick={handleEditDuplicate} className="text-xs text-amber-300 hover:text-white underline ml-2 flex-shrink-0">Editar existente</button></div>}</div>
+              <div className="flex items-center justify-between bg-indigo-900/20 border border-indigo-700/50 rounded-lg px-3 py-2.5"><div><p className="text-sm text-white font-medium">Es un Combo?</p><p className="text-xs text-slate-400">Agrupa varios productos con precio de oferta</p></div><button type="button" onClick={() => handleChange("is_combo", !form.is_combo)} className={"relative w-10 h-5 rounded-full transition-colors " + (form.is_combo ? "bg-indigo-500" : "bg-slate-600")} role="switch" aria-checked={form.is_combo}><span className={"absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform " + (form.is_combo ? "translate-x-5" : "translate-x-0")} /></button></div>
+              <div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Codigo de Barras {barcodeChecking && <span className="ml-2 text-slate-500 normal-case">verificando...</span>}</label><input type="text" tabIndex={1} autoFocus value={form.barcode} onChange={e => handleChange("barcode", e.target.value)} onKeyDown={handleBarcodeKeyDown} placeholder={form.is_combo ? "Ej: PROMO-1" : "Escanea o escribe"} className={"bg-slate-800 border rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 transition-colors font-mono " + (duplicateProduct ? "border-amber-500 focus:ring-amber-500" : "border-slate-600 focus:ring-indigo-500")} />{duplicateProduct && <div className="flex items-center justify-between p-2 bg-amber-900/30 border border-amber-700 rounded-lg"><p className="text-xs text-amber-300">! Ya registrado: <span className="font-semibold">{duplicateProduct.name}</span></p><button type="button" onClick={handleEditDuplicate} className="text-xs text-amber-300 hover:text-white underline ml-2 flex-shrink-0">Editar existente</button></div>}</div>
               <div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Nombre *</label><input ref={nameRef} type="text" tabIndex={2} value={form.name} onChange={e => handleChange("name", e.target.value)} placeholder={form.is_combo ? "Ej: Combo Desayuno" : "Ej: Harina PAN 1kg"} className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors" /></div>
               <div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Categoria *</label><select tabIndex={3} value={form.category_id} onChange={e => handleChange("category_id", e.target.value)} className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors"><option value="">— Selecciona una categoria</option>{categories.map(c => (<option key={c.id} value={c.id}>{"  ".repeat(c.depth)}{c.depth > 0 ? "L " : ""}{c.name}</option>))}</select></div>
               <div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Tipo de Unidad *</label><select tabIndex={4} value={form.unit_type} onChange={e => handleChange("unit_type", e.target.value)} className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors">{UNIT_TYPES.map(u => (<option key={u.value} value={u.value}>{u.label}</option>))}</select></div>
@@ -213,7 +290,7 @@ export default function ProductManager() {
               {!form.is_combo && (<div className="grid grid-cols-2 gap-3"><div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Stock Actual</label><input type="number" tabIndex={6} step="0.01" min="0" value={form.stock} onChange={e => handleChange("stock", e.target.value)} placeholder="0" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors" /></div><div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Stock Minimo</label><input ref={minStockRef} type="number" tabIndex={7} step="1" min="0" value={form.min_stock} onChange={e => handleChange("min_stock", e.target.value)} placeholder="5" onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); handleSubmit(e) } }} className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors" /></div></div>)}
               {form.is_combo && <div className="p-3 bg-indigo-900/20 border border-indigo-700/50 rounded-lg"><p className="text-xs text-indigo-300">El stock de un combo se calcula dinamicamente segun sus componentes.</p></div>}
               {form.is_combo && <BundleComponentSelector components={form.components} allProducts={products} onChange={comps => handleChange("components", comps)} />}
-              <div className="flex items-center justify-between bg-slate-900/50 rounded-lg px-3 py-2.5 border border-slate-700"><span className="text-sm text-slate-300">Producto activo</span><button type="button" onClick={() => handleChange("status", form.status === "active" ? "inactive" : "active")} className={`relative w-10 h-5 rounded-full transition-colors ${form.status === "active" ? "bg-indigo-500" : "bg-slate-600"}`} role="switch" aria-checked={form.status === "active"}><span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${form.status === "active" ? "translate-x-5" : "translate-x-0"}`} /></button></div>
+              <div className="flex items-center justify-between bg-slate-900/50 rounded-lg px-3 py-2.5 border border-slate-700"><span className="text-sm text-slate-300">Producto activo</span><button type="button" onClick={() => handleChange("status", form.status === "active" ? "inactive" : "active")} className={"relative w-10 h-5 rounded-full transition-colors " + (form.status === "active" ? "bg-indigo-500" : "bg-slate-600")} role="switch" aria-checked={form.status === "active"}><span className={"absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform " + (form.status === "active" ? "translate-x-5" : "translate-x-0")} /></button></div>
               <div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Descripcion</label><input type="text" tabIndex={8} value={form.description} onChange={e => handleChange("description", e.target.value)} placeholder="Opcional" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors" /></div>
               {error && <p className="text-sm text-red-400">{error}</p>}
               <div className="flex gap-3 pt-1">
@@ -225,33 +302,9 @@ export default function ProductManager() {
         )}
       </div>
 
-      {importRows && (
-        <ImportPreviewModal
-          rows={importRows}
-          onConfirm={handleConfirmImport}
-          onClose={() => setImportRows(null)}
-        />
-      )}
-
-      {showWebCatalog && (
-        <WebCatalogModal
-          categories={categories}
-          onImport={handleWebImport}
-          onClose={() => setShowWebCatalog(false)}
-        />
-      )}
-
-      {/* Modal de ajuste de stock (mermas y correcciones) */}
-      {adjustingProduct && (
-        <StockAdjustmentModal
-          product={adjustingProduct}
-          onClose={() => setAdjustingProduct(null)}
-          onSuccess={async () => {
-            setAdjustingProduct(null)
-            await loadData()
-          }}
-        />
-      )}
+      {importRows && <ImportPreviewModal rows={importRows} onConfirm={handleConfirmImport} onClose={() => setImportRows(null)} />}
+      {showWebCatalog && <WebCatalogModal categories={categories} onImport={handleWebImport} onClose={() => setShowWebCatalog(false)} />}
+      {adjustingProduct && <StockAdjustmentModal product={adjustingProduct} onClose={() => setAdjustingProduct(null)} onSuccess={async () => { setAdjustingProduct(null); await loadData(meta.page) }} />}
     </div>
   )
 }
