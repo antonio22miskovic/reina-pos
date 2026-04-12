@@ -8,7 +8,7 @@ import WebCatalogModal from "./WebCatalogModal"
 import StockAdjustmentModal from "./StockAdjustmentModal"
 import Pagination from "../ui/Pagination"
 
-const PAGE_SIZE = 5
+const PAGE_SIZE = 10
 
 const UNIT_TYPES = [
   { value: "unit", label: "Unidad" },
@@ -69,6 +69,7 @@ export default function ProductManager() {
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
   const [meta, setMeta] = useState({ totalCount: 0, page: 1, pageSize: PAGE_SIZE, totalPages: 1 })
+  const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [activeFilters, setActiveFilters] = useState(EMPTY_FILTERS)
   const [form, setForm] = useState(EMPTY_FORM)
@@ -91,10 +92,10 @@ export default function ProductManager() {
   const [barcodeChecking, setBarcodeChecking] = useState(false)
   const fileInputRef = useRef(null)
 
-  const loadData = useCallback(async (page = 1, filtersToApply = activeFilters) => {
+  const loadData = useCallback(async (page = 1, filtersToApply = activeFilters, size = pageSize) => {
     const payload = {
       page,
-      pageSize: PAGE_SIZE,
+      pageSize: size,
       filters: {
         name: filtersToApply.name || undefined,
         category_id: filtersToApply.category_id || undefined,
@@ -124,13 +125,18 @@ export default function ProductManager() {
   function handleApplyFilters(e) {
     e.preventDefault()
     setActiveFilters(filters)
-    loadData(1, filters)
+    loadData(1, filters, pageSize)
   }
 
   function handleClearFilters() {
     setFilters(EMPTY_FILTERS)
     setActiveFilters(EMPTY_FILTERS)
-    loadData(1, EMPTY_FILTERS)
+    loadData(1, EMPTY_FILTERS, pageSize)
+  }
+
+  function handlePageSizeChange(newSize) {
+    setPageSize(newSize)
+    loadData(1, activeFilters, newSize)
   }
 
   function checkBarcodeDebounced(barcode) {
@@ -272,7 +278,7 @@ export default function ProductManager() {
                   </tbody>
                 </table>
               </div>
-              <Pagination page={meta.page} totalPages={meta.totalPages} totalCount={meta.totalCount} pageSize={meta.pageSize} onPageChange={page => loadData(page)} />
+              <Pagination page={meta.page} totalPages={meta.totalPages} totalCount={meta.totalCount} pageSize={meta.pageSize} onPageChange={page => loadData(page, activeFilters, pageSize)} onPageSizeChange={handlePageSizeChange} />
             </>
           )}
         </div>
