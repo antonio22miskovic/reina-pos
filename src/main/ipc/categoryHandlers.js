@@ -72,22 +72,36 @@ export function registerCategoryHandlers() {
   // -------------------------------------------------------------------------
   // inventory:get-categories
   // Retorna todas las categorías estructuradas como árbol anidado.
-  // Ordena por parent_id ASC NULLS FIRST para que los padres siempre
-  // aparezcan antes que sus hijos en la lista plana.
+  // Acepta filtro opcional { search } para búsqueda por nombre (case-insensitive).
   // -------------------------------------------------------------------------
-  ipcMain.handle('inventory:get-categories', () => {
+  ipcMain.handle('inventory:get-categories', (_event, payload) => {
     try {
       const db = databaseManager.getDb()
 
-      const rows = db
-        .prepare(
-          `
+      let rows
+      if (payload?.search && typeof payload.search === 'string' && payload.search.trim()) {
+        // Búsqueda por nombre: retorna lista plana (no árbol) para mostrar resultados directos
+        rows = db
+          .prepare(
+            `
+          SELECT id, name, description, parent_id, color, icon, updated_at
+          FROM categories
+          WHERE name LIKE ? COLLATE NOCASE
+          ORDER BY name ASC
+        `
+          )
+          .all(`%${payload.search.trim()}%`)
+      } else {
+        rows = db
+          .prepare(
+            `
           SELECT id, name, description, parent_id, color, icon, updated_at
           FROM categories
           ORDER BY parent_id ASC, name ASC
         `
-        )
-        .all()
+          )
+          .all()
+      }
 
       return { success: true, data: buildCategoryTree(rows) }
     } catch (error) {

@@ -98,8 +98,15 @@ const api = {
 
   /**
    * Retorna todos los productos con category_name y campo is_low_stock.
+   * Soporta paginación y filtros: { page, pageSize, filters: { name, category_id, price_min, price_max, low_stock, status } }
    */
-  getProducts: () => ipcRenderer.invoke('inventory:get-products'),
+  getProducts: (payload) => ipcRenderer.invoke('inventory:get-products', payload),
+
+  /**
+   * Tarea 5G: Actualiza el stock de un producto inline y genera movimiento de corrección.
+   * @param {{ productId, newStock, userId, notes? }} payload
+   */
+  quickUpdateStock: (payload) => ipcRenderer.invoke('inventory:quick-update-stock', payload),
 
   /**
    * Elimina un producto solo si su stock es 0.

@@ -121,30 +121,56 @@ export function registerSettingsHandlers() {
 
   // -------------------------------------------------------------------------
   // settings:get-rate-history
-  // Retorna los últimos N registros del histórico para la tabla de auditoría.
+  // Retorna los últimos N registros del histórico (default 10).
+  // Acepta filtro opcional por rango de fechas { dateFrom, dateTo }.
   // -------------------------------------------------------------------------
-  ipcMain.handle('settings:get-rate-history', (_event, limit = 5) => {
-    // Valida que el límite sea un entero positivo razonable
-    const safeLimit = Number.isInteger(limit) && limit > 0 && limit <= 100 ? limit : 5
+  ipcMain.handle('settings:get-rate-history', (_event, payload) => {
+    // Extrae limit y filtros del payload (retrocompatible con llamadas que pasan solo un número)
+    let limit, dateFrom, dateTo
+    if (typeof payload === 'number') {
+      limit = payload
+    } else {
+      limit = payload?.limit
+      dateFrom = payload?.dateFrom
+      dateTo = payload?.dateTo
+    }
+
+    // Por defecto retorna los últimos 10 registros (límite máximo: 100)
+    const safeLimit = Number.isInteger(limit) && limit > 0 && limit <= 100 ? limit : 10
 
     try {
       const db = databaseManager.getDb()
 
+      const conditions = []
+      const params = []
+
+      if (dateFrom) {
+        conditions.push('erh.created_at >= ?')
+        params.push(dateFrom)
+      }
+      if (dateTo) {
+        conditions.push('erh.created_at <= ?')
+        params.push(dateTo)
+      }
+
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+
       const rows = db
         .prepare(
           `
-          SELECT
-            erh.id,
-            erh.rate,
-            erh.created_at AS createdAt,
-            u.username     AS updatedBy
-          FROM exchange_rates_history erh
-          LEFT JOIN users u ON u.id = erh.user_id
-          ORDER BY erh.created_at DESC
-          LIMIT ?
-        `
+        SELECT
+          erh.id,
+          erh.rate,
+          erh.created_at AS createdAt,
+          u.username     AS updatedBy
+        FROM exchange_rates_history erh
+        LEFT JOIN users u ON u.id = erh.user_id
+        ${whereClause}
+        ORDER BY erh.created_at DESC
+        LIMIT ?
+      `
         )
-        .all(safeLimit)
+        .all(...params, safeLimit)
 
       return { success: true, data: rows }
     } catch (error) {
@@ -198,7 +224,9 @@ export function registerSettingsHandlers() {
         const status = error.response?.status
         // Si es 503 y aún quedan intentos, espera 1 segundo y reintenta
         if (status === 503 && attempt < 2) {
-          console.warn(`[catalog:search-open-food-facts] 503 en intento ${attempt}, reintentando...`)
+          console.warn(
+            `[catalog:search-open-food-facts] 503 en intento ${attempt}, reintentando...`
+          )
           await new Promise((r) => setTimeout(r, 1000))
           continue
         }
