@@ -8,7 +8,7 @@ import WebCatalogModal from "./WebCatalogModal"
 import StockAdjustmentModal from "./StockAdjustmentModal"
 import Pagination from "../ui/Pagination"
 
-const PAGE_SIZE = 20
+const PAGE_SIZE = 5
 
 const UNIT_TYPES = [
   { value: "unit", label: "Unidad" },
