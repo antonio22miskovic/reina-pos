@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import { v4 as uuidv4 } from 'uuid'
 import { DatabaseManager } from '../../../src/main/db/databaseManager'
 import { validateRatePayload, scrapeBcvRate } from '../../../src/main/ipc/settingsHandlers'
@@ -137,6 +137,219 @@ describe('exchange_rates_history — auditoría', () => {
     const count = testDb.prepare('SELECT COUNT(*) as total FROM exchange_rates_history').get()
 
     expect(count.total).toBe(3)
+  })
+})
+
+// ─── Tests de paginación y filtros del histórico (Tarea 5H) ──────────────────
+
+describe('get-rate-history — paginación y filtros', () => {
+  /**
+   * Función auxiliar que replica la lógica del handler con paginación.
+   */
+  function getRateHistory(db, { page = 1, pageSize = 10, filters = {}, sort = {} } = {}) {
+    const validSortFields = { created_at: 'erh.created_at', rate: 'erh.rate' }
+    const sortField = validSortFields[sort.field] ?? 'erh.created_at'
+    const sortDir = sort.direction === 'ASC' ? 'ASC' : 'DESC'
+
+    const conditions = []
+    const params = []
+    if (filters.dateFrom) {
+      conditions.push('erh.created_at >= ?')
+      params.push(filters.dateFrom)
+    }
+    if (filters.dateTo) {
+      conditions.push('erh.created_at <= ?')
+      params.push(filters.dateTo)
+    }
+    if (typeof filters.priceMin === 'number') {
+      conditions.push('erh.rate >= ?')
+      params.push(filters.priceMin)
+    }
+    if (typeof filters.priceMax === 'number') {
+      conditions.push('erh.rate <= ?')
+      params.push(filters.priceMax)
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+    const baseQuery = `FROM exchange_rates_history erh LEFT JOIN users u ON u.id = erh.user_id ${whereClause}`
+
+    const totalCount = db.prepare(`SELECT COUNT(*) as total ${baseQuery}`).get(...params).total
+    const offset = (page - 1) * pageSize
+
+    const rows = db
+      .prepare(
+        `
+      SELECT erh.id, erh.rate, erh.created_at AS createdAt, u.username AS updatedBy
+      ${baseQuery}
+      ORDER BY ${sortField} ${sortDir}
+      LIMIT ? OFFSET ?
+    `
+      )
+      .all(...params, pageSize, offset)
+
+    return {
+      data: rows,
+      meta: { totalCount, page, pageSize, totalPages: Math.ceil(totalCount / pageSize) }
+    }
+  }
+
+  beforeEach(() => {
+    // Limpia el histórico antes de cada test de paginación
+    testDb.prepare('DELETE FROM exchange_rates_history').run()
+  })
+
+  it('retorna exactamente 10 registros por defecto', () => {
+    // Inserta 15 registros
+    for (let i = 1; i <= 15; i++) {
+      testDb
+        .prepare(
+          'INSERT INTO exchange_rates_history (id, rate, user_id, created_at) VALUES (?, ?, ?, ?)'
+        )
+        .run(uuidv4(), 30 + i, TEST_USER_ID, new Date(Date.now() + i * 1000).toISOString())
+    }
+
+    const result = getRateHistory(testDb, { pageSize: 10 })
+
+    expect(result.data).toHaveLength(10)
+    expect(result.meta.totalCount).toBe(15)
+    expect(result.meta.totalPages).toBe(2)
+  })
+
+  it('la paginación retorna el subconjunto correcto en la página 2', () => {
+    // Inserta 12 registros con tasas conocidas
+    for (let i = 1; i <= 12; i++) {
+      testDb
+        .prepare(
+          'INSERT INTO exchange_rates_history (id, rate, user_id, created_at) VALUES (?, ?, ?, ?)'
+        )
+        .run(uuidv4(), i, TEST_USER_ID, new Date(Date.now() + i * 1000).toISOString())
+    }
+
+    const page1 = getRateHistory(testDb, { page: 1, pageSize: 5 })
+    const page2 = getRateHistory(testDb, { page: 2, pageSize: 5 })
+
+    expect(page1.data).toHaveLength(5)
+    expect(page2.data).toHaveLength(5)
+    // Los IDs de página 1 y página 2 no deben solaparse
+    const ids1 = new Set(page1.data.map((r) => r.id))
+    const ids2 = new Set(page2.data.map((r) => r.id))
+    expect([...ids1].some((id) => ids2.has(id))).toBe(false)
+  })
+
+  it('el filtro de fecha excluye registros fuera del rango dateFrom/dateTo', () => {
+    const base = new Date('2025-01-01T00:00:00Z')
+    // Inserta 3 registros en fechas distintas
+    testDb
+      .prepare(
+        'INSERT INTO exchange_rates_history (id, rate, user_id, created_at) VALUES (?, ?, ?, ?)'
+      )
+      .run(uuidv4(), 30, TEST_USER_ID, '2025-01-01T10:00:00Z')
+    testDb
+      .prepare(
+        'INSERT INTO exchange_rates_history (id, rate, user_id, created_at) VALUES (?, ?, ?, ?)'
+      )
+      .run(uuidv4(), 35, TEST_USER_ID, '2025-06-15T10:00:00Z')
+    testDb
+      .prepare(
+        'INSERT INTO exchange_rates_history (id, rate, user_id, created_at) VALUES (?, ?, ?, ?)'
+      )
+      .run(uuidv4(), 40, TEST_USER_ID, '2025-12-31T10:00:00Z')
+
+    // Filtra solo el rango de junio
+    const result = getRateHistory(testDb, {
+      filters: { dateFrom: '2025-06-01T00:00:00Z', dateTo: '2025-06-30T23:59:59Z' }
+    })
+
+    expect(result.data).toHaveLength(1)
+    expect(result.data[0].rate).toBe(35)
+    expect(result.meta.totalCount).toBe(1)
+  })
+
+  it('el ordenamiento por tasa DESC pone la tasa más alta primero', () => {
+    testDb
+      .prepare(
+        'INSERT INTO exchange_rates_history (id, rate, user_id, created_at) VALUES (?, ?, ?, ?)'
+      )
+      .run(uuidv4(), 25, TEST_USER_ID, new Date().toISOString())
+    testDb
+      .prepare(
+        'INSERT INTO exchange_rates_history (id, rate, user_id, created_at) VALUES (?, ?, ?, ?)'
+      )
+      .run(uuidv4(), 50, TEST_USER_ID, new Date().toISOString())
+    testDb
+      .prepare(
+        'INSERT INTO exchange_rates_history (id, rate, user_id, created_at) VALUES (?, ?, ?, ?)'
+      )
+      .run(uuidv4(), 38, TEST_USER_ID, new Date().toISOString())
+
+    const result = getRateHistory(testDb, { sort: { field: 'rate', direction: 'DESC' } })
+
+    expect(result.data[0].rate).toBe(50)
+    expect(result.data[1].rate).toBe(38)
+    expect(result.data[2].rate).toBe(25)
+  })
+
+  it('el ordenamiento por tasa ASC pone la tasa más baja primero', () => {
+    testDb
+      .prepare(
+        'INSERT INTO exchange_rates_history (id, rate, user_id, created_at) VALUES (?, ?, ?, ?)'
+      )
+      .run(uuidv4(), 45, TEST_USER_ID, new Date().toISOString())
+    testDb
+      .prepare(
+        'INSERT INTO exchange_rates_history (id, rate, user_id, created_at) VALUES (?, ?, ?, ?)'
+      )
+      .run(uuidv4(), 20, TEST_USER_ID, new Date().toISOString())
+
+    const result = getRateHistory(testDb, { sort: { field: 'rate', direction: 'ASC' } })
+
+    expect(result.data[0].rate).toBe(20)
+    expect(result.data[1].rate).toBe(45)
+  })
+
+  it('el filtro de precio excluye tasas fuera del rango priceMin/priceMax', () => {
+    testDb
+      .prepare(
+        'INSERT INTO exchange_rates_history (id, rate, user_id, created_at) VALUES (?, ?, ?, ?)'
+      )
+      .run(uuidv4(), 20, TEST_USER_ID, new Date().toISOString())
+    testDb
+      .prepare(
+        'INSERT INTO exchange_rates_history (id, rate, user_id, created_at) VALUES (?, ?, ?, ?)'
+      )
+      .run(uuidv4(), 35, TEST_USER_ID, new Date().toISOString())
+    testDb
+      .prepare(
+        'INSERT INTO exchange_rates_history (id, rate, user_id, created_at) VALUES (?, ?, ?, ?)'
+      )
+      .run(uuidv4(), 60, TEST_USER_ID, new Date().toISOString())
+
+    const result = getRateHistory(testDb, {
+      filters: { priceMin: 30, priceMax: 50 }
+    })
+
+    expect(result.data).toHaveLength(1)
+    expect(result.data[0].rate).toBe(35)
+  })
+
+  it('totalCount refleja los filtros aplicados, no el total global', () => {
+    for (let i = 1; i <= 10; i++) {
+      testDb
+        .prepare(
+          'INSERT INTO exchange_rates_history (id, rate, user_id, created_at) VALUES (?, ?, ?, ?)'
+        )
+        .run(uuidv4(), i * 5, TEST_USER_ID, new Date().toISOString())
+    }
+
+    // Filtra tasas entre 20 y 40 → solo 20, 25, 30, 35, 40 = 5 registros
+    const result = getRateHistory(testDb, {
+      pageSize: 3,
+      filters: { priceMin: 20, priceMax: 40 }
+    })
+
+    expect(result.meta.totalCount).toBe(5)
+    expect(result.meta.totalPages).toBe(2)
+    expect(result.data).toHaveLength(3) // primera página de 3
   })
 })
 

@@ -932,3 +932,44 @@ Refactorización completa del sub-modal de confirmación en `WebCatalogModal.jsx
 - `handleConfirmImport()` mapea `selectedProducts` combinándolos con
   `importConfig[idx]` para construir el array final con precios y categorías
   individuales antes de llamar a `onImport(rows)`.
+
+---
+
+## `[PROXIMO]` — feat(task-5h): Server-side Pagination and Filters for BCV Rate History
+
+### Objetivo
+Paginacion server-side, filtros por fecha y precio, y ordenamiento por columna
+en el historico de tasas BCV. Consistencia con la tabla de productos (Tarea 5G).
+
+### Archivos
+- `src/main/ipc/settingsHandlers.js`
+- `src/renderer/src/components/CurrencySettings.jsx`
+- `src/preload/index.js`
+- `tests/main/ipc/settingsHandlers.test.js` (+7 tests)
+
+### Cambios
+**settings:get-rate-history (refactorizado)**
+- Acepta payload: { page, pageSize, filters, sort }
+- Filtros: dateFrom, dateTo (rango de fechas), priceMin, priceMax (rango de tasa)
+- Sort: field (created_at | rate) + direction (ASC | DESC), default: created_at DESC
+- Paginacion: LIMIT + OFFSET, totalCount con filtros aplicados
+- Retorna { data, meta: { totalCount, page, pageSize, totalPages } }
+- Retrocompatible: si se pasa un numero directamente, comportamiento anterior
+
+**CurrencySettings.jsx (refactorizado)**
+- Barra de filtros: Fecha desde/hasta + Tasa min/max
+- Botones Filtrar y Limpiar (solo visible si hay filtros activos)
+- Cabeceras Fecha y Tasa clickeables para cambiar el ordenamiento
+  Icono ↕ (sin orden), ↓ (DESC), ↑ (ASC)
+- Componente Pagination.jsx integrado con selector 10/20/50 por pagina
+- Estado pageSize independiente, default 10
+- loadHistory() acepta page, filtersToApply, sortToApply, size
+
+### Tests (7 nuevos)
+- Retorna exactamente 10 registros por defecto
+- Paginacion: pagina 2 muestra subconjunto sin solapamiento con pagina 1
+- Filtro de fecha excluye registros fuera del rango dateFrom/dateTo
+- Ordenamiento por tasa DESC pone la tasa mas alta primero
+- Ordenamiento por tasa ASC pone la tasa mas baja primero
+- Filtro de precio excluye tasas fuera del rango priceMin/priceMax
+- totalCount refleja los filtros aplicados (no el total global)

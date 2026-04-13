@@ -49,11 +49,10 @@ const api = {
   getCurrentRate: () => ipcRenderer.invoke('settings:get-current-rate'),
 
   /**
-   * Tarea 4: Obtiene los últimos N registros del histórico de tasas.
-   * @param {number} [limit=5]
-   * @returns {Promise<{ success: boolean, data?: Array, error?: string }>}
+   * Tarea 4: Obtiene el histórico de tasas con paginación, filtros y sort.
+   * @param {number|{ page?, pageSize?, filters?: { dateFrom?, dateTo?, priceMin?, priceMax? }, sort?: { field?, direction? } }} payload
    */
-  getRateHistory: (limit) => ipcRenderer.invoke('settings:get-rate-history', limit),
+  getRateHistory: (payload) => ipcRenderer.invoke('settings:get-rate-history', payload),
 
   /**
    * Tarea 4 Add-on: Obtiene la tasa oficial del BCV via scraping.

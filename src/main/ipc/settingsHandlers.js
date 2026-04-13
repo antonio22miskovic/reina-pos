@@ -121,22 +121,44 @@ export function registerSettingsHandlers() {
 
   // -------------------------------------------------------------------------
   // settings:get-rate-history
-  // Retorna los últimos N registros del histórico (default 10).
-  // Acepta filtro opcional por rango de fechas { dateFrom, dateTo }.
+  // Retorna el histórico de tasas con paginación, filtros y ordenamiento.
+  // Payload: { page, pageSize, filters: { dateFrom, dateTo, priceMin, priceMax }, sort: { field, direction } }
+  // Retrocompatible: si se pasa un número directamente lo usa como límite simple.
   // -------------------------------------------------------------------------
   ipcMain.handle('settings:get-rate-history', (_event, payload) => {
-    // Extrae limit y filtros del payload (retrocompatible con llamadas que pasan solo un número)
-    let limit, dateFrom, dateTo
+    // Modo legacy: si se pasa un número directamente, comportamiento anterior
     if (typeof payload === 'number') {
-      limit = payload
-    } else {
-      limit = payload?.limit
-      dateFrom = payload?.dateFrom
-      dateTo = payload?.dateTo
+      try {
+        const db = databaseManager.getDb()
+        const safeLimit = payload > 0 && payload <= 100 ? payload : 10
+        const rows = db
+          .prepare(
+            `
+          SELECT erh.id, erh.rate, erh.created_at AS createdAt, u.username AS updatedBy
+          FROM exchange_rates_history erh
+          LEFT JOIN users u ON u.id = erh.user_id
+          ORDER BY erh.created_at DESC LIMIT ?
+        `
+          )
+          .all(safeLimit)
+        return { success: true, data: rows }
+      } catch (error) {
+        return { success: false, error: error.message }
+      }
     }
 
-    // Por defecto retorna los últimos 10 registros (límite máximo: 100)
-    const safeLimit = Number.isInteger(limit) && limit > 0 && limit <= 100 ? limit : 10
+    // Modo paginado con filtros y ordenamiento
+    const page = payload?.page && payload.page > 0 ? payload.page : 1
+    const pageSize =
+      payload?.pageSize && payload.pageSize > 0 && payload.pageSize <= 200 ? payload.pageSize : 10
+
+    const filters = payload?.filters ?? {}
+    const sort = payload?.sort ?? {}
+
+    // Valida el campo de ordenamiento para prevenir SQL injection
+    const validSortFields = { created_at: 'erh.created_at', rate: 'erh.rate' }
+    const sortField = validSortFields[sort.field] ?? 'erh.created_at'
+    const sortDir = sort.direction === 'ASC' ? 'ASC' : 'DESC'
 
     try {
       const db = databaseManager.getDb()
@@ -144,35 +166,60 @@ export function registerSettingsHandlers() {
       const conditions = []
       const params = []
 
-      if (dateFrom) {
+      // Filtro por rango de fechas
+      if (filters.dateFrom) {
         conditions.push('erh.created_at >= ?')
-        params.push(dateFrom)
+        params.push(filters.dateFrom)
       }
-      if (dateTo) {
+      if (filters.dateTo) {
         conditions.push('erh.created_at <= ?')
-        params.push(dateTo)
+        params.push(filters.dateTo)
+      }
+
+      // Filtro por rango de precio (tasa)
+      if (typeof filters.priceMin === 'number' && isFinite(filters.priceMin)) {
+        conditions.push('erh.rate >= ?')
+        params.push(filters.priceMin)
+      }
+      if (typeof filters.priceMax === 'number' && isFinite(filters.priceMax)) {
+        conditions.push('erh.rate <= ?')
+        params.push(filters.priceMax)
       }
 
       const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
-      const rows = db
-        .prepare(
-          `
-        SELECT
-          erh.id,
-          erh.rate,
-          erh.created_at AS createdAt,
-          u.username     AS updatedBy
+      const baseQuery = `
         FROM exchange_rates_history erh
         LEFT JOIN users u ON u.id = erh.user_id
         ${whereClause}
-        ORDER BY erh.created_at DESC
-        LIMIT ?
+      `
+
+      // Calcula el total con los filtros aplicados para paginación precisa
+      const totalCount = db.prepare(`SELECT COUNT(*) as total ${baseQuery}`).get(...params).total
+
+      const offset = (page - 1) * pageSize
+
+      const rows = db
+        .prepare(
+          `
+        SELECT erh.id, erh.rate, erh.created_at AS createdAt, u.username AS updatedBy
+        ${baseQuery}
+        ORDER BY ${sortField} ${sortDir}
+        LIMIT ? OFFSET ?
       `
         )
-        .all(...params, safeLimit)
+        .all(...params, pageSize, offset)
 
-      return { success: true, data: rows }
+      return {
+        success: true,
+        data: rows,
+        meta: {
+          totalCount,
+          page,
+          pageSize,
+          totalPages: Math.ceil(totalCount / pageSize)
+        }
+      }
     } catch (error) {
       console.error('[settings:get-rate-history] Error:', error)
       return { success: false, error: error.message }
