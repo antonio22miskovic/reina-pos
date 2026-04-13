@@ -173,7 +173,21 @@ const api = {
    * Retorna el historial de movimientos de un producto.
    * @param {{ productId: string, limit?: number }} payload
    */
-  getMovements: (payload) => ipcRenderer.invoke('inventory:get-movements', payload)
+  getMovements: (payload) => ipcRenderer.invoke('inventory:get-movements', payload),
+
+  // ── Tarea 6A: Motor de ventas ────────────────────────────────────────────
+
+  /**
+   * Procesa una venta completa en transacción atómica.
+   * @param {{ items, payments, totalUsd, totalVes, exchangeRate, userId, shiftId }} payload
+   */
+  processSale: (payload) => ipcRenderer.invoke('sales:process-sale', payload),
+
+  /**
+   * Busca productos por nombre o barcode para el buscador del POS.
+   * @param {{ query: string }} payload
+   */
+  searchProducts: (payload) => ipcRenderer.invoke('sales:search-products', payload)
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.

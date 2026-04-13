@@ -165,7 +165,7 @@ const CREATE_INVENTORY_MOVEMENTS = `
     id         TEXT PRIMARY KEY,
     product_id TEXT NOT NULL REFERENCES products(id),
     user_id    TEXT NOT NULL REFERENCES users(id),
-    type       TEXT NOT NULL CHECK(type IN ('damaged','expired','internal_use','donation','correction')),
+    type       TEXT NOT NULL CHECK(type IN ('damaged','expired','internal_use','donation','correction','sale')),
     quantity   REAL NOT NULL,
     notes      TEXT,
     created_at TEXT NOT NULL

@@ -1,34 +1,58 @@
 import { useEffect, useState } from 'react'
+import PropTypes from 'prop-types'
 import Layout from './Layout'
 import CurrencySettings from './CurrencySettings'
 import CategoryManager from './inventory/CategoryManager'
 import ProductManager from './inventory/ProductManager'
+import OpenShiftScreen from './shifts/OpenShiftScreen'
+import CloseShiftView from './shifts/CloseShiftView'
+import SalesTerminal from './pos/SalesTerminal'
 import { useAppStore } from '../store/appStore'
 
 /**
  * Vista principal del dashboard.
- * Carga la tasa de cambio al montar y renderiza la sección activa.
+ * Al montar verifica si hay un turno activo. Si no lo hay, muestra
+ * la pantalla de apertura de turno como bloqueo de seguridad.
  */
 export default function Dashboard() {
   const currentUser = useAppStore((s) => s.currentUser)
+  const activeShift = useAppStore((s) => s.activeShift)
   const fetchCurrentRate = useAppStore((s) => s.fetchCurrentRate)
+  const fetchActiveShift = useAppStore((s) => s.fetchActiveShift)
 
-  // Sección activa del dashboard; se expandirá en tareas futuras
-  const [section, setSection] = useState('home')
+  const [section, setSection] = useState('pos')
+  const [shiftLoading, setShiftLoading] = useState(true)
 
-  // Carga la tasa de cambio al entrar al dashboard
   useEffect(() => {
-    fetchCurrentRate()
-  }, [fetchCurrentRate])
+    // Carga la tasa y el turno activo en paralelo al entrar al dashboard
+    Promise.all([fetchCurrentRate(), fetchActiveShift()]).finally(() => {
+      setShiftLoading(false)
+    })
+  }, [fetchCurrentRate, fetchActiveShift])
+
+  // Spinner mientras se verifica el estado del turno
+  if (shiftLoading) {
+    return (
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    )
+  }
+
+  // Bloqueo de seguridad: si no hay turno activo muestra la pantalla de apertura
+  if (!activeShift) {
+    return <OpenShiftScreen />
+  }
 
   return (
     <Layout>
-      {/* Navegación interna del dashboard */}
-      <nav className="flex gap-2 mb-6 border-b border-slate-700 pb-4">
-        <NavButton active={section === 'home'} onClick={() => setSection('home')}>
-          Inicio
+      <nav className="flex gap-2 mb-4 border-b border-slate-700 pb-3 flex-wrap">
+        <NavButton active={section === 'pos'} onClick={() => setSection('pos')}>
+          🛒 Terminal POS
         </NavButton>
-        {/* Solo el admin puede ver la configuración de moneda */}
+        <NavButton active={section === 'shift'} onClick={() => setSection('shift')}>
+          Cerrar Turno
+        </NavButton>
         {currentUser?.role === 'admin' && (
           <NavButton active={section === 'currency'} onClick={() => setSection('currency')}>
             Moneda / BCV
@@ -36,7 +60,7 @@ export default function Dashboard() {
         )}
         {currentUser?.role === 'admin' && (
           <NavButton active={section === 'inventory'} onClick={() => setSection('inventory')}>
-            Categorías
+            Categorias
           </NavButton>
         )}
         {currentUser?.role === 'admin' && (
@@ -46,16 +70,13 @@ export default function Dashboard() {
         )}
       </nav>
 
-      {/* Contenido de la sección activa */}
-      {section === 'home' && (
-        <div className="flex flex-col items-center justify-center min-h-[50vh] text-center">
-          <h2 className="text-2xl font-bold text-white mb-2">
-            Bienvenido, {currentUser?.username}
-          </h2>
-          <p className="text-slate-400 text-sm">Selecciona una sección del menú para comenzar.</p>
+      {/* El POS ocupa toda la altura disponible */}
+      {section === 'pos' && (
+        <div className="flex-1 min-h-0" style={{ height: 'calc(100vh - 160px)' }}>
+          <SalesTerminal />
         </div>
       )}
-
+      {section === 'shift' && <CloseShiftView />}
       {section === 'currency' && <CurrencySettings />}
       {section === 'inventory' && <CategoryManager />}
       {section === 'products' && <ProductManager />}
@@ -63,9 +84,6 @@ export default function Dashboard() {
   )
 }
 
-/**
- * Botón de navegación interna del dashboard.
- */
 function NavButton({ active, onClick, children }) {
   return (
     <button
@@ -76,4 +94,10 @@ function NavButton({ active, onClick, children }) {
       {children}
     </button>
   )
+}
+
+NavButton.propTypes = {
+  active: PropTypes.bool.isRequired,
+  onClick: PropTypes.func.isRequired,
+  children: PropTypes.node.isRequired
 }

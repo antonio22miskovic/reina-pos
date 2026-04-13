@@ -133,6 +133,29 @@ class DatabaseManager {
       if (!shiftNames.includes('notes')) {
         this._db.exec('ALTER TABLE cash_shifts ADD COLUMN notes TEXT')
       }
+
+      // Migración Tarea 6A: recrea inventory_movements si el CHECK no incluye 'sale'.
+      // SQLite no permite ALTER TABLE para modificar CHECK constraints, por lo que
+      // se usa la estrategia rename → create → copy → drop.
+      const movSql = this._db
+        .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='inventory_movements'")
+        .get()
+      if (movSql && !movSql.sql.includes("'sale'")) {
+        this._db.exec(`
+          ALTER TABLE inventory_movements RENAME TO inventory_movements_old;
+          CREATE TABLE inventory_movements (
+            id         TEXT PRIMARY KEY,
+            product_id TEXT NOT NULL REFERENCES products(id),
+            user_id    TEXT NOT NULL REFERENCES users(id),
+            type       TEXT NOT NULL CHECK(type IN ('damaged','expired','internal_use','donation','correction','sale')),
+            quantity   REAL NOT NULL,
+            notes      TEXT,
+            created_at TEXT NOT NULL
+          );
+          INSERT INTO inventory_movements SELECT * FROM inventory_movements_old;
+          DROP TABLE inventory_movements_old;
+        `)
+      }
     })
 
     migrate()

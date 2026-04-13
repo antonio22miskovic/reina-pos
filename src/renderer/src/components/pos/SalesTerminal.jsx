@@ -1,0 +1,329 @@
+import { useState, useRef, useCallback, useEffect } from 'react'
+import { useHotkeys } from 'react-hotkeys-hook'
+import { useAppStore } from '../../store/appStore'
+import { useCartStore } from '../../store/cartStore'
+import { formatUSD, formatVES } from '../../utils/currency'
+
+/**
+ * Terminal de ventas del POS.
+ * Diseñado para uso keyboard-first: el cajero no necesita el mouse.
+ *
+ * Atajos de teclado:
+ *   F1  → Enfocar el buscador de productos
+ *   F7  → Abrir modal de pago (Tarea 6B)
+ *   ESC → Limpiar buscador o carrito
+ */
+export default function SalesTerminal() {
+  const currentRate = useAppStore((s) => s.currentRate)
+  const { cart, addToCart, updateQuantity, removeFromCart, clearCart } = useCartStore()
+
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState([])
+  const [isSearching, setIsSearching] = useState(false)
+  const [searchError, setSearchError] = useState(null)
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false)
+
+  const searchRef = useRef(null)
+  const searchDebounceRef = useRef(null)
+
+  // Calcula totales en tiempo real
+  const subtotalUsd = cart.reduce((sum, item) => sum + item.price_usd * item.quantity, 0)
+  const subtotalUsdRounded = Math.round(subtotalUsd * 100) / 100
+  const subtotalVes = Math.round(subtotalUsdRounded * currentRate.rate * 100) / 100
+
+  // ─── Atajos de teclado ────────────────────────────────────────────────────
+
+  // F1: enfocar el buscador
+  useHotkeys(
+    'f1',
+    (e) => {
+      e.preventDefault()
+      searchRef.current?.focus()
+      searchRef.current?.select()
+    },
+    { enableOnFormTags: true }
+  )
+
+  // F7: abrir modal de pago
+  useHotkeys(
+    'f7',
+    (e) => {
+      e.preventDefault()
+      if (cart.length > 0) setPaymentModalOpen(true)
+    },
+    { enableOnFormTags: true }
+  )
+
+  // ESC: limpiar buscador o carrito
+  useHotkeys(
+    'escape',
+    (e) => {
+      e.preventDefault()
+      if (query) {
+        setQuery('')
+        setResults([])
+      } else if (cart.length > 0) {
+        clearCart()
+      }
+    },
+    { enableOnFormTags: true }
+  )
+
+  // ─── Búsqueda con debounce ────────────────────────────────────────────────
+
+  const searchProducts = useCallback(async (term) => {
+    if (!term.trim()) {
+      setResults([])
+      return
+    }
+    setIsSearching(true)
+    setSearchError(null)
+    const res = await window.api.searchProducts({ query: term })
+    setIsSearching(false)
+    if (res.success) setResults(res.data)
+    else setSearchError(res.error)
+  }, [])
+
+  function handleQueryChange(e) {
+    const val = e.target.value
+    setQuery(val)
+    clearTimeout(searchDebounceRef.current)
+    barcodeDebounceRef.current = setTimeout(() => searchProducts(val), 200)
+  }
+
+  // Ref para el debounce del buscador
+  const barcodeDebounceRef = useRef(null)
+
+  /**
+   * Al presionar Enter en el buscador:
+   * - Si hay coincidencia exacta de barcode → agrega al carrito y limpia
+   * - Si hay un solo resultado → agrega al carrito y limpia
+   * - Si hay múltiples → deja los resultados visibles para que el cajero elija
+   */
+  function handleSearchKeyDown(e) {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+
+    if (results.length === 0) return
+
+    // Busca coincidencia exacta de barcode primero
+    const exactBarcode = results.find(
+      (p) => p.barcode && p.barcode.toLowerCase() === query.toLowerCase()
+    )
+    const toAdd = exactBarcode ?? (results.length === 1 ? results[0] : null)
+
+    if (toAdd) {
+      addToCart(toAdd)
+      setQuery('')
+      setResults([])
+      searchRef.current?.focus()
+    }
+  }
+
+  function handleAddProduct(product) {
+    addToCart(product)
+    setQuery('')
+    setResults([])
+    searchRef.current?.focus()
+  }
+
+  return (
+    <div className="flex h-full gap-4 min-h-0">
+      {/* ── Panel izquierdo: buscador y resultados ── */}
+      <div className="flex flex-col gap-3 w-1/2 min-h-0">
+        {/* Buscador con autoFocus */}
+        <div className="relative">
+          <input
+            ref={searchRef}
+            type="text"
+            value={query}
+            onChange={handleQueryChange}
+            onKeyDown={handleSearchKeyDown}
+            placeholder="Buscar producto o escanear barcode... (F1)"
+            autoFocus
+            className="w-full bg-slate-800 border border-slate-600 rounded-xl px-4 py-3
+              text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2
+              focus:ring-indigo-500 transition-colors font-mono"
+          />
+          {isSearching && (
+            <div className="absolute right-3 top-1/2 -translate-y-1/2">
+              <span className="w-4 h-4 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin block" />
+            </div>
+          )}
+        </div>
+
+        {/* Resultados de búsqueda */}
+        <div className="flex-1 bg-slate-800/50 border border-slate-700 rounded-xl overflow-y-auto">
+          {searchError && <p className="text-red-400 text-sm p-4">{searchError}</p>}
+          {!query && results.length === 0 && (
+            <div className="flex flex-col items-center justify-center h-full gap-2 text-slate-600">
+              <span className="text-4xl">🔍</span>
+              <p className="text-sm">Escribe o escanea para buscar</p>
+              <p className="text-xs">F1 para enfocar · Enter para agregar</p>
+            </div>
+          )}
+          {results.map((product) => (
+            <button
+              key={product.id}
+              onClick={() => handleAddProduct(product)}
+              className="w-full flex items-center justify-between px-4 py-3 border-b
+                border-slate-700/50 hover:bg-slate-700/40 transition-colors text-left"
+            >
+              <div className="min-w-0">
+                <p className="text-white text-sm font-medium truncate">{product.name}</p>
+                <div className="flex items-center gap-2 mt-0.5">
+                  {product.barcode && (
+                    <span className="text-slate-500 text-xs font-mono">{product.barcode}</span>
+                  )}
+                  {product.is_combo ? (
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-indigo-900/50 text-indigo-300 border border-indigo-700">
+                      Combo
+                    </span>
+                  ) : (
+                    <span className="text-slate-500 text-xs">Stock: {product.stock}</span>
+                  )}
+                </div>
+              </div>
+              <div className="text-right flex-shrink-0 ml-4">
+                <p className="text-white font-mono font-semibold">{formatUSD(product.price_usd)}</p>
+                {currentRate.rate > 0 && (
+                  <p className="text-slate-400 text-xs font-mono">
+                    {formatVES(Math.round(product.price_usd * currentRate.rate * 100) / 100)}
+                  </p>
+                )}
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Panel derecho: carrito y totales ── */}
+      <div className="flex flex-col w-1/2 min-h-0">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-white font-semibold text-sm">
+            Carrito{' '}
+            {cart.length > 0 && <span className="text-slate-400">({cart.length} ítems)</span>}
+          </h3>
+          {cart.length > 0 && (
+            <button
+              onClick={clearCart}
+              className="text-xs text-red-400 hover:text-red-300 transition-colors"
+            >
+              Vaciar (ESC)
+            </button>
+          )}
+        </div>
+
+        {/* Lista de ítems del carrito */}
+        <div className="flex-1 bg-slate-800/50 border border-slate-700 rounded-xl overflow-y-auto mb-3">
+          {cart.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-full gap-2 text-slate-600">
+              <span className="text-4xl">🛒</span>
+              <p className="text-sm">Carrito vacío</p>
+            </div>
+          ) : (
+            cart.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center gap-3 px-4 py-3 border-b border-slate-700/50"
+              >
+                <div className="flex-1 min-w-0">
+                  <p className="text-white text-sm font-medium truncate">{item.name}</p>
+                  <p className="text-slate-400 text-xs font-mono">
+                    {formatUSD(item.price_usd)} c/u
+                  </p>
+                </div>
+
+                {/* Controles de cantidad */}
+                <div className="flex items-center gap-1 flex-shrink-0">
+                  <button
+                    onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                    className="w-7 h-7 rounded-lg bg-slate-700 hover:bg-slate-600 text-white
+                      text-sm font-bold transition-colors flex items-center justify-center"
+                  >
+                    −
+                  </button>
+                  <span className="w-8 text-center text-white text-sm font-mono font-semibold">
+                    {item.quantity}
+                  </span>
+                  <button
+                    onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                    className="w-7 h-7 rounded-lg bg-slate-700 hover:bg-slate-600 text-white
+                      text-sm font-bold transition-colors flex items-center justify-center"
+                  >
+                    +
+                  </button>
+                </div>
+
+                {/* Subtotal del ítem */}
+                <div className="text-right flex-shrink-0 w-20">
+                  <p className="text-white font-mono font-semibold text-sm">
+                    {formatUSD(Math.round(item.price_usd * item.quantity * 100) / 100)}
+                  </p>
+                </div>
+
+                <button
+                  onClick={() => removeFromCart(item.id)}
+                  className="text-red-400 hover:text-red-300 text-xs flex-shrink-0"
+                >
+                  ✕
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Totales y botón de pago */}
+        <div className="bg-slate-800/80 border border-slate-700 rounded-xl p-4 flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <span className="text-slate-400 text-sm">Total USD</span>
+            <span className="text-white font-mono font-bold text-2xl">
+              {formatUSD(subtotalUsdRounded)}
+            </span>
+          </div>
+          {currentRate.rate > 0 && (
+            <div className="flex items-center justify-between">
+              <span className="text-slate-400 text-sm">Total Bs</span>
+              <span className="text-slate-300 font-mono font-semibold text-lg">
+                {formatVES(subtotalVes)}
+              </span>
+            </div>
+          )}
+
+          {/* Botón de pago — F7 */}
+          <button
+            onClick={() => cart.length > 0 && setPaymentModalOpen(true)}
+            disabled={cart.length === 0}
+            className="w-full py-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white
+              font-bold text-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed
+              flex items-center justify-center gap-3"
+          >
+            <span>💳</span>
+            <span>Procesar Pago</span>
+            <span className="text-emerald-300 text-sm font-normal">(F7)</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Modal de pago — placeholder para Tarea 6B */}
+      {paymentModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-8 w-full max-w-md text-center">
+            <h2 className="text-white text-xl font-bold mb-2">Módulo de Pago</h2>
+            <p className="text-slate-400 text-sm mb-6">Tarea 6B — Próximamente</p>
+            <p className="text-white font-mono text-2xl font-bold mb-6">
+              {formatUSD(subtotalUsdRounded)}
+            </p>
+            <button
+              onClick={() => setPaymentModalOpen(false)}
+              className="px-6 py-2.5 rounded-lg border border-slate-600 text-slate-300
+                hover:bg-slate-700 transition-colors text-sm"
+            >
+              Cerrar (ESC)
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

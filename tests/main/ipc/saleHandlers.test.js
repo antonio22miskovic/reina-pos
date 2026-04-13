@@ -1,0 +1,398 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
+import { v4 as uuidv4 } from 'uuid'
+import { DatabaseManager } from '../../../src/main/db/databaseManager'
+import { validateSalePayload } from '../../../src/main/ipc/saleHandlers'
+
+/**
+ * Tests del motor de ventas (Tarea 6A).
+ * Usan DB en memoria para aislar el estado entre ejecuciones.
+ */
+
+let manager
+let db
+let TEST_USER_ID
+let TEST_SHIFT_ID
+let TEST_CATEGORY_ID
+
+beforeAll(() => {
+  manager = new DatabaseManager()
+  manager.connect(':memory:')
+  db = manager.getDb()
+
+  TEST_USER_ID = uuidv4()
+  TEST_SHIFT_ID = uuidv4()
+  TEST_CATEGORY_ID = uuidv4()
+
+  db.prepare('INSERT INTO users (id, username, password_hash, role) VALUES (?, ?, ?, ?)').run(
+    TEST_USER_ID,
+    'cajero_test',
+    'hash',
+    'cashier'
+  )
+
+  db.prepare(
+    `INSERT INTO categories (id, name, description, parent_id, color, icon, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(TEST_CATEGORY_ID, 'Test', null, null, '#6366f1', '📦', new Date().toISOString())
+
+  db.prepare(
+    `INSERT INTO cash_shifts (id, user_id, opening_time, opening_balance, status)
+    VALUES (?, ?, ?, ?, 'open')`
+  ).run(TEST_SHIFT_ID, TEST_USER_ID, new Date().toISOString(), 0)
+})
+
+afterAll(() => {
+  manager.close()
+})
+
+beforeEach(() => {
+  // Limpia ventas y movimientos antes de cada test
+  db.prepare('DELETE FROM inventory_movements').run()
+  db.prepare('DELETE FROM sale_items').run()
+  db.prepare('DELETE FROM sale_payments').run()
+  db.prepare('DELETE FROM sales').run()
+  db.prepare('DELETE FROM product_bundles').run()
+  db.prepare('DELETE FROM products').run()
+})
+
+// ─── Utilidades ───────────────────────────────────────────────────────────────
+
+function insertProduct({ name, price_usd = 1.0, stock = 20, is_combo = 0 } = {}) {
+  const id = uuidv4()
+  db.prepare(
+    `INSERT INTO products (id, category_id, name, unit_type, price_usd, stock, min_stock, status, is_combo)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, TEST_CATEGORY_ID, name, 'unit', price_usd, stock, 5, 'active', is_combo)
+  return id
+}
+
+/**
+ * Replica la lógica del handler sales:process-sale sin ipcMain.
+ */
+function processSale(db, payload) {
+  const validationError = validateSalePayload(payload)
+  if (validationError) return { success: false, error: validationError }
+
+  const shift = db
+    .prepare("SELECT id FROM cash_shifts WHERE id = ? AND status = 'open'")
+    .get(payload.shiftId)
+  if (!shift) return { success: false, error: 'El turno no existe o ya fue cerrado.' }
+
+  const saleId = uuidv4()
+  const now = new Date().toISOString()
+
+  try {
+    const processTx = db.transaction(() => {
+      db.prepare(
+        `INSERT INTO sales (id, user_id, shift_id, customer_id, total_usd, exchange_rate, total_bs, created_at)
+        VALUES (@id, @user_id, @shift_id, @customer_id, @total_usd, @exchange_rate, @total_bs, @created_at)`
+      ).run({
+        id: saleId,
+        user_id: payload.userId,
+        shift_id: payload.shiftId,
+        customer_id: payload.customerId ?? null,
+        total_usd: payload.totalUsd,
+        exchange_rate: payload.exchangeRate,
+        total_bs: payload.totalVes,
+        created_at: now
+      })
+
+      for (const payment of payload.payments) {
+        db.prepare(
+          `INSERT INTO sale_payments (id, sale_id, method, amount_usd, amount_bs, exchange_rate, reference_code, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          uuidv4(),
+          saleId,
+          payment.method,
+          payment.amountUsd ?? 0,
+          payment.amountVes ?? 0,
+          payload.exchangeRate,
+          payment.referenceCode ?? null,
+          now
+        )
+      }
+
+      for (const item of payload.items) {
+        const product = db
+          .prepare('SELECT id, name, stock, is_combo FROM products WHERE id = ?')
+          .get(item.productId)
+        if (!product) throw new Error(`Producto no encontrado: ${item.productId}`)
+
+        db.prepare(
+          `INSERT INTO sale_items (id, sale_id, product_id, quantity, price_usd, total_usd)
+          VALUES (?, ?, ?, ?, ?, ?)`
+        ).run(
+          uuidv4(),
+          saleId,
+          item.productId,
+          item.quantity,
+          item.priceUsd,
+          item.priceUsd * item.quantity
+        )
+
+        if (product.is_combo) {
+          const components = db
+            .prepare(
+              `SELECT pb.product_id, pb.quantity AS component_qty, p.stock AS component_stock, p.name AS component_name
+            FROM product_bundles pb JOIN products p ON p.id = pb.product_id WHERE pb.combo_id = ?`
+            )
+            .all(item.productId)
+
+          for (const comp of components) {
+            const totalQty = comp.component_qty * item.quantity
+            const newStock = comp.component_stock - totalQty
+            if (newStock < 0) throw new Error(`Stock insuficiente para "${comp.component_name}"`)
+            db.prepare('UPDATE products SET stock = ? WHERE id = ?').run(newStock, comp.product_id)
+            db.prepare(
+              `INSERT INTO inventory_movements (id, product_id, user_id, type, quantity, notes, created_at)
+              VALUES (?, ?, ?, 'sale', ?, ?, ?)`
+            ).run(
+              uuidv4(),
+              comp.product_id,
+              payload.userId,
+              -totalQty,
+              `Venta #${saleId} (combo)`,
+              now
+            )
+          }
+        } else {
+          const newStock = product.stock - item.quantity
+          if (newStock < 0) throw new Error(`Stock insuficiente para "${product.name}"`)
+          db.prepare('UPDATE products SET stock = ? WHERE id = ?').run(newStock, item.productId)
+          db.prepare(
+            `INSERT INTO inventory_movements (id, product_id, user_id, type, quantity, notes, created_at)
+            VALUES (?, ?, ?, 'sale', ?, ?, ?)`
+          ).run(uuidv4(), item.productId, payload.userId, -item.quantity, `Venta #${saleId}`, now)
+        }
+      }
+    })
+
+    processTx()
+    return { success: true, data: { saleId } }
+  } catch (error) {
+    return { success: false, error: error.message }
+  }
+}
+
+// ─── validateSalePayload ──────────────────────────────────────────────────────
+
+describe('validateSalePayload', () => {
+  it('acepta un payload válido', () => {
+    expect(
+      validateSalePayload({
+        shiftId: TEST_SHIFT_ID,
+        userId: TEST_USER_ID,
+        items: [{ productId: uuidv4(), quantity: 1, priceUsd: 1.5 }],
+        payments: [{ method: 'CASH_USD', amountUsd: 1.5 }],
+        totalUsd: 1.5,
+        totalVes: 55,
+        exchangeRate: 36.55
+      })
+    ).toBeNull()
+  })
+
+  it('rechaza shiftId nulo o vacío', () => {
+    expect(
+      validateSalePayload({
+        shiftId: null,
+        userId: TEST_USER_ID,
+        items: [{}],
+        payments: [{}],
+        totalUsd: 1,
+        exchangeRate: 1
+      })
+    ).not.toBeNull()
+    expect(
+      validateSalePayload({
+        shiftId: '',
+        userId: TEST_USER_ID,
+        items: [{}],
+        payments: [{}],
+        totalUsd: 1,
+        exchangeRate: 1
+      })
+    ).not.toBeNull()
+  })
+
+  it('rechaza carrito vacío', () => {
+    expect(
+      validateSalePayload({
+        shiftId: TEST_SHIFT_ID,
+        userId: TEST_USER_ID,
+        items: [],
+        payments: [{}],
+        totalUsd: 0,
+        exchangeRate: 1
+      })
+    ).not.toBeNull()
+  })
+
+  it('rechaza método de pago inválido', () => {
+    expect(
+      validateSalePayload({
+        shiftId: TEST_SHIFT_ID,
+        userId: TEST_USER_ID,
+        items: [{ productId: uuidv4(), quantity: 1, priceUsd: 1 }],
+        payments: [{ method: 'BITCOIN' }],
+        totalUsd: 1,
+        exchangeRate: 1
+      })
+    ).not.toBeNull()
+  })
+
+  it('rechaza exchangeRate <= 0', () => {
+    expect(
+      validateSalePayload({
+        shiftId: TEST_SHIFT_ID,
+        userId: TEST_USER_ID,
+        items: [{ productId: uuidv4(), quantity: 1, priceUsd: 1 }],
+        payments: [{ method: 'CASH_USD' }],
+        totalUsd: 1,
+        exchangeRate: 0
+      })
+    ).not.toBeNull()
+  })
+})
+
+// ─── Test de Snapshot de tasa ─────────────────────────────────────────────────
+
+describe('Snapshot de tasa de cambio', () => {
+  it('guarda el exchange_rate provisto en la venta (no la tasa actual)', () => {
+    const productId = insertProduct({ name: 'Producto Test', price_usd: 10, stock: 5 })
+    const snapshotRate = 47.15 // Tasa en el momento de la venta
+
+    const result = processSale(db, {
+      shiftId: TEST_SHIFT_ID,
+      userId: TEST_USER_ID,
+      items: [{ productId, quantity: 1, priceUsd: 10 }],
+      payments: [{ method: 'CASH_USD', amountUsd: 10 }],
+      totalUsd: 10,
+      totalVes: 471.5,
+      exchangeRate: snapshotRate
+    })
+
+    expect(result.success).toBe(true)
+
+    const sale = db.prepare('SELECT exchange_rate FROM sales WHERE id = ?').get(result.data.saleId)
+    // El snapshot debe ser exactamente la tasa provista, no otra
+    expect(sale.exchange_rate).toBe(snapshotRate)
+  })
+})
+
+// ─── Test de Explosión de Combo ───────────────────────────────────────────────
+
+describe('Explosión de combo al vender', () => {
+  it('vender un combo descuenta el stock de sus componentes base', () => {
+    const compA = insertProduct({ name: 'Componente A', stock: 20 })
+    const compB = insertProduct({ name: 'Componente B', stock: 15 })
+    const comboId = insertProduct({ name: 'Combo Test', stock: 0, is_combo: 1 })
+
+    // Registra los componentes del combo
+    db.prepare(
+      'INSERT INTO product_bundles (id, combo_id, product_id, quantity) VALUES (?, ?, ?, ?)'
+    ).run(uuidv4(), comboId, compA, 2) // 2 unidades de A por combo
+    db.prepare(
+      'INSERT INTO product_bundles (id, combo_id, product_id, quantity) VALUES (?, ?, ?, ?)'
+    ).run(uuidv4(), comboId, compB, 1) // 1 unidad de B por combo
+
+    // Vende 1 combo
+    const result = processSale(db, {
+      shiftId: TEST_SHIFT_ID,
+      userId: TEST_USER_ID,
+      items: [{ productId: comboId, quantity: 1, priceUsd: 5 }],
+      payments: [{ method: 'CASH_USD', amountUsd: 5 }],
+      totalUsd: 5,
+      totalVes: 235.75,
+      exchangeRate: 47.15
+    })
+
+    expect(result.success).toBe(true)
+
+    // Verifica que el stock de los componentes se descontó correctamente
+    const stockA = db.prepare('SELECT stock FROM products WHERE id = ?').get(compA)
+    const stockB = db.prepare('SELECT stock FROM products WHERE id = ?').get(compB)
+    expect(stockA.stock).toBe(18) // 20 - 2
+    expect(stockB.stock).toBe(14) // 15 - 1
+
+    // Verifica que se generaron movimientos de inventario tipo 'sale'
+    const movements = db.prepare("SELECT * FROM inventory_movements WHERE type = 'sale'").all()
+    expect(movements).toHaveLength(2)
+    expect(movements.every((m) => m.quantity < 0)).toBe(true)
+  })
+
+  it('vender 2 combos descuenta el doble del stock de componentes', () => {
+    const compC = insertProduct({ name: 'Componente C', stock: 30 })
+    const combo2 = insertProduct({ name: 'Combo x2', stock: 0, is_combo: 1 })
+    db.prepare(
+      'INSERT INTO product_bundles (id, combo_id, product_id, quantity) VALUES (?, ?, ?, ?)'
+    ).run(uuidv4(), combo2, compC, 3) // 3 unidades de C por combo
+
+    const result = processSale(db, {
+      shiftId: TEST_SHIFT_ID,
+      userId: TEST_USER_ID,
+      items: [{ productId: combo2, quantity: 2, priceUsd: 8 }], // 2 combos
+      payments: [{ method: 'CASH_USD', amountUsd: 16 }],
+      totalUsd: 16,
+      totalVes: 754.4,
+      exchangeRate: 47.15
+    })
+
+    expect(result.success).toBe(true)
+    const stockC = db.prepare('SELECT stock FROM products WHERE id = ?').get(compC)
+    expect(stockC.stock).toBe(24) // 30 - (3 × 2) = 24
+  })
+})
+
+// ─── Test de Seguridad: shiftId inválido ──────────────────────────────────────
+
+describe('Seguridad: validación de turno', () => {
+  it('rechaza la transacción si el shiftId no existe', () => {
+    const productId = insertProduct({ name: 'Producto Seg', stock: 10 })
+
+    const result = processSale(db, {
+      shiftId: uuidv4(), // ID que no existe en la DB
+      userId: TEST_USER_ID,
+      items: [{ productId, quantity: 1, priceUsd: 1 }],
+      payments: [{ method: 'CASH_USD', amountUsd: 1 }],
+      totalUsd: 1,
+      totalVes: 47.15,
+      exchangeRate: 47.15
+    })
+
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('turno')
+  })
+
+  it('rechaza la transacción si el shiftId es nulo (validación de payload)', () => {
+    const result = processSale(db, {
+      shiftId: null,
+      userId: TEST_USER_ID,
+      items: [{ productId: uuidv4(), quantity: 1, priceUsd: 1 }],
+      payments: [{ method: 'CASH_USD' }],
+      totalUsd: 1,
+      exchangeRate: 1
+    })
+
+    expect(result.success).toBe(false)
+  })
+
+  it('no modifica el stock si la transacción falla', () => {
+    const productId = insertProduct({ name: 'Stock Intacto', stock: 5 })
+
+    // Intenta vender con turno inválido
+    processSale(db, {
+      shiftId: uuidv4(), // turno inexistente
+      userId: TEST_USER_ID,
+      items: [{ productId, quantity: 3, priceUsd: 1 }],
+      payments: [{ method: 'CASH_USD', amountUsd: 3 }],
+      totalUsd: 3,
+      totalVes: 141.45,
+      exchangeRate: 47.15
+    })
+
+    // El stock debe seguir siendo 5 (la transacción se revirtió)
+    const product = db.prepare('SELECT stock FROM products WHERE id = ?').get(productId)
+    expect(product.stock).toBe(5)
+  })
+})
