@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import PropTypes from 'prop-types'
+import Pagination from '../ui/Pagination'
 
 const PRESET_COLORS = [
   '#6366f1',
@@ -297,6 +298,10 @@ CategoryForm.propTypes = {
 export default function CategoryManager() {
   const [tree, setTree] = useState([])
   const [flatList, setFlatList] = useState([])
+  const [meta, setMeta] = useState({ totalCount: 0, page: 1, pageSize: 10, totalPages: 1 })
+  const [pageSize, setPageSize] = useState(10)
+  const [searchInput, setSearchInput] = useState('')
+  const [activeSearch, setActiveSearch] = useState('')
   const [form, setForm] = useState(EMPTY_FORM)
   const [editingId, setEditingId] = useState(null)
   const [showForm, setShowForm] = useState(false)
@@ -305,16 +310,43 @@ export default function CategoryManager() {
   const [successMsg, setSuccessMsg] = useState(null)
   const [deleteError, setDeleteError] = useState(null)
 
-  const loadCategories = useCallback(async () => {
-    const res = await window.api.getCategories()
-    if (res.success) {
-      setTree(res.data)
-      setFlatList(flattenTree(res.data))
-    }
-  }, [])
+  const loadCategories = useCallback(
+    async (page = 1, search = activeSearch, size = pageSize) => {
+      const payload = search ? { search } : { page, pageSize: size }
+
+      const res = await window.api.getCategories(payload)
+      if (res.success) {
+        setTree(res.data)
+        setFlatList(flattenTree(res.data))
+        if (res.meta) setMeta(res.meta)
+      }
+    },
+    [activeSearch, pageSize]
+  )
 
   useEffect(() => {
-    loadCategories()
+    loadCategories(1)
+  }, [loadCategories])
+
+  function handleSearchSubmit(e) {
+    e.preventDefault()
+    setActiveSearch(searchInput)
+    loadCategories(1, searchInput, pageSize)
+  }
+
+  function handleClearSearch() {
+    setSearchInput('')
+    setActiveSearch('')
+    loadCategories(1, '', pageSize)
+  }
+
+  function handlePageSizeChange(newSize) {
+    setPageSize(newSize)
+    loadCategories(1, activeSearch, newSize)
+  }
+
+  useEffect(() => {
+    loadCategories(1)
   }, [loadCategories])
 
   /**
@@ -422,7 +454,7 @@ export default function CategoryManager() {
     }
   }
 
-  const totalCount = flatList.length
+  const hasActiveFilters = activeSearch !== ''
 
   return (
     <div className="max-w-4xl mx-auto flex flex-col gap-4">
@@ -455,20 +487,55 @@ export default function CategoryManager() {
         <div className="bg-slate-800/50 border border-slate-700 rounded-xl overflow-hidden">
           <div className="px-5 py-3 border-b border-slate-700 flex items-center justify-between">
             <span className="text-sm font-semibold text-white">Árbol de categorías</span>
-            <span className="text-xs text-slate-500">{totalCount} categorías</span>
+            <span className="text-xs text-slate-500">{meta.totalCount} categorías raíz</span>
           </div>
+
+          {/* Barra de búsqueda */}
+          <form
+            onSubmit={handleSearchSubmit}
+            className="px-4 py-3 border-b border-slate-700 flex gap-2"
+          >
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Buscar categoría por nombre..."
+              className="flex-1 bg-slate-800 border border-slate-600 rounded-lg px-3 py-2
+                text-white text-sm placeholder-slate-500 focus:outline-none
+                focus:ring-2 focus:ring-indigo-500 transition-colors"
+            />
+            <button
+              type="submit"
+              className="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors"
+            >
+              Buscar
+            </button>
+            {activeSearch && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                className="px-3 py-2 rounded-lg border border-slate-600 text-slate-400 text-xs hover:bg-slate-700 transition-colors"
+              >
+                Limpiar
+              </button>
+            )}
+          </form>
 
           <div className="p-3 min-h-[200px]">
             {tree.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 gap-3">
                 <span className="text-4xl">📦</span>
-                <p className="text-slate-500 text-sm">Sin categorías aún.</p>
-                <button
-                  onClick={handleNewRoot}
-                  className="text-indigo-400 hover:text-indigo-300 text-sm underline"
-                >
-                  Crear la primera
-                </button>
+                <p className="text-slate-500 text-sm">
+                  {activeSearch ? 'Sin resultados para esa búsqueda.' : 'Sin categorías aún.'}
+                </p>
+                {!activeSearch && (
+                  <button
+                    onClick={handleNewRoot}
+                    className="text-indigo-400 hover:text-indigo-300 text-sm underline"
+                  >
+                    Crear la primera
+                  </button>
+                )}
               </div>
             ) : (
               tree.map((cat) => (
@@ -483,6 +550,18 @@ export default function CategoryManager() {
               ))
             )}
           </div>
+
+          {/* Paginación — solo visible cuando no hay búsqueda activa */}
+          {!activeSearch && (
+            <Pagination
+              page={meta.page}
+              totalPages={meta.totalPages}
+              totalCount={meta.totalCount}
+              pageSize={meta.pageSize}
+              onPageChange={(page) => loadCategories(page, '', pageSize)}
+              onPageSizeChange={handlePageSizeChange}
+            />
+          )}
         </div>
 
         {/* Panel del formulario — solo visible cuando showForm = true */}

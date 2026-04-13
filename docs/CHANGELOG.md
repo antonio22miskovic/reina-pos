@@ -1008,3 +1008,49 @@ confusiones en el cobro al cliente.
 - 47,1488 se guarda y retorna como 47.15
 - Redondeo hacia arriba: 47,145 → 47.15
 - Redondeo hacia abajo: 47,144 → 47.14
+
+---
+
+## `[PROXIMO]` — feat(task-5i): root-level pagination for category tree
+
+### Objetivo
+Paginacion de categorias raiz manteniendo el arbol jerarquico integro.
+Cada pagina muestra N raices con TODOS sus descendientes (hijos, nietos).
+
+### Archivos
+- `src/main/ipc/categoryHandlers.js`
+- `src/renderer/src/components/inventory/CategoryManager.jsx`
+- `tests/main/ipc/categoryHandlers5i.test.js` (nuevo, 9 tests)
+
+### Cambios
+**inventory:get-categories (refactorizado)**
+- Modo paginado: pagina solo las raices (parent_id IS NULL) con LIMIT/OFFSET
+  Luego usa WITH RECURSIVE para traer TODOS los descendientes de esas raices
+  Garantiza que el arbol no se rompa: cada hijo sigue vinculado a su padre
+  totalCount = numero de raices (no total de categorias)
+  Retorna { data, meta: { totalCount, page, pageSize, totalPages } }
+- Modo busqueda (search): ignora paginacion, busca en todos los niveles
+  Sube el camino hasta la raiz para mostrar el contexto completo
+  Retorna { data, meta: { totalCount, isSearch: true } }
+- Retrocompatible: sin payload retorna todas las categorias
+
+**CategoryManager.jsx (actualizado)**
+- Barra de busqueda con botones Buscar y Limpiar
+- Estado pageSize independiente, default 10
+- Paginacion con Pagination.jsx (oculta durante busqueda activa)
+- loadCategories(page, search, size) acepta los 3 parametros
+- Contador muestra "N categorias raiz" en lugar del total
+
+### Tests (9 nuevos)
+Paginacion de raices (6):
+- Subconjunto correcto en pagina 1 (orden alfabetico)
+- Pagina 2 sin solapamiento con pagina 1
+- Arbol integro: cada hijo vinculado a su padre correcto
+- Pagina 2 incluye los hijos de sus raices
+- totalCount refleja solo raices, no el total de categorias
+- Sin paginacion retorna todas las raices con descendientes
+
+Busqueda con camino completo (3):
+- Al buscar un hijo, incluye su padre en los resultados
+- Busqueda case-insensitive
+- Busqueda ignora paginacion y retorna todas las coincidencias

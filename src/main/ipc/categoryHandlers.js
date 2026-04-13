@@ -71,39 +71,140 @@ export function registerCategoryHandlers() {
 
   // -------------------------------------------------------------------------
   // inventory:get-categories
-  // Retorna todas las categorías estructuradas como árbol anidado.
-  // Acepta filtro opcional { search } para búsqueda por nombre (case-insensitive).
+  // Retorna categorías estructuradas como árbol anidado.
+  // Soporta:
+  //   - Búsqueda por nombre (search): ignora paginación, retorna todas las coincidencias
+  //   - Paginación de raíces (page, pageSize): pagina solo las categorías raíz
+  //     y trae todos sus descendientes para mantener el árbol íntegro
   // -------------------------------------------------------------------------
   ipcMain.handle('inventory:get-categories', (_event, payload) => {
     try {
       const db = databaseManager.getDb()
 
-      let rows
+      // Modo búsqueda: ignora paginación y retorna todas las coincidencias en cualquier nivel
       if (payload?.search && typeof payload.search === 'string' && payload.search.trim()) {
-        // Búsqueda por nombre: retorna lista plana (no árbol) para mostrar resultados directos
-        rows = db
+        const searchTerm = `%${payload.search.trim()}%`
+
+        // Busca en todos los niveles del árbol (case-insensitive)
+        const matchingRows = db
           .prepare(
             `
           SELECT id, name, description, parent_id, color, icon, updated_at
           FROM categories
           WHERE name LIKE ? COLLATE NOCASE
-          ORDER BY name ASC
-        `
-          )
-          .all(`%${payload.search.trim()}%`)
-      } else {
-        rows = db
-          .prepare(
-            `
-          SELECT id, name, description, parent_id, color, icon, updated_at
-          FROM categories
           ORDER BY parent_id ASC, name ASC
         `
           )
-          .all()
+          .all(searchTerm)
+
+        // Para cada resultado, sube hasta la raíz para incluir el camino completo
+        const allIds = new Set(matchingRows.map((r) => r.id))
+        for (const row of matchingRows) {
+          let currentId = row.parent_id
+          while (currentId && !allIds.has(currentId)) {
+            const ancestor = db
+              .prepare(
+                'SELECT id, name, description, parent_id, color, icon, updated_at FROM categories WHERE id = ?'
+              )
+              .get(currentId)
+            if (!ancestor) break
+            allIds.add(ancestor.id)
+            matchingRows.push(ancestor)
+            currentId = ancestor.parent_id
+          }
+        }
+
+        // Elimina duplicados y construye el árbol
+        const uniqueRows = [...new Map(matchingRows.map((r) => [r.id, r])).values()]
+        return {
+          success: true,
+          data: buildCategoryTree(uniqueRows),
+          meta: { totalCount: uniqueRows.filter((r) => !r.parent_id).length, isSearch: true }
+        }
       }
 
-      return { success: true, data: buildCategoryTree(rows) }
+      // Modo paginado: pagina las categorías raíz y trae todos sus descendientes
+      const page = payload?.page && payload.page > 0 ? payload.page : 1
+      const pageSize =
+        payload?.pageSize && payload.pageSize > 0 && payload.pageSize <= 100
+          ? payload.pageSize
+          : null // null = sin paginación (modo legacy)
+
+      // Cuenta el total de categorías raíz para la paginación precisa
+      const totalRoots = db
+        .prepare('SELECT COUNT(*) as total FROM categories WHERE parent_id IS NULL')
+        .get().total
+
+      let rootIds
+      if (pageSize) {
+        const offset = (page - 1) * pageSize
+        // Obtiene solo los IDs de las raíces de la página actual
+        rootIds = db
+          .prepare(
+            `
+          SELECT id FROM categories
+          WHERE parent_id IS NULL
+          ORDER BY name ASC
+          LIMIT ? OFFSET ?
+        `
+          )
+          .all(pageSize, offset)
+          .map((r) => r.id)
+      } else {
+        // Sin paginación: todas las raíces
+        rootIds = db
+          .prepare('SELECT id FROM categories WHERE parent_id IS NULL ORDER BY name ASC')
+          .all()
+          .map((r) => r.id)
+      }
+
+      if (rootIds.length === 0) {
+        return {
+          success: true,
+          data: [],
+          meta: {
+            totalCount: totalRoots,
+            page,
+            pageSize: pageSize ?? totalRoots,
+            totalPages: pageSize ? Math.ceil(totalRoots / pageSize) : 1
+          }
+        }
+      }
+
+      // Trae TODAS las categorías que pertenecen a esas raíces (hijos, nietos, etc.)
+      // usando una consulta recursiva con WITH RECURSIVE de SQLite
+      const placeholders = rootIds.map(() => '?').join(',')
+      const allRows = db
+        .prepare(
+          `
+        WITH RECURSIVE descendants AS (
+          -- Caso base: las raíces de la página actual
+          SELECT id, name, description, parent_id, color, icon, updated_at
+          FROM categories
+          WHERE id IN (${placeholders})
+
+          UNION ALL
+
+          -- Caso recursivo: hijos de los nodos ya encontrados
+          SELECT c.id, c.name, c.description, c.parent_id, c.color, c.icon, c.updated_at
+          FROM categories c
+          INNER JOIN descendants d ON c.parent_id = d.id
+        )
+        SELECT * FROM descendants ORDER BY parent_id ASC, name ASC
+      `
+        )
+        .all(...rootIds)
+
+      return {
+        success: true,
+        data: buildCategoryTree(allRows),
+        meta: {
+          totalCount: totalRoots,
+          page,
+          pageSize: pageSize ?? totalRoots,
+          totalPages: pageSize ? Math.ceil(totalRoots / pageSize) : 1
+        }
+      }
     } catch (error) {
       console.error('[inventory:get-categories] Error:', error)
       return { success: false, error: error.message }
