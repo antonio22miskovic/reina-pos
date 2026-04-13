@@ -372,8 +372,42 @@ describe('scrapeBcvRate', () => {
     const result = await scrapeBcvRate()
 
     expect(result.success).toBe(true)
-    // Verifica que la coma fue reemplazada por punto y el valor es un float correcto
-    expect(result.data).toBe(36.5521)
+    // Verifica que la coma fue reemplazada por punto y el valor está redondeado a 2 decimales
+    // 36,5521 → 36.55 (Math.round(36.5521 * 100) / 100 = 36.55)
+    expect(result.data).toBe(36.55)
+  })
+
+  it('redondea correctamente 47,1488 a 47.15', async () => {
+    // Caso específico del negocio: 47,1488 debe guardarse como 47.15
+    const mockHtml = `<div id="dolar"><strong> 47,1488 </strong></div>`
+
+    const axios = await import('axios')
+    axios.default.get = vi.fn().mockResolvedValue({ data: mockHtml })
+
+    const result = await scrapeBcvRate()
+
+    expect(result.success).toBe(true)
+    expect(result.data).toBe(47.15)
+    // Verifica que NO retorna 4 decimales
+    expect(result.data.toString()).not.toContain('1488')
+  })
+
+  it('redondea hacia arriba correctamente (47,145 → 47.15)', async () => {
+    const mockHtml = `<div id="dolar"><strong> 47,145 </strong></div>`
+    const axios = await import('axios')
+    axios.default.get = vi.fn().mockResolvedValue({ data: mockHtml })
+    const result = await scrapeBcvRate()
+    expect(result.success).toBe(true)
+    expect(result.data).toBe(47.15)
+  })
+
+  it('redondea hacia abajo correctamente (47,144 → 47.14)', async () => {
+    const mockHtml = `<div id="dolar"><strong> 47,144 </strong></div>`
+    const axios = await import('axios')
+    axios.default.get = vi.fn().mockResolvedValue({ data: mockHtml })
+    const result = await scrapeBcvRate()
+    expect(result.success).toBe(true)
+    expect(result.data).toBe(47.14)
   })
 
   it('retorna error controlado cuando axios lanza un timeout', async () => {

@@ -973,3 +973,38 @@ en el historico de tasas BCV. Consistencia con la tabla de productos (Tarea 5G).
 - Ordenamiento por tasa ASC pone la tasa mas baja primero
 - Filtro de precio excluye tasas fuera del rango priceMin/priceMax
 - totalCount refleja los filtros aplicados (no el total global)
+
+---
+
+## `[PROXIMO]` — fix(bcv): round exchange rate to 2 decimal places
+
+### Problema
+El scraper retornaba la tasa con 4 decimales (ej. 47,1488).
+El negocio requiere 2 decimales redondeados (47.15) para evitar
+confusiones en el cobro al cliente.
+
+### Archivos
+- `src/main/ipc/settingsHandlers.js`
+- `src/renderer/src/components/CurrencySettings.jsx`
+- `tests/main/ipc/settingsHandlers.test.js` (+3 tests)
+
+### Cambios
+**scrapeBcvRate() (settingsHandlers.js)**
+- Aplica Math.round(rawRate * 100) / 100 despues de parsear el string
+- 47,1488 → 47.15 (redondeo correcto)
+
+**settings:update-exchange-rate**
+- Redondea a 2 decimales antes de persistir en la DB
+- Garantiza consistencia aunque el usuario ingrese mas decimales manualmente
+
+**settings:get-current-rate**
+- Aplica Math.round al retornar para cubrir registros historicos con mas decimales
+
+**CurrencySettings.jsx**
+- Tabla: toFixed(4) → toFixed(2) en la columna Tasa
+- Mensaje de exito del scraper muestra res.data.toFixed(2)
+
+### Tests (3 nuevos)
+- 47,1488 se guarda y retorna como 47.15
+- Redondeo hacia arriba: 47,145 → 47.15
+- Redondeo hacia abajo: 47,144 → 47.14

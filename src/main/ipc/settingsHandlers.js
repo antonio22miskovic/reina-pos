@@ -48,9 +48,11 @@ export function registerSettingsHandlers() {
       const now = new Date().toISOString()
       const entryId = uuidv4()
 
+      // Redondea a 2 decimales antes de persistir para garantizar consistencia
+      const roundedRate = Math.round(payload.rate * 100) / 100
+
       // Inserta el nuevo registro en el histórico y actualiza el caché en una transacción
       const updateRate = db.transaction(() => {
-        // Registra la nueva tasa en el histórico de auditoría
         db.prepare(
           `
           INSERT INTO exchange_rates_history (id, rate, user_id, created_at)
@@ -58,22 +60,21 @@ export function registerSettingsHandlers() {
         `
         ).run({
           id: entryId,
-          rate: payload.rate,
+          rate: roundedRate,
           user_id: payload.userId,
           created_at: now
         })
 
-        // Actualiza el caché last_rate en business_settings para consultas rápidas
         db.prepare(
           'UPDATE business_settings SET last_rate = ? WHERE id = (SELECT id FROM business_settings LIMIT 1)'
-        ).run(payload.rate)
+        ).run(roundedRate)
       })
 
       updateRate()
 
       return {
         success: true,
-        data: { id: entryId, rate: payload.rate, createdAt: now }
+        data: { id: entryId, rate: roundedRate, createdAt: now }
       }
     } catch (error) {
       console.error('[settings:update-exchange-rate] Error:', error)
@@ -112,7 +113,14 @@ export function registerSettingsHandlers() {
         return { success: true, data: { rate: 0, createdAt: null, updatedBy: null } }
       }
 
-      return { success: true, data: row }
+      return {
+        success: true,
+        data: {
+          ...row,
+          // Garantiza 2 decimales aunque la DB tenga más por registros históricos
+          rate: Math.round(row.rate * 100) / 100
+        }
+      }
     } catch (error) {
       console.error('[settings:get-current-rate] Error:', error)
       return { success: false, error: error.message }
@@ -315,16 +323,20 @@ export async function scrapeBcvRate() {
       }
     }
 
-    // El BCV usa formato venezolano con coma decimal (ej. "36,5521")
-    // Reemplazamos la coma por punto antes de parsear a float
-    const rate = parseFloat(rawText.replace(',', '.'))
+    // El BCV usa formato venezolano con coma decimal (ej. "47,1488")
+    // Reemplazamos la coma por punto y redondeamos a 2 decimales para
+    // evitar confusiones en el cobro (47,1488 → 47.15)
+    const rawRate = parseFloat(rawText.replace(',', '.'))
 
-    if (isNaN(rate) || rate <= 0) {
+    if (isNaN(rawRate) || rawRate <= 0) {
       return {
         success: false,
         error: 'No se pudo conectar con el BCV. Por favor, ingrese la tasa manualmente.'
       }
     }
+
+    // Redondeo bancario a 2 decimales: Math.round evita errores de punto flotante
+    const rate = Math.round(rawRate * 100) / 100
 
     return { success: true, data: rate }
   } catch (error) {

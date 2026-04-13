@@ -103,7 +103,9 @@ export default function CurrencySettings() {
     setIsFetching(false)
     if (res.success) {
       setRateInput(String(res.data))
-      setSuccessMsg(`Tasa obtenida del BCV: ${res.data} Bs/$. Presiona "Actualizar" para guardar.`)
+      setSuccessMsg(
+        `Tasa obtenida del BCV: ${res.data.toFixed(2)} Bs/$. Presiona "Actualizar" para guardar.`
+      )
     } else {
       setFormError(res.error)
     }
@@ -316,7 +318,7 @@ export default function CurrencySettings() {
                     {new Date(entry.createdAt).toLocaleString('es-VE')}
                   </td>
                   <td className="px-6 py-3 text-right font-mono font-semibold">
-                    {parseFloat(entry.rate).toFixed(4)}
+                    {parseFloat(entry.rate).toFixed(2)}
                   </td>
                   <td className="px-6 py-3 text-slate-400">{entry.updatedBy ?? '—'}</td>
                 </tr>
