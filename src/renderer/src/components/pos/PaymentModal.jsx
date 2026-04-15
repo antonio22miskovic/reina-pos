@@ -4,23 +4,23 @@ import { formatUSD, formatVES } from '../../utils/currency'
 import {
   calculatePaymentSummary,
   buildPaymentsArray,
-  usdToVes
+  usdToVes,
+  parseVES,
+  formatVESInput,
+  floatToVESString
 } from '../../utils/paymentCalculator'
 import ReceiptTemplate from './ReceiptTemplate'
+
+// ─── Componente principal ─────────────────────────────────────────────────────
 
 /**
  * Modal de pago multimoneda del POS.
  * Flujo: inputs de pago → confirmar venta → mostrar ticket → imprimir/cerrar.
  *
- * Props:
- *   subtotalUsd   - Total a cobrar en USD
- *   subtotalVes   - Total a cobrar en Bs
- *   exchangeRate  - Tasa BCV activa (snapshot)
- *   shiftId       - ID del turno activo
- *   userId        - ID del cajero
- *   cart          - Items del carrito
- *   onSuccess     - Callback al completar la venta (limpia carrito, devuelve foco)
- *   onClose       - Callback al cancelar el modal
+ * Mejoras UX (Task 6B.1):
+ *   - Mascara de moneda venezolana en inputs VES (formato 1.234,56)
+ *   - Boton de auto-fill por metodo: asigna exactamente lo que falta
+ *   - onFocus en Punto de Venta: auto-llena si el campo esta vacio
  */
 export default function PaymentModal({
   subtotalUsd,
@@ -32,7 +32,7 @@ export default function PaymentModal({
   onSuccess,
   onClose
 }) {
-  // Estado de cada metodo de pago
+  // Estado de cada metodo de pago (VES se guarda como string formateado)
   const [inputs, setInputs] = useState({
     cashUsd: '',
     cashVes: '',
@@ -43,60 +43,80 @@ export default function PaymentModal({
     posRef: ''
   })
 
-  // Estado de la operacion de cobro
   const [isProcessing, setIsProcessing] = useState(false)
   const [saleError, setSaleError] = useState(null)
-
-  // Datos del recibo tras venta exitosa; null = pantalla de pago activa
   const [receiptData, setReceiptData] = useState(null)
 
-  // Ref al primer input para autoFocus al abrir
   const firstInputRef = useRef(null)
 
-  // Enfoca el primer campo al montar el modal
   useEffect(() => {
     firstInputRef.current?.focus()
   }, [])
 
-  // Convierte los inputs (strings) a numeros para el calculo
+  // Convierte los inputs a numeros para el calculo matematico
+  // Los campos VES usan parseVES para manejar el formato venezolano
   const numericInputs = {
     cashUsd: parseFloat(inputs.cashUsd) || 0,
-    cashVes: parseFloat(inputs.cashVes) || 0,
-    pagoMovilVes: parseFloat(inputs.pagoMovilVes) || 0,
-    posVes: parseFloat(inputs.posVes) || 0,
+    cashVes: parseVES(inputs.cashVes),
+    pagoMovilVes: parseVES(inputs.pagoMovilVes),
+    posVes: parseVES(inputs.posVes),
     zelleUsd: parseFloat(inputs.zelleUsd) || 0,
     pagoMovilRef: inputs.pagoMovilRef,
     posRef: inputs.posRef
   }
 
-  // Calcula el resumen de pago en tiempo real
+  // Resumen de pago calculado en tiempo real
   const summary = calculatePaymentSummary(numericInputs, subtotalUsd, exchangeRate)
 
-  // Actualiza un campo de pago
-  function handleInputChange(field, value) {
+  // Monto que falta por pagar (para los botones de auto-fill)
+  const faltaUsd = summary.differenceUsd < 0 ? Math.round(Math.abs(summary.differenceUsd) * 100) / 100 : 0
+  const faltaVes = faltaUsd > 0 ? Math.round(usdToVes(faltaUsd, exchangeRate) * 100) / 100 : 0
+
+  // Actualiza un campo de texto plano (USD, refs)
+  function handleChange(field, value) {
     setSaleError(null)
     setInputs((prev) => ({ ...prev, [field]: value }))
   }
 
-  // Confirma la venta llamando al IPC y carga los detalles del recibo
+  // Actualiza un campo VES aplicando la mascara de formato venezolano
+  function handleVESChange(field, raw) {
+    setSaleError(null)
+    setInputs((prev) => ({ ...prev, [field]: formatVESInput(raw) }))
+  }
+
+  // Auto-llena un campo con el monto exacto que falta
+  function handleAutoFill(field, isVES) {
+    if (faltaUsd <= 0) return
+    setSaleError(null)
+    if (isVES) {
+      setInputs((prev) => ({ ...prev, [field]: floatToVESString(faltaVes) }))
+    } else {
+      setInputs((prev) => ({ ...prev, [field]: faltaUsd.toFixed(2) }))
+    }
+  }
+
+  // onFocus en Punto de Venta: auto-llena si el campo esta vacio y hay saldo pendiente
+  function handlePosFocus() {
+    if (parseVES(inputs.posVes) === 0 && faltaVes > 0) {
+      setInputs((prev) => ({ ...prev, posVes: floatToVESString(faltaVes) }))
+    }
+  }
+
+  // Confirma la venta llamando al IPC
   async function handleConfirm() {
     if (!summary.isPaid || isProcessing) return
-
     setIsProcessing(true)
     setSaleError(null)
 
     try {
-      // Construye el array de pagos filtrando metodos con monto 0
       const payments = buildPaymentsArray(numericInputs, exchangeRate)
-
-      // Construye los items del carrito para el payload IPC
       const items = cart.map((item) => ({
         productId: item.id,
         quantity: item.quantity,
         priceUsd: item.price_usd
       }))
 
-      const payload = {
+      const res = await window.api.processSale({
         items,
         payments,
         totalUsd: subtotalUsd,
@@ -104,9 +124,7 @@ export default function PaymentModal({
         exchangeRate,
         userId,
         shiftId
-      }
-
-      const res = await window.api.processSale(payload)
+      })
 
       if (!res.success) {
         setSaleError(res.error || 'Error al procesar la venta.')
@@ -114,104 +132,55 @@ export default function PaymentModal({
         return
       }
 
-      // Venta exitosa: carga los detalles para el ticket
+      // Carga los detalles para el ticket
       const detailsRes = await window.api.getSaleDetails({ saleId: res.data.saleId })
-
       if (detailsRes.success) {
-        // Muestra la pantalla del recibo
         setReceiptData(detailsRes.data)
       } else {
-        // Si falla la carga del recibo, cierra igual (la venta ya se proceso)
         onSuccess(res.data)
       }
-
       setIsProcessing(false)
-    } catch (err) {
+    } catch {
       setSaleError('Error inesperado al procesar la venta.')
       setIsProcessing(false)
     }
   }
 
-  // Imprime el ticket usando window.print() y cierra el modal
-  function handlePrint() {
-    window.print()
-  }
-
-  // Cierra el modal del recibo y notifica al padre para limpiar el carrito
   function handleCloseReceipt() {
     onSuccess(receiptData?.sale ?? {})
   }
 
-  // Enter: confirmar venta si esta en pantalla de pago y esta pagada
-  useHotkeys(
-    'enter',
-    (e) => {
-      e.preventDefault()
-      if (!receiptData) handleConfirm()
-    },
-    { enableOnFormTags: false }
-  )
+  useHotkeys('enter', (e) => { e.preventDefault(); if (!receiptData) handleConfirm() }, { enableOnFormTags: false })
+  useHotkeys('escape', (e) => {
+    e.preventDefault()
+    if (receiptData) handleCloseReceipt()
+    else if (!isProcessing) onClose()
+  }, { enableOnFormTags: true })
 
-  // ESC: cerrar modal (pago) o cerrar recibo
-  useHotkeys(
-    'escape',
-    (e) => {
-      e.preventDefault()
-      if (receiptData) {
-        handleCloseReceipt()
-      } else if (!isProcessing) {
-        onClose()
-      }
-    },
-    { enableOnFormTags: true }
-  )
-
-  // Calcula cuanto falta por pagar (valor absoluto para mostrar)
   const amountDue = summary.differenceUsd < 0 ? Math.abs(summary.differenceUsd) : 0
   const amountDueVes = amountDue > 0 ? usdToVes(amountDue, exchangeRate) : 0
 
-  // ── Vista del recibo (post-venta) ──────────────────────────────────────────
+  // ── Vista del recibo (post-venta) ─────────────────────────────────────────
   if (receiptData) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
         <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm flex flex-col shadow-2xl">
-
-          {/* Header del modal de recibo */}
           <div className="px-5 py-4 border-b border-slate-700 flex items-center justify-between">
             <div>
               <p className="text-emerald-400 font-semibold text-sm">✓ Venta Procesada</p>
-              <p className="text-slate-500 text-xs mt-0.5">
-                #{receiptData.sale.id?.slice(0, 8).toUpperCase()}
-              </p>
+              <p className="text-slate-500 text-xs mt-0.5">#{receiptData.sale.id?.slice(0, 8).toUpperCase()}</p>
             </div>
             <span className="text-2xl">🧾</span>
           </div>
-
-          {/* Ticket térmico con scroll */}
           <div className="overflow-y-auto max-h-[60vh] bg-white rounded-lg mx-4 my-4 shadow-inner">
-            <ReceiptTemplate
-              sale={receiptData.sale}
-              items={receiptData.items}
-              payments={receiptData.payments}
-            />
+            <ReceiptTemplate sale={receiptData.sale} items={receiptData.items} payments={receiptData.payments} />
           </div>
-
-          {/* Botones de accion del recibo */}
           <div className="px-5 pb-5 flex gap-3">
-            <button
-              onClick={handleCloseReceipt}
-              className="flex-1 py-3 rounded-xl border border-slate-600 text-slate-300
-                hover:bg-slate-700 transition-colors text-sm"
-            >
+            <button onClick={handleCloseReceipt} className="flex-1 py-3 rounded-xl border border-slate-600 text-slate-300 hover:bg-slate-700 transition-colors text-sm">
               Cerrar (ESC)
             </button>
-            <button
-              onClick={handlePrint}
-              className="flex-[2] py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white
-                font-bold text-sm transition-colors flex items-center justify-center gap-2"
-            >
-              <span>🖨️</span>
-              <span>Imprimir Ticket</span>
+            <button onClick={() => window.print()} className="flex-[2] py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm transition-colors flex items-center justify-center gap-2">
+              <span>🖨️</span><span>Imprimir Ticket</span>
             </button>
           </div>
         </div>
@@ -219,7 +188,7 @@ export default function PaymentModal({
     )
   }
 
-  // ── Vista de pago (pre-venta) ──────────────────────────────────────────────
+  // ── Vista de pago (pre-venta) ─────────────────────────────────────────────
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
       <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg flex flex-col shadow-2xl">
@@ -228,83 +197,80 @@ export default function PaymentModal({
         <div className="bg-slate-800/80 rounded-t-2xl px-6 py-5 border-b border-slate-700">
           <div className="flex items-start justify-between mb-1">
             <span className="text-slate-400 text-sm">Total a Cobrar</span>
-            <span className="text-slate-500 text-xs">
-              Tasa: {formatVES(exchangeRate)} / $1
-            </span>
+            <span className="text-slate-500 text-xs">Tasa: {formatVES(exchangeRate)} / $1</span>
           </div>
           <div className="flex items-end justify-between">
-            <span className="text-white font-mono font-bold text-4xl">
-              {formatUSD(subtotalUsd)}
-            </span>
-            <span className="text-slate-300 font-mono font-semibold text-xl">
-              {formatVES(subtotalVes)}
-            </span>
+            <span className="text-white font-mono font-bold text-4xl">{formatUSD(subtotalUsd)}</span>
+            <span className="text-slate-300 font-mono font-semibold text-xl">{formatVES(subtotalVes)}</span>
           </div>
         </div>
 
         {/* Cuerpo: inputs de pago */}
         <div className="px-6 py-5 flex flex-col gap-4 overflow-y-auto">
-          <p className="text-slate-400 text-xs uppercase tracking-wider font-semibold">
-            Metodos de Pago
-          </p>
+          <p className="text-slate-400 text-xs uppercase tracking-wider font-semibold">Metodos de Pago</p>
 
+          {/* Efectivo USD */}
           <PaymentRow
-            label="Efectivo USD"
-            icon="💵"
-            currency="USD"
+            label="Efectivo USD" icon="��" currency="USD"
             inputRef={firstInputRef}
             value={inputs.cashUsd}
-            onChange={(v) => handleInputChange('cashUsd', v)}
+            onChange={(v) => handleChange('cashUsd', v)}
+            faltaUsd={faltaUsd} faltaVes={faltaVes}
+            onAutoFill={() => handleAutoFill('cashUsd', false)}
           />
+
+          {/* Zelle USD */}
           <PaymentRow
-            label="Zelle"
-            icon="⚡"
-            currency="USD"
+            label="Zelle" icon="⚡" currency="USD"
             value={inputs.zelleUsd}
-            onChange={(v) => handleInputChange('zelleUsd', v)}
+            onChange={(v) => handleChange('zelleUsd', v)}
+            faltaUsd={faltaUsd} faltaVes={faltaVes}
+            onAutoFill={() => handleAutoFill('zelleUsd', false)}
           />
+
+          {/* Efectivo Bs */}
           <PaymentRow
-            label="Efectivo Bs"
-            icon="💴"
-            currency="VES"
+            label="Efectivo Bs" icon="💴" currency="VES"
             value={inputs.cashVes}
-            onChange={(v) => handleInputChange('cashVes', v)}
+            onChange={(v) => handleVESChange('cashVes', v)}
             rate={exchangeRate}
+            faltaUsd={faltaUsd} faltaVes={faltaVes}
+            onAutoFill={() => handleAutoFill('cashVes', true)}
           />
+
+          {/* Pago Movil */}
           <PaymentRow
-            label="Pago Movil"
-            icon="📱"
-            currency="VES"
+            label="Pago Movil" icon="📱" currency="VES"
             value={inputs.pagoMovilVes}
-            onChange={(v) => handleInputChange('pagoMovilVes', v)}
+            onChange={(v) => handleVESChange('pagoMovilVes', v)}
             rate={exchangeRate}
             refValue={inputs.pagoMovilRef}
-            onRefChange={(v) => handleInputChange('pagoMovilRef', v)}
+            onRefChange={(v) => handleChange('pagoMovilRef', v)}
+            faltaUsd={faltaUsd} faltaVes={faltaVes}
+            onAutoFill={() => handleAutoFill('pagoMovilVes', true)}
           />
+
+          {/* Punto de Venta — auto-fill en onFocus */}
           <PaymentRow
-            label="Punto de Venta"
-            icon="💳"
-            currency="VES"
+            label="Punto de Venta" icon="💳" currency="VES"
             value={inputs.posVes}
-            onChange={(v) => handleInputChange('posVes', v)}
+            onChange={(v) => handleVESChange('posVes', v)}
+            onFocusAutoFill={handlePosFocus}
             rate={exchangeRate}
             refValue={inputs.posRef}
-            onRefChange={(v) => handleInputChange('posRef', v)}
+            onRefChange={(v) => handleChange('posRef', v)}
+            faltaUsd={faltaUsd} faltaVes={faltaVes}
+            onAutoFill={() => handleAutoFill('posVes', true)}
           />
         </div>
 
         {/* Footer: resumen y boton */}
         <div className="px-6 pb-6 flex flex-col gap-3 border-t border-slate-700 pt-4">
-
-          {/* Total pagado */}
           <div className="flex items-center justify-between text-sm">
             <span className="text-slate-400">Total Pagado</span>
-            <span className="text-white font-mono font-semibold">
-              {formatUSD(summary.totalPaidUsd)}
-            </span>
+            <span className="text-white font-mono font-semibold">{formatUSD(summary.totalPaidUsd)}</span>
           </div>
 
-          {/* Falta por pagar o vuelto */}
           {!summary.isPaid ? (
             <div className="flex items-center justify-between bg-red-950/50 border border-red-800/50 rounded-xl px-4 py-3">
               <span className="text-red-400 font-semibold text-sm">Falta por Pagar</span>
@@ -320,46 +286,26 @@ export default function PaymentModal({
               </span>
               {summary.changeUsd > 0 && (
                 <div className="text-right">
-                  <p className="text-emerald-300 font-mono font-bold text-lg">
-                    {formatUSD(summary.changeUsd)}
-                  </p>
-                  <p className="text-emerald-400/70 font-mono text-xs">
-                    {formatVES(summary.changeVes)}
-                  </p>
+                  <p className="text-emerald-300 font-mono font-bold text-lg">{formatUSD(summary.changeUsd)}</p>
+                  <p className="text-emerald-400/70 font-mono text-xs">{formatVES(summary.changeVes)}</p>
                 </div>
               )}
             </div>
           )}
 
-          {/* Error de venta */}
           {saleError && (
-            <p className="text-red-400 text-sm bg-red-950/40 border border-red-800/40 rounded-lg px-3 py-2">
-              {saleError}
-            </p>
+            <p className="text-red-400 text-sm bg-red-950/40 border border-red-800/40 rounded-lg px-3 py-2">{saleError}</p>
           )}
 
-          {/* Botones de accion */}
           <div className="flex gap-3 mt-1">
-            <button
-              onClick={onClose}
-              disabled={isProcessing}
-              className="flex-1 py-3 rounded-xl border border-slate-600 text-slate-300
-                hover:bg-slate-700 transition-colors text-sm disabled:opacity-40"
-            >
+            <button onClick={onClose} disabled={isProcessing}
+              className="flex-1 py-3 rounded-xl border border-slate-600 text-slate-300 hover:bg-slate-700 transition-colors text-sm disabled:opacity-40">
               Cancelar (ESC)
             </button>
-            <button
-              onClick={handleConfirm}
-              disabled={!summary.isPaid || isProcessing}
-              className="flex-[2] py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white
-                font-bold text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed
-                flex items-center justify-center gap-2"
-            >
+            <button onClick={handleConfirm} disabled={!summary.isPaid || isProcessing}
+              className="flex-[2] py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2">
               {isProcessing ? (
-                <>
-                  <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Procesando...</span>
-                </>
+                <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /><span>Procesando...</span></>
               ) : (
                 <span>Confirmar Venta (Enter)</span>
               )}
@@ -371,23 +317,36 @@ export default function PaymentModal({
   )
 }
 
+// ─── PaymentRow ───────────────────────────────────────────────────────────────
+
 /**
  * Fila de input para un metodo de pago.
- * Muestra el equivalente en la otra moneda si se provee la tasa.
+ *
+ * Props nuevas (Task 6B.1):
+ *   faltaUsd       - Monto que falta en USD (para mostrar/ocultar boton auto-fill)
+ *   faltaVes       - Monto que falta en Bs
+ *   onAutoFill     - Callback al presionar el boton de auto-fill
+ *   onFocusAutoFill - Callback onFocus para auto-fill automatico (Punto de Venta)
  */
-function PaymentRow({ label, icon, currency, value, onChange, rate, refValue, onRefChange, inputRef }) {
-  // Calcula el equivalente en Bs → USD para mostrar como hint
-  const numVal = parseFloat(value) || 0
-  const equivalent =
-    rate && numVal > 0 && currency === 'VES'
-      ? formatUSD(Math.round((numVal / rate) * 100) / 100)
-      : null
+function PaymentRow({
+  label, icon, currency, value, onChange, rate,
+  refValue, onRefChange, inputRef,
+  faltaUsd, faltaVes, onAutoFill, onFocusAutoFill
+}) {
+  // Equivalente en USD para inputs VES (hint visual)
+  const numVal = currency === 'VES' ? parseVES(value) : (parseFloat(value) || 0)
+  const equivalent = rate && numVal > 0 && currency === 'VES'
+    ? formatUSD(Math.round((numVal / rate) * 100) / 100)
+    : null
+
+  // El boton de auto-fill solo aparece si hay saldo pendiente
+  const showAutoFill = faltaUsd > 0
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
         {/* Label e icono */}
-        <div className="flex items-center gap-2 w-36 flex-shrink-0">
+        <div className="flex items-center gap-2 w-32 flex-shrink-0">
           <span className="text-base">{icon}</span>
           <span className="text-slate-300 text-sm">{label}</span>
         </div>
@@ -396,12 +355,12 @@ function PaymentRow({ label, icon, currency, value, onChange, rate, refValue, on
         <div className="flex-1 relative">
           <input
             ref={inputRef}
-            type="number"
-            min="0"
-            step="0.01"
+            type="text"
+            inputMode="decimal"
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            placeholder="0.00"
+            onFocus={onFocusAutoFill}
+            placeholder={currency === 'VES' ? '0,00' : '0.00'}
             className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2
               text-white text-sm font-mono text-right focus:outline-none focus:ring-2
               focus:ring-indigo-500 transition-colors placeholder-slate-600"
@@ -412,18 +371,35 @@ function PaymentRow({ label, icon, currency, value, onChange, rate, refValue, on
           </span>
         </div>
 
-        {/* Equivalente en USD si el pago es en Bs */}
-        <div className="w-20 text-right flex-shrink-0">
+        {/* Equivalente en USD (hint) */}
+        <div className="w-16 text-right flex-shrink-0">
           {equivalent
             ? <span className="text-slate-500 text-xs font-mono">{equivalent}</span>
             : <span />
           }
         </div>
+
+        {/* Boton de auto-fill: asigna exactamente lo que falta */}
+        <div className="w-7 flex-shrink-0 flex items-center justify-center">
+          {showAutoFill ? (
+            <button
+              type="button"
+              onClick={onAutoFill}
+              title={currency === 'VES' ? `Llenar ${formatVES(faltaVes)}` : `Llenar ${formatUSD(faltaUsd)}`}
+              className="w-6 h-6 rounded-md bg-amber-500/20 hover:bg-amber-500/40 text-amber-400
+                text-xs flex items-center justify-center transition-colors border border-amber-600/30"
+            >
+              ⚡
+            </button>
+          ) : (
+            <span className="w-6" />
+          )}
+        </div>
       </div>
 
       {/* Input de referencia (Pago Movil / POS) */}
       {onRefChange !== undefined && (
-        <div className="ml-[9.5rem] flex-1">
+        <div className="ml-[8.5rem] flex-1">
           <input
             type="text"
             value={refValue}

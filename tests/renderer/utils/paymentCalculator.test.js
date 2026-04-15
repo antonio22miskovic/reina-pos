@@ -207,3 +207,95 @@ describe('buildPaymentsArray', () => {
     expect(payments).toHaveLength(0)
   })
 })
+
+// ─── parseVES ─────────────────────────────────────────────────────────────────
+
+import { parseVES, formatVESInput, floatToVESString } from '../../../src/renderer/src/utils/paymentCalculator'
+
+describe('parseVES', () => {
+  it('convierte formato venezolano con coma decimal a float', () => {
+    expect(parseVES('1.234,56')).toBe(1234.56)
+  })
+
+  it('convierte numero sin decimales', () => {
+    expect(parseVES('1.000')).toBe(1000)
+  })
+
+  it('convierte numero simple sin formato', () => {
+    expect(parseVES('47')).toBe(47)
+  })
+
+  it('retorna 0 para string vacio', () => {
+    expect(parseVES('')).toBe(0)
+  })
+
+  it('retorna 0 para null o undefined', () => {
+    expect(parseVES(null)).toBe(0)
+    expect(parseVES(undefined)).toBe(0)
+  })
+
+  it('retorna 0 para texto no numerico', () => {
+    expect(parseVES('abc')).toBe(0)
+  })
+
+  it('maneja montos grandes correctamente', () => {
+    expect(parseVES('1.234.567,89')).toBe(1234567.89)
+  })
+})
+
+// ─── formatVESInput ───────────────────────────────────────────────────────────
+
+describe('formatVESInput', () => {
+  it('agrega punto de miles al escribir 4 digitos', () => {
+    expect(formatVESInput('1234')).toBe('1.234')
+  })
+
+  it('agrega puntos de miles correctamente para 7 digitos', () => {
+    expect(formatVESInput('1234567')).toBe('1.234.567')
+  })
+
+  it('preserva la coma decimal al escribir', () => {
+    expect(formatVESInput('1234,56')).toBe('1.234,56')
+  })
+
+  it('retorna string vacio para input vacio', () => {
+    expect(formatVESInput('')).toBe('')
+  })
+
+  it('elimina caracteres no numericos excepto la coma', () => {
+    expect(formatVESInput('12.34')).toBe('1.234')
+  })
+
+  it('permite solo una coma decimal', () => {
+    // Segunda coma debe ignorarse
+    expect(formatVESInput('12,34,56')).toBe('12,3456')
+  })
+})
+
+// ─── floatToVESString ─────────────────────────────────────────────────────────
+
+describe('floatToVESString', () => {
+  it('convierte float a formato venezolano con 2 decimales', () => {
+    expect(floatToVESString(1234.56)).toBe('1.234,56')
+  })
+
+  it('agrega ceros decimales si el numero es entero', () => {
+    expect(floatToVESString(1000)).toBe('1.000,00')
+  })
+
+  it('redondea a 2 decimales', () => {
+    expect(floatToVESString(47.155)).toBe('47,16')
+  })
+
+  it('retorna string vacio para 0', () => {
+    expect(floatToVESString(0)).toBe('')
+  })
+
+  it('retorna string vacio para valores negativos', () => {
+    expect(floatToVESString(-5)).toBe('')
+  })
+
+  it('maneja montos grandes correctamente', () => {
+    expect(floatToVESString(1234567.89)).toBe('1.234.567,89')
+  })
+})
