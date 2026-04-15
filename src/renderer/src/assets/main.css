@@ -17,3 +17,33 @@ body {
 #root {
   min-height: 100vh;
 }
+
+/* ── Reglas de impresión para ticket térmico 80mm ──────────────────────────
+   Al llamar window.print(), oculta toda la UI y muestra solo el ticket.
+   El componente ReceiptTemplate usa id="receipt-print-area".
+   ─────────────────────────────────────────────────────────────────────── */
+@media print {
+  /* Oculta toda la interfaz de la aplicación */
+  body > #root {
+    display: none !important;
+  }
+
+  /* Muestra únicamente el área del ticket */
+  #receipt-print-area {
+    display: block !important;
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 300px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  /* Elimina márgenes y padding del body al imprimir */
+  @page {
+    margin: 0;
+    size: 80mm auto;
+  }
+}

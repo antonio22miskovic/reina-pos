@@ -1,5 +1,61 @@
 ﻿# NEXA POS
 
+## `feat(task-6c)` — Thermal Receipt Template & Print Integration
+
+### Objetivo
+Generacion de ticket termico post-venta con impresion via window.print() y flujo completo de cierre de venta.
+
+### Archivos
+- `src/main/ipc/saleHandlers.js` (nuevo handler sales:get-sale-details)
+- `src/preload/index.js` (expone getSaleDetails al renderer)
+- `src/renderer/src/components/pos/ReceiptTemplate.jsx` (nuevo)
+- `src/renderer/src/components/pos/PaymentModal.jsx` (flujo post-venta integrado)
+- `src/renderer/src/assets/main.css` (reglas @media print)
+- `tests/main/ipc/saleHandlers.test.js` (4 tests nuevos)
+
+### Cambios
+
+**sales:get-sale-details (Main Process)**
+- Recibe: { saleId }
+- Retorna: { sale, items, payments } con JOINs a users y products
+- sale incluye: id, total_usd, total_bs, exchange_rate, created_at, cashier_name
+- items incluye: product_name, quantity, price_usd, total_usd
+- payments incluye: method, amount_usd, amount_bs, reference_code
+- Error si saleId no existe o es invalido
+
+**ReceiptTemplate.jsx**
+- Ancho fijo 300px (aprox 80mm), fuente monospace 12px, estilos 100% inline
+- Header: nombre del negocio, RIF, fecha/hora, numero de factura (8 chars del UUID), cajero
+- Body: lista de items con nombre truncado, cantidad x precio unitario, subtotal por item
+- Totales: TOTAL USD (grande), TOTAL Bs, Tasa BCV aplicada
+- Pagos: desglose por metodo con etiquetas legibles y referencia si existe
+- Footer: "Gracias por su compra!"
+- id="receipt-print-area" como target del @media print
+
+**PaymentModal.jsx — flujo post-venta**
+- Tras processSale exitoso: llama getSaleDetails y muestra pantalla de recibo
+- Vista de recibo: ticket en blanco sobre fondo oscuro con scroll
+- Boton "Imprimir Ticket" ejecuta window.print()
+- Boton "Cerrar (ESC)" llama onSuccess para limpiar carrito y devolver foco
+- ESC en vista de recibo cierra y limpia (mismo comportamiento que boton Cerrar)
+
+**main.css — @media print**
+- Oculta #root completo al imprimir
+- Muestra solo #receipt-print-area con position fixed, top/left 0
+- @page: margin 0, size 80mm auto
+
+### Tests (4 nuevos — Total acumulado: 281)
+
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Retorna venta con items y pagos correctamente (JOINs) | OK |
+| 2 | Retorna pagos mixtos con referenceCode | OK |
+| 3 | Error si saleId no existe en la DB | OK |
+| 4 | Error si saleId es null, vacio o solo espacios | OK |
+
+---
+
+
 ## `feat(task-6b)` — Multicurrency Payment Modal & Checkout Flow
 
 ### Objetivo

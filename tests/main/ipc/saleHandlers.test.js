@@ -396,3 +396,137 @@ describe('Seguridad: validación de turno', () => {
     expect(product.stock).toBe(5)
   })
 })
+
+// ─── sales:get-sale-details ───────────────────────────────────────────────────
+
+/**
+ * Replica la lógica del handler sales:get-sale-details sin ipcMain.
+ */
+function getSaleDetails(db, saleId) {
+  if (!saleId || typeof saleId !== 'string' || !saleId.trim()) {
+    return { success: false, error: 'El saleId es requerido.' }
+  }
+
+  try {
+    // Cabecera de la venta con nombre del cajero
+    const sale = db
+      .prepare(
+        `SELECT s.id, s.total_usd, s.exchange_rate, s.total_bs, s.created_at,
+                u.username AS cashier_name
+         FROM sales s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.id = ?`
+      )
+      .get(saleId)
+
+    if (!sale) return { success: false, error: 'Venta no encontrada.' }
+
+    // Ítems con nombre del producto
+    const items = db
+      .prepare(
+        `SELECT si.quantity, si.price_usd, si.total_usd,
+                p.name AS product_name
+         FROM sale_items si
+         JOIN products p ON p.id = si.product_id
+         WHERE si.sale_id = ?
+         ORDER BY p.name ASC`
+      )
+      .all(saleId)
+
+    // Pagos de la venta
+    const payments = db
+      .prepare(
+        `SELECT method, amount_usd, amount_bs, reference_code
+         FROM sale_payments
+         WHERE sale_id = ?
+         ORDER BY method ASC`
+      )
+      .all(saleId)
+
+    return { success: true, data: { sale, items, payments } }
+  } catch (error) {
+    return { success: false, error: error.message }
+  }
+}
+
+describe('sales:get-sale-details', () => {
+  it('retorna la venta con sus ítems y pagos correctamente', () => {
+    const productId = insertProduct({ name: 'Agua Mineral', price_usd: 1.5, stock: 50 })
+
+    // Inserta una venta de prueba
+    const saleResult = processSale(db, {
+      shiftId: TEST_SHIFT_ID,
+      userId: TEST_USER_ID,
+      items: [{ productId, quantity: 2, priceUsd: 1.5 }],
+      payments: [{ method: 'CASH_USD', amountUsd: 3.0 }],
+      totalUsd: 3.0,
+      totalVes: 141.45,
+      exchangeRate: 47.15
+    })
+
+    expect(saleResult.success).toBe(true)
+
+    const result = getSaleDetails(db, saleResult.data.saleId)
+
+    expect(result.success).toBe(true)
+
+    // Verifica la cabecera
+    expect(result.data.sale.total_usd).toBe(3.0)
+    expect(result.data.sale.exchange_rate).toBe(47.15)
+    expect(result.data.sale.cashier_name).toBe('cajero_test')
+
+    // Verifica los ítems
+    expect(result.data.items).toHaveLength(1)
+    expect(result.data.items[0].product_name).toBe('Agua Mineral')
+    expect(result.data.items[0].quantity).toBe(2)
+    expect(result.data.items[0].price_usd).toBe(1.5)
+    expect(result.data.items[0].total_usd).toBe(3.0)
+
+    // Verifica los pagos
+    expect(result.data.payments).toHaveLength(1)
+    expect(result.data.payments[0].method).toBe('CASH_USD')
+    expect(result.data.payments[0].amount_usd).toBe(3.0)
+  })
+
+  it('retorna los pagos mixtos correctamente', () => {
+    const productId = insertProduct({ name: 'Refresco', price_usd: 2.0, stock: 30 })
+
+    const saleResult = processSale(db, {
+      shiftId: TEST_SHIFT_ID,
+      userId: TEST_USER_ID,
+      items: [{ productId, quantity: 1, priceUsd: 2.0 }],
+      payments: [
+        { method: 'CASH_USD', amountUsd: 1.0, amountVes: 0 },
+        { method: 'PAGO_MOVIL', amountUsd: 1.0, amountVes: 47.15, referenceCode: 'REF-001' }
+      ],
+      totalUsd: 2.0,
+      totalVes: 94.3,
+      exchangeRate: 47.15
+    })
+
+    expect(saleResult.success).toBe(true)
+
+    const result = getSaleDetails(db, saleResult.data.saleId)
+
+    expect(result.success).toBe(true)
+    expect(result.data.payments).toHaveLength(2)
+
+    // Verifica que el referenceCode se guardó
+    const pagoMovil = result.data.payments.find((p) => p.method === 'PAGO_MOVIL')
+    expect(pagoMovil).toBeDefined()
+    expect(pagoMovil.reference_code).toBe('REF-001')
+  })
+
+  it('retorna error si el saleId no existe', () => {
+    const result = getSaleDetails(db, uuidv4())
+
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('no encontrada')
+  })
+
+  it('retorna error si el saleId es nulo o vacío', () => {
+    expect(getSaleDetails(db, null).success).toBe(false)
+    expect(getSaleDetails(db, '').success).toBe(false)
+    expect(getSaleDetails(db, '   ').success).toBe(false)
+  })
+})

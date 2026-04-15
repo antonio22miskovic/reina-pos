@@ -187,7 +187,13 @@ const api = {
    * Busca productos por nombre o barcode para el buscador del POS.
    * @param {{ query: string }} payload
    */
-  searchProducts: (payload) => ipcRenderer.invoke('sales:search-products', payload)
+  searchProducts: (payload) => ipcRenderer.invoke('sales:search-products', payload),
+
+  /**
+   * Tarea 6C: Retorna los detalles completos de una venta (cabecera, ítems, pagos, cajero).
+   * @param {{ saleId: string }} payload
+   */
+  getSaleDetails: (payload) => ipcRenderer.invoke('sales:get-sale-details', payload)
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.

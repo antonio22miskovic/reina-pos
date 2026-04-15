@@ -1,18 +1,16 @@
 ﻿import { useState, useEffect, useRef } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
-import { useAppStore } from '../../store/appStore'
-import { useCartStore } from '../../store/cartStore'
 import { formatUSD, formatVES } from '../../utils/currency'
 import {
   calculatePaymentSummary,
   buildPaymentsArray,
   usdToVes
 } from '../../utils/paymentCalculator'
+import ReceiptTemplate from './ReceiptTemplate'
 
 /**
  * Modal de pago multimoneda del POS.
- * Soporta: Efectivo USD, Efectivo Bs, Pago Movil, Punto de Venta, Zelle.
- * Calcula el vuelto en tiempo real convirtiendo todos los pagos a USD.
+ * Flujo: inputs de pago → confirmar venta → mostrar ticket → imprimir/cerrar.
  *
  * Props:
  *   subtotalUsd   - Total a cobrar en USD
@@ -21,8 +19,8 @@ import {
  *   shiftId       - ID del turno activo
  *   userId        - ID del cajero
  *   cart          - Items del carrito
- *   onSuccess     - Callback al completar la venta
- *   onClose       - Callback al cerrar el modal
+ *   onSuccess     - Callback al completar la venta (limpia carrito, devuelve foco)
+ *   onClose       - Callback al cancelar el modal
  */
 export default function PaymentModal({
   subtotalUsd,
@@ -48,6 +46,9 @@ export default function PaymentModal({
   // Estado de la operacion de cobro
   const [isProcessing, setIsProcessing] = useState(false)
   const [saleError, setSaleError] = useState(null)
+
+  // Datos del recibo tras venta exitosa; null = pantalla de pago activa
+  const [receiptData, setReceiptData] = useState(null)
 
   // Ref al primer input para autoFocus al abrir
   const firstInputRef = useRef(null)
@@ -77,7 +78,7 @@ export default function PaymentModal({
     setInputs((prev) => ({ ...prev, [field]: value }))
   }
 
-  // Confirma la venta llamando al IPC
+  // Confirma la venta llamando al IPC y carga los detalles del recibo
   async function handleConfirm() {
     if (!summary.isPaid || isProcessing) return
 
@@ -107,35 +108,60 @@ export default function PaymentModal({
 
       const res = await window.api.processSale(payload)
 
-      if (res.success) {
-        // Limpia el carrito y notifica al padre
-        onSuccess(res.data)
-      } else {
+      if (!res.success) {
         setSaleError(res.error || 'Error al procesar la venta.')
         setIsProcessing(false)
+        return
       }
+
+      // Venta exitosa: carga los detalles para el ticket
+      const detailsRes = await window.api.getSaleDetails({ saleId: res.data.saleId })
+
+      if (detailsRes.success) {
+        // Muestra la pantalla del recibo
+        setReceiptData(detailsRes.data)
+      } else {
+        // Si falla la carga del recibo, cierra igual (la venta ya se proceso)
+        onSuccess(res.data)
+      }
+
+      setIsProcessing(false)
     } catch (err) {
       setSaleError('Error inesperado al procesar la venta.')
       setIsProcessing(false)
     }
   }
 
-  // Enter: confirmar venta si esta pagada
+  // Imprime el ticket usando window.print() y cierra el modal
+  function handlePrint() {
+    window.print()
+  }
+
+  // Cierra el modal del recibo y notifica al padre para limpiar el carrito
+  function handleCloseReceipt() {
+    onSuccess(receiptData?.sale ?? {})
+  }
+
+  // Enter: confirmar venta si esta en pantalla de pago y esta pagada
   useHotkeys(
     'enter',
     (e) => {
       e.preventDefault()
-      handleConfirm()
+      if (!receiptData) handleConfirm()
     },
     { enableOnFormTags: false }
   )
 
-  // ESC: cerrar modal
+  // ESC: cerrar modal (pago) o cerrar recibo
   useHotkeys(
     'escape',
     (e) => {
       e.preventDefault()
-      if (!isProcessing) onClose()
+      if (receiptData) {
+        handleCloseReceipt()
+      } else if (!isProcessing) {
+        onClose()
+      }
     },
     { enableOnFormTags: true }
   )
@@ -144,11 +170,61 @@ export default function PaymentModal({
   const amountDue = summary.differenceUsd < 0 ? Math.abs(summary.differenceUsd) : 0
   const amountDueVes = amountDue > 0 ? usdToVes(amountDue, exchangeRate) : 0
 
+  // ── Vista del recibo (post-venta) ──────────────────────────────────────────
+  if (receiptData) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+        <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm flex flex-col shadow-2xl">
+
+          {/* Header del modal de recibo */}
+          <div className="px-5 py-4 border-b border-slate-700 flex items-center justify-between">
+            <div>
+              <p className="text-emerald-400 font-semibold text-sm">✓ Venta Procesada</p>
+              <p className="text-slate-500 text-xs mt-0.5">
+                #{receiptData.sale.id?.slice(0, 8).toUpperCase()}
+              </p>
+            </div>
+            <span className="text-2xl">🧾</span>
+          </div>
+
+          {/* Ticket térmico con scroll */}
+          <div className="overflow-y-auto max-h-[60vh] bg-white rounded-lg mx-4 my-4 shadow-inner">
+            <ReceiptTemplate
+              sale={receiptData.sale}
+              items={receiptData.items}
+              payments={receiptData.payments}
+            />
+          </div>
+
+          {/* Botones de accion del recibo */}
+          <div className="px-5 pb-5 flex gap-3">
+            <button
+              onClick={handleCloseReceipt}
+              className="flex-1 py-3 rounded-xl border border-slate-600 text-slate-300
+                hover:bg-slate-700 transition-colors text-sm"
+            >
+              Cerrar (ESC)
+            </button>
+            <button
+              onClick={handlePrint}
+              className="flex-[2] py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white
+                font-bold text-sm transition-colors flex items-center justify-center gap-2"
+            >
+              <span>🖨️</span>
+              <span>Imprimir Ticket</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ── Vista de pago (pre-venta) ──────────────────────────────────────────────
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
       <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg flex flex-col shadow-2xl">
 
-        {/* ── Header: totales a cobrar ── */}
+        {/* Header: totales a cobrar */}
         <div className="bg-slate-800/80 rounded-t-2xl px-6 py-5 border-b border-slate-700">
           <div className="flex items-start justify-between mb-1">
             <span className="text-slate-400 text-sm">Total a Cobrar</span>
@@ -166,13 +242,12 @@ export default function PaymentModal({
           </div>
         </div>
 
-        {/* ── Cuerpo: inputs de pago ── */}
+        {/* Cuerpo: inputs de pago */}
         <div className="px-6 py-5 flex flex-col gap-4 overflow-y-auto">
           <p className="text-slate-400 text-xs uppercase tracking-wider font-semibold">
             Metodos de Pago
           </p>
 
-          {/* Efectivo USD */}
           <PaymentRow
             label="Efectivo USD"
             icon="💵"
@@ -181,8 +256,6 @@ export default function PaymentModal({
             value={inputs.cashUsd}
             onChange={(v) => handleInputChange('cashUsd', v)}
           />
-
-          {/* Zelle USD */}
           <PaymentRow
             label="Zelle"
             icon="⚡"
@@ -190,8 +263,6 @@ export default function PaymentModal({
             value={inputs.zelleUsd}
             onChange={(v) => handleInputChange('zelleUsd', v)}
           />
-
-          {/* Efectivo Bs */}
           <PaymentRow
             label="Efectivo Bs"
             icon="💴"
@@ -200,8 +271,6 @@ export default function PaymentModal({
             onChange={(v) => handleInputChange('cashVes', v)}
             rate={exchangeRate}
           />
-
-          {/* Pago Movil */}
           <PaymentRow
             label="Pago Movil"
             icon="📱"
@@ -212,8 +281,6 @@ export default function PaymentModal({
             refValue={inputs.pagoMovilRef}
             onRefChange={(v) => handleInputChange('pagoMovilRef', v)}
           />
-
-          {/* Punto de Venta */}
           <PaymentRow
             label="Punto de Venta"
             icon="💳"
@@ -226,7 +293,7 @@ export default function PaymentModal({
           />
         </div>
 
-        {/* ── Footer: resumen y boton ── */}
+        {/* Footer: resumen y boton */}
         <div className="px-6 pb-6 flex flex-col gap-3 border-t border-slate-700 pt-4">
 
           {/* Total pagado */}
@@ -242,12 +309,8 @@ export default function PaymentModal({
             <div className="flex items-center justify-between bg-red-950/50 border border-red-800/50 rounded-xl px-4 py-3">
               <span className="text-red-400 font-semibold text-sm">Falta por Pagar</span>
               <div className="text-right">
-                <p className="text-red-300 font-mono font-bold text-lg">
-                  {formatUSD(amountDue)}
-                </p>
-                <p className="text-red-400/70 font-mono text-xs">
-                  {formatVES(amountDueVes)}
-                </p>
+                <p className="text-red-300 font-mono font-bold text-lg">{formatUSD(amountDue)}</p>
+                <p className="text-red-400/70 font-mono text-xs">{formatVES(amountDueVes)}</p>
               </div>
             </div>
           ) : (
@@ -313,13 +376,11 @@ export default function PaymentModal({
  * Muestra el equivalente en la otra moneda si se provee la tasa.
  */
 function PaymentRow({ label, icon, currency, value, onChange, rate, refValue, onRefChange, inputRef }) {
-  // Calcula el equivalente en la otra moneda para mostrar como hint
+  // Calcula el equivalente en Bs → USD para mostrar como hint
   const numVal = parseFloat(value) || 0
   const equivalent =
-    rate && numVal > 0
-      ? currency === 'VES'
-        ? formatUSD(Math.round((numVal / rate) * 100) / 100)
-        : null
+    rate && numVal > 0 && currency === 'VES'
+      ? formatUSD(Math.round((numVal / rate) * 100) / 100)
       : null
 
   return (
@@ -351,13 +412,12 @@ function PaymentRow({ label, icon, currency, value, onChange, rate, refValue, on
           </span>
         </div>
 
-        {/* Equivalente en la otra moneda */}
+        {/* Equivalente en USD si el pago es en Bs */}
         <div className="w-20 text-right flex-shrink-0">
-          {equivalent ? (
-            <span className="text-slate-500 text-xs font-mono">{equivalent}</span>
-          ) : (
-            <span />
-          )}
+          {equivalent
+            ? <span className="text-slate-500 text-xs font-mono">{equivalent}</span>
+            : <span />
+          }
         </div>
       </div>
 

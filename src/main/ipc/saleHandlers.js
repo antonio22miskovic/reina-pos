@@ -188,6 +188,64 @@ export function registerSaleHandlers() {
   })
 
   // -------------------------------------------------------------------------
+  // sales:get-sale-details
+  // Retorna los detalles completos de una venta: cabecera, ítems, pagos y cajero.
+  // Usado por el componente ReceiptTemplate para renderizar el ticket.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('sales:get-sale-details', (_event, payload) => {
+    if (!payload || typeof payload.saleId !== 'string' || !payload.saleId.trim()) {
+      return { success: false, error: 'El saleId es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+
+      // Cabecera de la venta con nombre del cajero
+      const sale = db
+        .prepare(
+          `SELECT s.id, s.total_usd, s.exchange_rate, s.total_bs, s.created_at,
+                  u.username AS cashier_name
+           FROM sales s
+           JOIN users u ON u.id = s.user_id
+           WHERE s.id = ?`
+        )
+        .get(payload.saleId)
+
+      if (!sale) return { success: false, error: 'Venta no encontrada.' }
+
+      // Ítems de la venta con nombre del producto
+      const items = db
+        .prepare(
+          `SELECT si.quantity, si.price_usd, si.total_usd,
+                  p.name AS product_name
+           FROM sale_items si
+           JOIN products p ON p.id = si.product_id
+           WHERE si.sale_id = ?
+           ORDER BY p.name ASC`
+        )
+        .all(payload.saleId)
+
+      // Pagos usados en la venta
+      const payments = db
+        .prepare(
+          `SELECT method, amount_usd, amount_bs, reference_code
+           FROM sale_payments
+           WHERE sale_id = ?
+           ORDER BY method ASC`
+        )
+        .all(payload.saleId)
+
+      return {
+        success: true,
+        data: { sale, items, payments }
+      }
+    } catch (error) {
+      console.error('[sales:get-sale-details] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
   // sales:search-products
   // Busca productos por nombre o barcode para el buscador del POS.
   // Retorna solo productos activos y no combos (los combos se buscan por barcode).
