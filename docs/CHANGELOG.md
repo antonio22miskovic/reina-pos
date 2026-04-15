@@ -1,4 +1,50 @@
-﻿# NEXA POS â€” CHANGELOG DE DESARROLLO
+﻿# NEXA POS
+
+## `feat(task-6b)` — Multicurrency Payment Modal & Checkout Flow
+
+### Objetivo
+Modal de cobro multimoneda con calculo de vuelto en tiempo real y procesamiento atomico de ventas.
+
+### Archivos
+- `src/renderer/src/components/pos/PaymentModal.jsx` (nuevo)
+- `src/renderer/src/components/pos/SalesTerminal.jsx` (integracion del modal real)
+- `src/renderer/src/utils/paymentCalculator.js` (sin cambios, ya estaba completo)
+- `tests/renderer/utils/paymentCalculator.test.js` (nuevo)
+
+### Cambios
+
+**PaymentModal.jsx**
+- Header con totales gigantes (USD + VES) y tasa de cambio activa como snapshot
+- 5 metodos de pago: Efectivo USD, Zelle USD, Efectivo Bs, Pago Movil Bs, Punto de Venta Bs
+- Campos de referencia opcionales para Pago Movil y POS
+- Calculo en tiempo real: convierte todos los pagos a USD para comparar con el subtotal
+- "Falta por Pagar" en rojo con equivalente en Bs si differenceUsd < 0
+- "Vuelto" en verde con equivalente en Bs si differenceUsd >= 0
+- Boton "Confirmar Venta (Enter)" deshabilitado hasta que isPaid = true
+- useHotkeys('enter') confirma la venta cuando el modal esta abierto
+- useHotkeys('escape') cierra el modal
+- Spinner de carga durante el procesamiento IPC
+- Muestra error en rojo si processSale falla sin cerrar el modal
+- autoFocus en el primer campo (Efectivo USD) al abrir
+
+**SalesTerminal.jsx**
+- Reemplaza el placeholder "Tarea 6B - Proximamente" con PaymentModal
+- Pasa props: subtotalUsd, subtotalVes, exchangeRate, shiftId, userId, cart
+- onSuccess: limpia carrito + cierra modal + devuelve foco al buscador
+- onClose: cierra modal + devuelve foco al buscador
+- Agrega selectores activeShift y currentUser del appStore
+
+### Tests (23 nuevos — Total acumulado: 277)
+
+| Grupo | Tests | Estado |
+|---|---|---|
+| vesToUsd | 5 | OK |
+| usdToVes | 4 | OK |
+| calculatePaymentSummary | 8 | OK |
+| buildPaymentsArray | 6 | OK |
+
+---
+ â€” CHANGELOG DE DESARROLLO
 
 > Historial completo de cambios, commit a commit, test a test.
 > Ãšltima actualizaciÃ³n: Abril 2026

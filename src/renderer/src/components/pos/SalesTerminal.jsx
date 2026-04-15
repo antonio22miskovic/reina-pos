@@ -1,8 +1,9 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { useAppStore } from '../../store/appStore'
 import { useCartStore } from '../../store/cartStore'
 import { formatUSD, formatVES } from '../../utils/currency'
+import PaymentModal from './PaymentModal'
 
 /**
  * Terminal de ventas del POS.
@@ -15,6 +16,8 @@ import { formatUSD, formatVES } from '../../utils/currency'
  */
 export default function SalesTerminal() {
   const currentRate = useAppStore((s) => s.currentRate)
+  const activeShift = useAppStore((s) => s.activeShift)
+  const currentUser = useAppStore((s) => s.currentUser)
   const { cart, addToCart, updateQuantity, removeFromCart, clearCart } = useCartStore()
 
   const [query, setQuery] = useState('')
@@ -305,24 +308,26 @@ export default function SalesTerminal() {
         </div>
       </div>
 
-      {/* Modal de pago — placeholder para Tarea 6B */}
+      {/* Modal de pago multimoneda — Tarea 6B */}
       {paymentModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-8 w-full max-w-md text-center">
-            <h2 className="text-white text-xl font-bold mb-2">Módulo de Pago</h2>
-            <p className="text-slate-400 text-sm mb-6">Tarea 6B — Próximamente</p>
-            <p className="text-white font-mono text-2xl font-bold mb-6">
-              {formatUSD(subtotalUsdRounded)}
-            </p>
-            <button
-              onClick={() => setPaymentModalOpen(false)}
-              className="px-6 py-2.5 rounded-lg border border-slate-600 text-slate-300
-                hover:bg-slate-700 transition-colors text-sm"
-            >
-              Cerrar (ESC)
-            </button>
-          </div>
-        </div>
+        <PaymentModal
+          subtotalUsd={subtotalUsdRounded}
+          subtotalVes={subtotalVes}
+          exchangeRate={currentRate.rate}
+          shiftId={activeShift?.id}
+          userId={currentUser?.id}
+          cart={cart}
+          onSuccess={() => {
+            // Limpia el carrito, cierra el modal y devuelve el foco al buscador
+            clearCart()
+            setPaymentModalOpen(false)
+            searchRef.current?.focus()
+          }}
+          onClose={() => {
+            setPaymentModalOpen(false)
+            searchRef.current?.focus()
+          }}
+        />
       )}
     </div>
   )
