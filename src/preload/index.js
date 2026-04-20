@@ -211,7 +211,19 @@ const api = {
    * Tarea 8: Anula una venta en transacción atómica y revierte el stock.
    * @param {{ saleId: string, userId: string }} payload
    */
-  annulSale: (payload) => ipcRenderer.invoke('sales:annul-sale', payload)
+  annulSale: (payload) => ipcRenderer.invoke('sales:annul-sale', payload),
+
+  // ── Tarea 9: Analíticas del dashboard ────────────────────────────────────
+
+  /**
+   * Retorna métricas del dashboard: ventas hoy/ayer, top 5 productos, métodos de pago.
+   */
+  getDashboardData: () => ipcRenderer.invoke('analytics:get-dashboard-data'),
+
+  /**
+   * Retorna productos con stock <= min_stock para alertas de reposición.
+   */
+  getLowStock: () => ipcRenderer.invoke('analytics:get-low-stock')
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.

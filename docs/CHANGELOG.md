@@ -1,5 +1,61 @@
 ﻿# NEXA POS
 
+## `feat(task-9)` — Admin Analytics Dashboard & Low Stock Alerts
+
+### Objetivo
+Dashboard administrativo con KPIs de ventas, top 5 productos, desglose por metodo de pago y alertas de stock critico.
+
+### Archivos
+- `src/main/ipc/analyticsHandlers.js` (nuevo)
+- `src/main/index.js` (registra registerAnalyticsHandlers)
+- `src/preload/index.js` (expone getDashboardData y getLowStock)
+- `src/renderer/src/components/admin/DashboardHome.jsx` (nuevo)
+- `src/renderer/src/components/Dashboard.jsx` (tab Inicio para admins, seccion inicial)
+- `tests/main/ipc/analyticsHandlers.test.js` (nuevo, 11 tests)
+
+### Cambios
+
+**analyticsHandlers.js**
+- analytics:get-dashboard-data: ventas hoy/ayer, top 5 productos (30 dias), metodos de pago (30 dias)
+  - Todas las queries filtran status = 'completed' (ignoran anuladas)
+  - Usa ROUND(SUM(), 2) para precision monetaria
+- analytics:get-low-stock: productos donde stock <= min_stock, excluye combos, ordena por stock ASC
+
+**DashboardHome.jsx**
+- 3 KPIs: Ventas Hoy (con % cambio vs ayer), Transacciones Hoy, Productos Criticos
+- Top 5 productos: nombre, unidades vendidas, total USD
+- Metodos de pago: etiquetas legibles, transacciones, total USD
+- Alertas de stock bajo: grid de productos con stock actual vs minimo, rojo si agotado
+- Boton "Actualizar" recarga todas las metricas sin recargar la app
+
+**Dashboard.jsx**
+- Tab "Inicio" visible solo para admins, es la seccion inicial al entrar al dashboard
+- Cajeros siguen iniciando en la seccion 'pos'
+
+### Tests (11 nuevos — Total acumulado: 322)
+
+**top products (5)**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Array vacio si no hay ventas | OK |
+| 2 | Identifica correctamente el producto mas vendido | OK |
+| 3 | Retorna maximo 5 productos | OK |
+| 4 | Ignora ventas anuladas en el top | OK |
+| 5 | Acumula ventas del mismo producto en multiples transacciones | OK |
+
+**low stock (6)**
+| # | Caso | Estado |
+|---|---|---|
+| 6 | Detecta producto con stock 0 (agotado) | OK |
+| 7 | Detecta producto con stock igual al minimo | OK |
+| 8 | No incluye productos con stock suficiente | OK |
+| 9 | Ordena por stock ascendente (agotados primero) | OK |
+| 10 | Array vacio si todos tienen stock suficiente | OK |
+| 11 | No incluye combos en las alertas | OK |
+
+---
+
+
 ## `feat(task-8)` — Sales History View & Atomic Annulment Logic
 
 ### Objetivo

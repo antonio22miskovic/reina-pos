@@ -12,6 +12,7 @@ import { registerProductHandlers } from './ipc/productHandlers'
 import { registerShiftHandlers } from './ipc/shiftHandlers'
 import { registerInventoryHandlers } from './ipc/inventoryHandlers'
 import { registerSaleHandlers } from './ipc/saleHandlers'
+import { registerAnalyticsHandlers } from './ipc/analyticsHandlers'
 
 function createWindow() {
   // Crea la ventana principal del navegador
@@ -106,6 +107,9 @@ app.whenReady().then(() => {
 
   // Tarea 6A: Registra los handlers IPC del motor de ventas
   registerSaleHandlers()
+
+  // Tarea 9: Registra los handlers IPC de analíticas del dashboard
+  registerAnalyticsHandlers()
 
   createWindow()
 

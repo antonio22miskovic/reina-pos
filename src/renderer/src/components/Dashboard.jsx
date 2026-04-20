@@ -8,6 +8,7 @@ import OpenShiftScreen from './shifts/OpenShiftScreen'
 import CloseShiftView from './shifts/CloseShiftView'
 import ShiftSummary from './shifts/ShiftSummary'
 import SalesHistory from './admin/SalesHistory'
+import DashboardHome from './admin/DashboardHome'
 import SalesTerminal from './pos/SalesTerminal'
 import { useAppStore } from '../store/appStore'
 
@@ -22,7 +23,7 @@ export default function Dashboard() {
   const fetchCurrentRate = useAppStore((s) => s.fetchCurrentRate)
   const fetchActiveShift = useAppStore((s) => s.fetchActiveShift)
 
-  const [section, setSection] = useState('pos')
+  const [section, setSection] = useState(currentUser?.role === 'admin' ? 'home' : 'pos')
   const [shiftLoading, setShiftLoading] = useState(true)
 
   useEffect(() => {
@@ -49,6 +50,11 @@ export default function Dashboard() {
   return (
     <Layout>
       <nav className="flex gap-2 mb-4 border-b border-slate-700 pb-3 flex-wrap">
+        {currentUser?.role === 'admin' && (
+          <NavButton active={section === 'home'} onClick={() => setSection('home')}>
+            📊 Inicio
+          </NavButton>
+        )}
         <NavButton active={section === 'pos'} onClick={() => setSection('pos')}>
           🛒 Terminal POS
         </NavButton>
@@ -78,6 +84,7 @@ export default function Dashboard() {
       </nav>
 
       {/* El POS ocupa toda la altura disponible */}
+      {section === 'home' && <DashboardHome />}
       {section === 'pos' && (
         <div className="flex-1 min-h-0" style={{ height: 'calc(100vh - 160px)' }}>
           <SalesTerminal />
