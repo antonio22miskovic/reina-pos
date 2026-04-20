@@ -156,6 +156,20 @@ class DatabaseManager {
           DROP TABLE inventory_movements_old;
         `)
       }
+      // Migración Tarea 8: agrega status y annulled_by a sales.
+      // status: 'completed' (por defecto) o 'annulled' (venta anulada).
+      // annulled_by: userId del admin que realizó la anulación.
+      const salesColumns = this._db.pragma('table_info(sales)')
+      const salesNames = salesColumns.map((c) => c.name)
+      if (!salesNames.includes('status')) {
+        this._db.exec("ALTER TABLE sales ADD COLUMN status TEXT NOT NULL DEFAULT 'completed'")
+      }
+      if (!salesNames.includes('annulled_by')) {
+        this._db.exec('ALTER TABLE sales ADD COLUMN annulled_by TEXT REFERENCES users(id)')
+      }
+      if (!salesNames.includes('annulled_at')) {
+        this._db.exec('ALTER TABLE sales ADD COLUMN annulled_at TEXT')
+      }
     })
 
     migrate()

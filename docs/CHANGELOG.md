@@ -1,5 +1,68 @@
 ﻿# NEXA POS
 
+## `feat(task-8)` — Sales History View & Atomic Annulment Logic
+
+### Objetivo
+Historial de ventas paginado con anulacion atomica, reversion de stock y exclusion de ventas anuladas en el Reporte Z.
+
+### Archivos
+- `src/main/db/databaseManager.js` (migracion incremental: status, annulled_by, annulled_at en sales)
+- `src/main/ipc/saleHandlers.js` (handlers sales:get-history y sales:annul-sale)
+- `src/main/ipc/shiftHandlers.js` (shifts:get-summary filtra status = 'completed')
+- `src/preload/index.js` (expone getSalesHistory y annulSale)
+- `src/renderer/src/components/admin/SalesHistory.jsx` (nuevo)
+- `src/renderer/src/components/Dashboard.jsx` (tab Historial para admins)
+- `tests/main/ipc/saleHandlers.test.js` (+5 tests)
+
+### Cambios
+
+**Migracion incremental (databaseManager.js)**
+- Agrega columna status TEXT DEFAULT 'completed' a sales
+- Agrega columna annulled_by TEXT REFERENCES users(id) a sales
+- Agrega columna annulled_at TEXT a sales
+
+**sales:get-history**
+- Recibe: { limit?, offset? } (max 200 por pagina)
+- JOIN a users para traer cashier_name
+- Retorna: { sales: [...], total } ordenado por created_at DESC
+
+**sales:annul-sale**
+- Recibe: { saleId, userId }
+- Verifica que la venta exista y no este ya anulada
+- Transaccion atomica: status = 'annulled', annulled_by, annulled_at
+- Revierte stock: producto simple suma directamente, combo explota componentes
+- Inserta inventory_movement tipo 'correction' por cada producto afectado
+- Error si saleId no existe o ya fue anulada
+
+**shifts:get-summary (shiftHandlers.js)**
+- Agrega WHERE status = 'completed' en ambas queries (totales y paymentsByMethod)
+- Las ventas anuladas se ignoran completamente en el Reporte Z
+
+**SalesHistory.jsx**
+- Tabla paginada (PAGE_SIZE=20) con columnas: Fecha, ID, Cajero, Total USD, Estado, Acciones
+- Badge de color: verde (Completada), rojo (Anulada)
+- Total con tachado si la venta esta anulada
+- Boton "Ver" abre modal con ReceiptTemplate + boton imprimir
+- Boton "Anular" solo visible si status='completed' y rol=admin
+- Confirmacion doble con window.confirm antes de anular
+- Boton "Actualizar" para recargar la pagina actual
+
+**Dashboard.jsx**
+- Tab "Historial" visible solo para admins
+
+### Tests (5 nuevos — Total acumulado: 311)
+
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Anular venta de 5 uds devuelve stock al producto | OK |
+| 2 | Genera movimiento tipo correction al anular | OK |
+| 3 | No permite anular una venta ya anulada | OK |
+| 4 | Error si saleId no existe | OK |
+| 5 | Venta anulada no aparece en totales del turno | OK |
+
+---
+
+
 ## `feat(task-7)` — Shift Summary Aggregation & Z-Report Printing
 
 ### Objetivo

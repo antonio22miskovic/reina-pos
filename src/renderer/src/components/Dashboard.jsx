@@ -7,6 +7,7 @@ import ProductManager from './inventory/ProductManager'
 import OpenShiftScreen from './shifts/OpenShiftScreen'
 import CloseShiftView from './shifts/CloseShiftView'
 import ShiftSummary from './shifts/ShiftSummary'
+import SalesHistory from './admin/SalesHistory'
 import SalesTerminal from './pos/SalesTerminal'
 import { useAppStore } from '../store/appStore'
 
@@ -69,6 +70,11 @@ export default function Dashboard() {
             Productos
           </NavButton>
         )}
+        {currentUser?.role === 'admin' && (
+          <NavButton active={section === 'history'} onClick={() => setSection('history')}>
+            📋 Historial
+          </NavButton>
+        )}
       </nav>
 
       {/* El POS ocupa toda la altura disponible */}
@@ -81,6 +87,7 @@ export default function Dashboard() {
       {section === 'currency' && <CurrencySettings />}
       {section === 'inventory' && <CategoryManager />}
       {section === 'products' && <ProductManager />}
+      {section === 'history' && <SalesHistory />}
     </Layout>
   )
 }

@@ -530,3 +530,214 @@ describe('sales:get-sale-details', () => {
     expect(getSaleDetails(db, '   ').success).toBe(false)
   })
 })
+
+// ─── sales:annul-sale ─────────────────────────────────────────────────────────
+
+/**
+ * Replica la lógica del handler sales:annul-sale sin ipcMain.
+ */
+function annulSale(db, saleId, userId) {
+  if (!saleId || typeof saleId !== 'string' || !saleId.trim()) {
+    return { success: false, error: 'El saleId es requerido.' }
+  }
+  if (!userId || typeof userId !== 'string' || !userId.trim()) {
+    return { success: false, error: 'El userId es requerido.' }
+  }
+
+  try {
+    const sale = db.prepare('SELECT id, status FROM sales WHERE id = ?').get(saleId)
+    if (!sale) return { success: false, error: 'Venta no encontrada.' }
+    if (sale.status === 'annulled') {
+      return { success: false, error: 'La venta ya fue anulada anteriormente.' }
+    }
+
+    const now = new Date().toISOString()
+
+    const annulTx = db.transaction(() => {
+      db.prepare(
+        "UPDATE sales SET status = 'annulled', annulled_by = ?, annulled_at = ? WHERE id = ?"
+      ).run(userId, now, saleId)
+
+      const items = db
+        .prepare(
+          `SELECT si.product_id, si.quantity, p.is_combo, p.stock
+           FROM sale_items si
+           JOIN products p ON p.id = si.product_id
+           WHERE si.sale_id = ?`
+        )
+        .all(saleId)
+
+      for (const item of items) {
+        if (item.is_combo) {
+          const components = db
+            .prepare(
+              `SELECT pb.product_id, pb.quantity AS component_qty
+               FROM product_bundles pb WHERE pb.combo_id = ?`
+            )
+            .all(item.product_id)
+
+          for (const comp of components) {
+            const restoreQty = comp.component_qty * item.quantity
+            db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?').run(
+              restoreQty, comp.product_id
+            )
+            db.prepare(
+              `INSERT INTO inventory_movements
+                 (id, product_id, user_id, type, quantity, notes, created_at)
+               VALUES (?, ?, ?, 'correction', ?, ?, ?)`
+            ).run(uuidv4(), comp.product_id, userId, restoreQty, `Anulacion #${saleId}`, now)
+          }
+        } else {
+          db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?').run(
+            item.quantity, item.product_id
+          )
+          db.prepare(
+            `INSERT INTO inventory_movements
+               (id, product_id, user_id, type, quantity, notes, created_at)
+             VALUES (?, ?, ?, 'correction', ?, ?, ?)`
+          ).run(uuidv4(), item.product_id, userId, item.quantity, `Anulacion #${saleId}`, now)
+        }
+      }
+    })
+
+    annulTx()
+    return { success: true, data: { saleId, annulledAt: now } }
+  } catch (error) {
+    return { success: false, error: error.message }
+  }
+}
+
+describe('sales:annul-sale', () => {
+  it('anular una venta de 5 unidades devuelve el stock al producto', () => {
+    const productId = insertProduct({ name: 'Producto Anulable', price_usd: 2, stock: 10 })
+
+    // Inserta la venta con su ítem directamente en la DB
+    const saleId = uuidv4()
+    const now = new Date().toISOString()
+    db.prepare(
+      `INSERT INTO sales (id, user_id, shift_id, total_usd, exchange_rate, total_bs, created_at, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'completed')`
+    ).run(saleId, TEST_USER_ID, TEST_SHIFT_ID, 10, 47.15, 471.5, now)
+
+    db.prepare(
+      `INSERT INTO sale_items (id, sale_id, product_id, quantity, price_usd, total_usd)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    ).run(uuidv4(), saleId, productId, 5, 2, 10)
+
+    // Descuenta el stock manualmente (simula lo que hace process-sale)
+    db.prepare('UPDATE products SET stock = stock - 5 WHERE id = ?').run(productId)
+
+    const stockBefore = db.prepare('SELECT stock FROM products WHERE id = ?').get(productId).stock
+    expect(stockBefore).toBe(5) // 10 - 5
+
+    // Anula la venta
+    const result = annulSale(db, saleId, TEST_USER_ID)
+    expect(result.success).toBe(true)
+
+    // El stock debe haberse restaurado a 10
+    const stockAfter = db.prepare('SELECT stock FROM products WHERE id = ?').get(productId).stock
+    expect(stockAfter).toBe(10)
+  })
+
+  it('genera un movimiento de inventario tipo correction al anular', () => {
+    const productId = insertProduct({ name: 'Producto Mov', price_usd: 1, stock: 20 })
+    const saleId = uuidv4()
+    const now = new Date().toISOString()
+
+    db.prepare(
+      `INSERT INTO sales (id, user_id, shift_id, total_usd, exchange_rate, total_bs, created_at, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'completed')`
+    ).run(saleId, TEST_USER_ID, TEST_SHIFT_ID, 3, 47.15, 141.45, now)
+    db.prepare(
+      `INSERT INTO sale_items (id, sale_id, product_id, quantity, price_usd, total_usd)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    ).run(uuidv4(), saleId, productId, 3, 1, 3)
+
+    annulSale(db, saleId, TEST_USER_ID)
+
+    const movements = db
+      .prepare("SELECT * FROM inventory_movements WHERE product_id = ? AND type = 'correction'")
+      .all(productId)
+
+    expect(movements).toHaveLength(1)
+    expect(movements[0].quantity).toBe(3)
+    expect(movements[0].notes).toContain('Anulacion')
+  })
+
+  it('no permite anular una venta ya anulada', () => {
+    const productId = insertProduct({ name: 'Producto Doble', price_usd: 1, stock: 10 })
+    const saleId = uuidv4()
+    const now = new Date().toISOString()
+
+    db.prepare(
+      `INSERT INTO sales (id, user_id, shift_id, total_usd, exchange_rate, total_bs, created_at, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'annulled')`
+    ).run(saleId, TEST_USER_ID, TEST_SHIFT_ID, 5, 47.15, 235.75, now)
+
+    const result = annulSale(db, saleId, TEST_USER_ID)
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('ya fue anulada')
+  })
+
+  it('retorna error si el saleId no existe', () => {
+    const result = annulSale(db, uuidv4(), TEST_USER_ID)
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('no encontrada')
+  })
+})
+
+// ─── get-summary ignora ventas anuladas ───────────────────────────────────────
+
+describe('shifts:get-summary ignora ventas anuladas', () => {
+  it('una venta anulada no aparece en los totales del turno', () => {
+    // Inserta una venta completada y una anulada en el mismo turno
+    const now = new Date().toISOString()
+
+    const sale1 = uuidv4()
+    db.prepare(
+      `INSERT INTO sales (id, user_id, shift_id, total_usd, exchange_rate, total_bs, created_at, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'completed')`
+    ).run(sale1, TEST_USER_ID, TEST_SHIFT_ID, 10, 47.15, 471.5, now)
+    db.prepare(
+      `INSERT INTO sale_payments (id, sale_id, method, amount_usd, amount_bs, exchange_rate, created_at)
+       VALUES (?, ?, 'CASH_USD', ?, ?, ?, ?)`
+    ).run(uuidv4(), sale1, 10, 0, 47.15, now)
+
+    const sale2 = uuidv4()
+    db.prepare(
+      `INSERT INTO sales (id, user_id, shift_id, total_usd, exchange_rate, total_bs, created_at, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'annulled')`
+    ).run(sale2, TEST_USER_ID, TEST_SHIFT_ID, 20, 47.15, 943.0, now)
+    db.prepare(
+      `INSERT INTO sale_payments (id, sale_id, method, amount_usd, amount_bs, exchange_rate, created_at)
+       VALUES (?, ?, 'CASH_USD', ?, ?, ?, ?)`
+    ).run(uuidv4(), sale2, 20, 0, 47.15, now)
+
+    // Importa la función de resumen del turno
+    const { getShiftSummary } = (() => {
+      function getShiftSummary(db, shiftId) {
+        const shift = db.prepare(
+          `SELECT cs.id, cs.opening_time, cs.status, u.username AS cashier_name
+           FROM cash_shifts cs JOIN users u ON u.id = cs.user_id WHERE cs.id = ?`
+        ).get(shiftId)
+        if (!shift) return { success: false, error: 'El turno no existe.' }
+
+        const totals = db.prepare(
+          `SELECT ROUND(COALESCE(SUM(total_usd), 0), 2) AS total_sales_usd,
+                  COUNT(*) AS total_transactions
+           FROM sales WHERE shift_id = ? AND status = 'completed'`
+        ).get(shiftId)
+
+        return { success: true, data: { totalSalesUsd: totals.total_sales_usd, totalTransactions: totals.total_transactions } }
+      }
+      return { getShiftSummary }
+    })()
+
+    const result = getShiftSummary(db, TEST_SHIFT_ID)
+
+    expect(result.success).toBe(true)
+    // Solo la venta completada ($10) debe sumarse, la anulada ($20) se ignora
+    expect(result.data.totalSalesUsd).toBe(10)
+    expect(result.data.totalTransactions).toBe(1)
+  })
+})

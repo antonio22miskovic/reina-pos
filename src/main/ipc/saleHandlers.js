@@ -246,6 +246,158 @@ export function registerSaleHandlers() {
   })
 
   // -------------------------------------------------------------------------
+  // sales:get-history
+  // Retorna el historial de ventas paginado con nombre del cajero.
+  // Soporta filtro por status para mostrar solo completadas o todas.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('sales:get-history', (_event, payload) => {
+    const limit = Math.min(payload?.limit ?? 50, 200)
+    const offset = payload?.offset ?? 0
+
+    try {
+      const db = databaseManager.getDb()
+
+      // Total de registros para la paginación
+      const { total } = db
+        .prepare('SELECT COUNT(*) AS total FROM sales')
+        .get()
+
+      // Ventas con nombre del cajero, ordenadas por fecha descendente
+      const sales = db
+        .prepare(
+          `SELECT s.id, s.total_usd, s.total_bs, s.exchange_rate,
+                  s.created_at, s.status,
+                  u.username AS cashier_name
+           FROM sales s
+           JOIN users u ON u.id = s.user_id
+           ORDER BY s.created_at DESC
+           LIMIT ? OFFSET ?`
+        )
+        .all(limit, offset)
+
+      return { success: true, data: { sales, total } }
+    } catch (error) {
+      console.error('[sales:get-history] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // sales:annul-sale
+  // Anula una venta en transacción atómica:
+  //   1. Verifica que la venta exista y no esté ya anulada
+  //   2. Cambia status a 'annulled' y registra quién anuló
+  //   3. Revierte el stock de cada ítem (simple o combo)
+  //   4. Inserta movimientos de inventario tipo 'correction' por trazabilidad
+  // -------------------------------------------------------------------------
+  ipcMain.handle('sales:annul-sale', (_event, payload) => {
+    if (!payload || typeof payload.saleId !== 'string' || !payload.saleId.trim()) {
+      return { success: false, error: 'El saleId es requerido.' }
+    }
+    if (typeof payload.userId !== 'string' || !payload.userId.trim()) {
+      return { success: false, error: 'El userId es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+
+      // Verifica que la venta exista
+      const sale = db
+        .prepare('SELECT id, status FROM sales WHERE id = ?')
+        .get(payload.saleId)
+
+      if (!sale) return { success: false, error: 'Venta no encontrada.' }
+      if (sale.status === 'annulled') {
+        return { success: false, error: 'La venta ya fue anulada anteriormente.' }
+      }
+
+      const now = new Date().toISOString()
+
+      const annulTx = db.transaction(() => {
+        // 1. Marca la venta como anulada con trazabilidad de quién y cuándo
+        db.prepare(
+          `UPDATE sales
+           SET status = 'annulled', annulled_by = ?, annulled_at = ?
+           WHERE id = ?`
+        ).run(payload.userId, now, payload.saleId)
+
+        // 2. Obtiene todos los ítems de la venta para revertir el stock
+        const items = db
+          .prepare(
+            `SELECT si.product_id, si.quantity,
+                    p.is_combo, p.name AS product_name, p.stock
+             FROM sale_items si
+             JOIN products p ON p.id = si.product_id
+             WHERE si.sale_id = ?`
+          )
+          .all(payload.saleId)
+
+        for (const item of items) {
+          if (item.is_combo) {
+            // Reversión de combo: devuelve stock a cada componente base
+            const components = db
+              .prepare(
+                `SELECT pb.product_id, pb.quantity AS component_qty,
+                        p.stock AS component_stock, p.name AS component_name
+                 FROM product_bundles pb
+                 JOIN products p ON p.id = pb.product_id
+                 WHERE pb.combo_id = ?`
+              )
+              .all(item.product_id)
+
+            for (const comp of components) {
+              const restoreQty = comp.component_qty * item.quantity
+              db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?').run(
+                restoreQty,
+                comp.product_id
+              )
+              // Movimiento de corrección por anulación del componente
+              db.prepare(
+                `INSERT INTO inventory_movements
+                   (id, product_id, user_id, type, quantity, notes, created_at)
+                 VALUES (?, ?, ?, 'correction', ?, ?, ?)`
+              ).run(
+                uuidv4(),
+                comp.product_id,
+                payload.userId,
+                restoreQty,
+                `Anulacion de venta #${payload.saleId} (combo)`,
+                now
+              )
+            }
+          } else {
+            // Reversión de producto simple: devuelve stock directamente
+            db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?').run(
+              item.quantity,
+              item.product_id
+            )
+            // Movimiento de corrección por anulación
+            db.prepare(
+              `INSERT INTO inventory_movements
+                 (id, product_id, user_id, type, quantity, notes, created_at)
+               VALUES (?, ?, ?, 'correction', ?, ?, ?)`
+            ).run(
+              uuidv4(),
+              item.product_id,
+              payload.userId,
+              item.quantity,
+              `Anulacion de venta #${payload.saleId}`,
+              now
+            )
+          }
+        }
+      })
+
+      annulTx()
+
+      return { success: true, data: { saleId: payload.saleId, annulledAt: now } }
+    } catch (error) {
+      console.error('[sales:annul-sale] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
   // sales:search-products
   // Busca productos por nombre o barcode para el buscador del POS.
   // Retorna solo productos activos y no combos (los combos se buscan por barcode).

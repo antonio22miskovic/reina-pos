@@ -199,7 +199,19 @@ const api = {
    * Tarea 6C: Retorna los detalles completos de una venta (cabecera, ítems, pagos, cajero).
    * @param {{ saleId: string }} payload
    */
-  getSaleDetails: (payload) => ipcRenderer.invoke('sales:get-sale-details', payload)
+  getSaleDetails: (payload) => ipcRenderer.invoke('sales:get-sale-details', payload),
+
+  /**
+   * Tarea 8: Retorna el historial de ventas paginado con nombre del cajero.
+   * @param {{ limit?: number, offset?: number }} payload
+   */
+  getSalesHistory: (payload) => ipcRenderer.invoke('sales:get-history', payload),
+
+  /**
+   * Tarea 8: Anula una venta en transacción atómica y revierte el stock.
+   * @param {{ saleId: string, userId: string }} payload
+   */
+  annulSale: (payload) => ipcRenderer.invoke('sales:annul-sale', payload)
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.

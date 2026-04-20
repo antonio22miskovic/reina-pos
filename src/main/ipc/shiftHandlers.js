@@ -79,7 +79,7 @@ export function registerShiftHandlers() {
 
       if (!shift) return { success: false, error: 'El turno no existe.' }
 
-      // Total de ventas en USD y VES para el turno
+      // Total de ventas en USD y VES para el turno (solo ventas completadas)
       const totals = db
         .prepare(
           `SELECT
@@ -87,11 +87,11 @@ export function registerShiftHandlers() {
              ROUND(COALESCE(SUM(total_bs),  0), 2) AS total_sales_ves,
              COUNT(*) AS total_transactions
            FROM sales
-           WHERE shift_id = ?`
+           WHERE shift_id = ? AND status = 'completed'`
         )
         .get(payload.shiftId)
 
-      // Desglose de ingresos agrupado por método de pago
+      // Desglose de ingresos agrupado por método de pago (solo ventas completadas)
       // Suma amount_usd y amount_bs por separado para cada método
       const paymentsByMethod = db
         .prepare(
@@ -101,7 +101,7 @@ export function registerShiftHandlers() {
              ROUND(SUM(sp.amount_bs),  2) AS total_ves
            FROM sale_payments sp
            JOIN sales s ON s.id = sp.sale_id
-           WHERE s.shift_id = ?
+           WHERE s.shift_id = ? AND s.status = 'completed'
            GROUP BY sp.method
            ORDER BY sp.method ASC`
         )
