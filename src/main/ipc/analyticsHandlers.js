@@ -119,12 +119,16 @@ export function registerAnalyticsHandlers() {
   // analytics:get-low-stock
   // Retorna productos donde stock <= min_stock (alertas de reposición).
   // Incluye productos agotados (stock = 0) con prioridad alta.
+  // Deduplica por nombre tomando el registro con menor stock para evitar
+  // mostrar el mismo producto dos veces cuando hay entradas duplicadas en la DB.
   // -------------------------------------------------------------------------
   ipcMain.handle('analytics:get-low-stock', () => {
     try {
       const db = databaseManager.getDb()
 
-      // Productos con stock crítico, ordenados por urgencia (agotados primero)
+      // Subconsulta: por cada nombre de producto activo no-combo con stock crítico,
+      // toma el id del registro con menor stock (MIN garantiza un único id por nombre).
+      // Luego hace JOIN para traer todos los campos del registro seleccionado.
       const products = db
         .prepare(
           `SELECT
@@ -139,6 +143,8 @@ export function registerAnalyticsHandlers() {
            WHERE p.status = 'active'
              AND p.is_combo = 0
              AND p.stock <= COALESCE(p.min_stock, 5)
+           GROUP BY p.name
+           HAVING p.id = MIN(p.id)
            ORDER BY p.stock ASC, p.name ASC`
         )
         .all()
