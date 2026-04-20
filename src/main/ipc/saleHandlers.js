@@ -247,22 +247,69 @@ export function registerSaleHandlers() {
 
   // -------------------------------------------------------------------------
   // sales:get-history
-  // Retorna el historial de ventas paginado con nombre del cajero.
-  // Soporta filtro por status para mostrar solo completadas o todas.
+  // Retorna el historial de ventas paginado con filtros server-side.
+  // Filtros soportados: status, cashierName, dateFrom, dateTo, saleId (parcial)
   // -------------------------------------------------------------------------
   ipcMain.handle('sales:get-history', (_event, payload) => {
-    const limit = Math.min(payload?.limit ?? 50, 200)
-    const offset = payload?.offset ?? 0
+    const page     = Math.max(1, payload?.page ?? 1)
+    const pageSize = Math.min(Math.max(1, payload?.pageSize ?? 20), 200)
+    const offset   = (page - 1) * pageSize
+    const filters  = payload?.filters ?? {}
 
     try {
       const db = databaseManager.getDb()
 
-      // Total de registros para la paginación
-      const { total } = db
-        .prepare('SELECT COUNT(*) AS total FROM sales')
-        .get()
+      // Construye las cláusulas WHERE dinámicamente según los filtros activos
+      const conditions = []
+      const params = []
 
-      // Ventas con nombre del cajero, ordenadas por fecha descendente
+      if (filters.status && filters.status !== 'all') {
+        conditions.push("s.status = ?")
+        params.push(filters.status)
+      }
+      if (filters.cashierName && filters.cashierName.trim()) {
+        conditions.push("u.username LIKE ? COLLATE NOCASE")
+        params.push(`%${filters.cashierName.trim()}%`)
+      }
+      if (filters.saleId && filters.saleId.trim()) {
+        conditions.push("s.id LIKE ?")
+        params.push(`${filters.saleId.trim()}%`)
+      }
+      if (filters.dateFrom) {
+        conditions.push("s.created_at >= ?")
+        params.push(filters.dateFrom)
+      }
+      if (filters.dateTo) {
+        // Incluye todo el día final sumando 1 día
+        const end = new Date(filters.dateTo)
+        end.setDate(end.getDate() + 1)
+        conditions.push("s.created_at < ?")
+        params.push(end.toISOString())
+      }
+      if (filters.minUsd !== undefined && filters.minUsd !== '') {
+        conditions.push("s.total_usd >= ?")
+        params.push(Number(filters.minUsd))
+      }
+      if (filters.maxUsd !== undefined && filters.maxUsd !== '') {
+        conditions.push("s.total_usd <= ?")
+        params.push(Number(filters.maxUsd))
+      }
+
+      const whereClause = conditions.length > 0
+        ? `WHERE ${conditions.join(' AND ')}`
+        : ''
+
+      // Total de registros con los filtros aplicados
+      const { total } = db
+        .prepare(
+          `SELECT COUNT(*) AS total
+           FROM sales s
+           JOIN users u ON u.id = s.user_id
+           ${whereClause}`
+        )
+        .get(...params)
+
+      // Ventas paginadas con los filtros aplicados
       const sales = db
         .prepare(
           `SELECT s.id, s.total_usd, s.total_bs, s.exchange_rate,
@@ -270,12 +317,13 @@ export function registerSaleHandlers() {
                   u.username AS cashier_name
            FROM sales s
            JOIN users u ON u.id = s.user_id
+           ${whereClause}
            ORDER BY s.created_at DESC
            LIMIT ? OFFSET ?`
         )
-        .all(limit, offset)
+        .all(...params, pageSize, offset)
 
-      return { success: true, data: { sales, total } }
+      return { success: true, data: { sales, total, page, pageSize } }
     } catch (error) {
       console.error('[sales:get-history] Error:', error)
       return { success: false, error: error.message }
