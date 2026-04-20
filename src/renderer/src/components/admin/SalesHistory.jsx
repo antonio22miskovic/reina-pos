@@ -1,7 +1,7 @@
 ﻿import { useState, useEffect, useCallback } from 'react'
-import { useAppStore } from '../store/appStore'
-import { formatUSD } from '../utils/currency'
-import ReceiptTemplate from './pos/ReceiptTemplate'
+import { useAppStore } from '../../store/appStore'
+import { formatUSD } from '../../utils/currency'
+import ReceiptTemplate from '../pos/ReceiptTemplate'
 
 // Tamaño de página para el historial
 const PAGE_SIZE = 20
