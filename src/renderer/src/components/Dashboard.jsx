@@ -6,6 +6,7 @@ import CategoryManager from './inventory/CategoryManager'
 import ProductManager from './inventory/ProductManager'
 import OpenShiftScreen from './shifts/OpenShiftScreen'
 import CloseShiftView from './shifts/CloseShiftView'
+import ShiftSummary from './shifts/ShiftSummary'
 import SalesTerminal from './pos/SalesTerminal'
 import { useAppStore } from '../store/appStore'
 
@@ -76,7 +77,7 @@ export default function Dashboard() {
           <SalesTerminal />
         </div>
       )}
-      {section === 'shift' && <CloseShiftView />}
+      {section === 'shift' && <ShiftSummary />}
       {section === 'currency' && <CurrencySettings />}
       {section === 'inventory' && <CategoryManager />}
       {section === 'products' && <ProductManager />}

@@ -1,5 +1,64 @@
 ﻿# NEXA POS
 
+## `feat(task-7)` — Shift Summary Aggregation & Z-Report Printing
+
+### Objetivo
+Cierre de turno con agregacion SQL de ventas por metodo de pago y generacion del Reporte Z termico.
+
+### Archivos
+- `src/main/ipc/shiftHandlers.js` (nuevo handler shifts:get-summary)
+- `src/preload/index.js` (expone getShiftSummary al renderer)
+- `src/renderer/src/components/pos/ZReportTemplate.jsx` (nuevo)
+- `src/renderer/src/components/shifts/ShiftSummary.jsx` (nuevo)
+- `src/renderer/src/components/Dashboard.jsx` (usa ShiftSummary en lugar de CloseShiftView)
+- `tests/main/ipc/shiftHandlers.test.js` (+6 tests, fix FK en beforeEach global)
+
+### Cambios
+
+**shifts:get-summary (Main Process)**
+- Recibe: { shiftId }
+- Verifica que el turno exista con JOIN a users para traer cashier_name
+- Agrega totales: ROUND(SUM(total_usd), 2), ROUND(SUM(total_bs), 2), COUNT(*)
+- Agrupa pagos por metodo: SUM(amount_usd) y SUM(amount_bs) por method
+- Retorna: { shift, totalSalesUsd, totalSalesVes, totalTransactions, paymentsByMethod }
+
+**ZReportTemplate.jsx**
+- Mismo patron de estilos inline 300px/monospace que ReceiptTemplate
+- id="receipt-print-area" para que el @media print lo capture
+- Header: nombre negocio, "REPORTE DE CIERRE DE CAJA (Z)", cajero, apertura, cierre
+- Resumen: transacciones, total USD (grande), total Bs
+- Desglose por metodo con etiquetas legibles y equivalente en la otra moneda
+- Footer: "Fin de Turno"
+
+**ShiftSummary.jsx**
+- Carga shifts:get-summary al montar via useEffect
+- Tarjetas de totales: transacciones, total USD, total Bs
+- Lista de metodos de pago con monto principal y equivalente
+- Info del turno: cajero, apertura, efectivo inicial
+- Boton "Cerrar Turno y Generar Reporte Z" llama shifts:close
+- Post-cierre: muestra ZReportTemplate con scroll + botones Imprimir / Cerrar sin imprimir
+- Imprimir llama window.print() y luego setActiveShift(null) para volver a OpenShiftScreen
+
+**Dashboard.jsx**
+- Reemplaza CloseShiftView por ShiftSummary en la seccion "Cerrar Turno"
+
+**shiftHandlers.test.js — fix**
+- beforeEach global ahora limpia en orden FK correcto: sale_payments → sale_items → sales → cash_shifts
+
+### Tests (6 nuevos — Total acumulado: 306)
+
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Retorna totales en cero para turno sin ventas | OK |
+| 2 | Agrega correctamente totales de multiples ventas | OK |
+| 3 | Agrupa pagos mixtos por metodo correctamente | OK |
+| 4 | Acumula el mismo metodo de pago de multiples ventas | OK |
+| 5 | Error si shiftId no existe en la DB | OK |
+| 6 | Error si shiftId es null, vacio o solo espacios | OK |
+
+---
+
+
 ## `feat(task-6c)` — Thermal Receipt Template & Print Integration
 
 ### Objetivo

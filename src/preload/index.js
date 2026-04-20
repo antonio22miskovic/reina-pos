@@ -161,6 +161,12 @@ const api = {
    */
   closeShift: (payload) => ipcRenderer.invoke('shifts:close', payload),
 
+  /**
+   * Tarea 7: Retorna el resumen agregado del turno (totales + desglose por método de pago).
+   * @param {{ shiftId: string }} payload
+   */
+  getShiftSummary: (payload) => ipcRenderer.invoke('shifts:get-summary', payload),
+
   // ── Tarea 5F: Ajustes de inventario (mermas) ─────────────────────────────
 
   /**

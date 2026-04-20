@@ -54,6 +54,76 @@ export function registerShiftHandlers() {
   })
 
   // -------------------------------------------------------------------------
+  // shifts:get-summary
+  // Agrega todas las ventas del turno y las agrupa por método de pago.
+  // Retorna los totales generales y el desglose por método para el Reporte Z.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('shifts:get-summary', (_event, payload) => {
+    if (!payload || typeof payload.shiftId !== 'string' || !payload.shiftId.trim()) {
+      return { success: false, error: 'El shiftId es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+
+      // Verifica que el turno exista
+      const shift = db
+        .prepare(
+          `SELECT cs.id, cs.opening_time, cs.initial_cash_usd, cs.initial_cash_ves,
+                  cs.status, u.username AS cashier_name
+           FROM cash_shifts cs
+           JOIN users u ON u.id = cs.user_id
+           WHERE cs.id = ?`
+        )
+        .get(payload.shiftId)
+
+      if (!shift) return { success: false, error: 'El turno no existe.' }
+
+      // Total de ventas en USD y VES para el turno
+      const totals = db
+        .prepare(
+          `SELECT
+             ROUND(COALESCE(SUM(total_usd), 0), 2) AS total_sales_usd,
+             ROUND(COALESCE(SUM(total_bs),  0), 2) AS total_sales_ves,
+             COUNT(*) AS total_transactions
+           FROM sales
+           WHERE shift_id = ?`
+        )
+        .get(payload.shiftId)
+
+      // Desglose de ingresos agrupado por método de pago
+      // Suma amount_usd y amount_bs por separado para cada método
+      const paymentsByMethod = db
+        .prepare(
+          `SELECT
+             sp.method,
+             ROUND(SUM(sp.amount_usd), 2) AS total_usd,
+             ROUND(SUM(sp.amount_bs),  2) AS total_ves
+           FROM sale_payments sp
+           JOIN sales s ON s.id = sp.sale_id
+           WHERE s.shift_id = ?
+           GROUP BY sp.method
+           ORDER BY sp.method ASC`
+        )
+        .all(payload.shiftId)
+
+      return {
+        success: true,
+        data: {
+          shift,
+          totalSalesUsd: totals.total_sales_usd,
+          totalSalesVes: totals.total_sales_ves,
+          totalTransactions: totals.total_transactions,
+          paymentsByMethod
+        }
+      }
+    } catch (error) {
+      console.error('[shifts:get-summary] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
   // shifts:open
   // Abre un nuevo turno de caja para el usuario.
   // Bloquea si el usuario ya tiene un turno abierto.

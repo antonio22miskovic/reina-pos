@@ -33,6 +33,10 @@ afterAll(() => {
 
 beforeEach(() => {
   // Limpia los turnos antes de cada test para garantizar aislamiento
+  // Respeta el orden de FK: pagos → items → ventas → turnos
+  db.prepare('DELETE FROM sale_payments').run()
+  db.prepare('DELETE FROM sale_items').run()
+  db.prepare('DELETE FROM sales').run()
   db.prepare('DELETE FROM cash_shifts').run()
 })
 
@@ -221,5 +225,196 @@ describe('Cierre de turno', () => {
 
     const row = db.prepare('SELECT notes FROM cash_shifts WHERE id = ?').get(id)
     expect(row.notes).toBe(nota)
+  })
+})
+
+// ─── shifts:get-summary ───────────────────────────────────────────────────────
+
+/**
+ * Replica la lógica del handler shifts:get-summary sin ipcMain.
+ */
+function getShiftSummary(db, shiftId) {
+  if (!shiftId || typeof shiftId !== 'string' || !shiftId.trim()) {
+    return { success: false, error: 'El shiftId es requerido.' }
+  }
+
+  try {
+    const shift = db
+      .prepare(
+        `SELECT cs.id, cs.opening_time, cs.initial_cash_usd, cs.initial_cash_ves,
+                cs.status, u.username AS cashier_name
+         FROM cash_shifts cs
+         JOIN users u ON u.id = cs.user_id
+         WHERE cs.id = ?`
+      )
+      .get(shiftId)
+
+    if (!shift) return { success: false, error: 'El turno no existe.' }
+
+    const totals = db
+      .prepare(
+        `SELECT
+           ROUND(COALESCE(SUM(total_usd), 0), 2) AS total_sales_usd,
+           ROUND(COALESCE(SUM(total_bs),  0), 2) AS total_sales_ves,
+           COUNT(*) AS total_transactions
+         FROM sales
+         WHERE shift_id = ?`
+      )
+      .get(shiftId)
+
+    const paymentsByMethod = db
+      .prepare(
+        `SELECT
+           sp.method,
+           ROUND(SUM(sp.amount_usd), 2) AS total_usd,
+           ROUND(SUM(sp.amount_bs),  2) AS total_ves
+         FROM sale_payments sp
+         JOIN sales s ON s.id = sp.sale_id
+         WHERE s.shift_id = ?
+         GROUP BY sp.method
+         ORDER BY sp.method ASC`
+      )
+      .all(shiftId)
+
+    return {
+      success: true,
+      data: {
+        shift,
+        totalSalesUsd: totals.total_sales_usd,
+        totalSalesVes: totals.total_sales_ves,
+        totalTransactions: totals.total_transactions,
+        paymentsByMethod
+      }
+    }
+  } catch (error) {
+    return { success: false, error: error.message }
+  }
+}
+
+// ─── Utilidades para insertar ventas de prueba ────────────────────────────────
+
+let TEST_CATEGORY_ID_SHIFT
+
+function setupShiftTestData() {
+  // Crea categoría y producto de prueba si no existen
+  if (!TEST_CATEGORY_ID_SHIFT) {
+    TEST_CATEGORY_ID_SHIFT = uuidv4()
+    db.prepare(
+      `INSERT OR IGNORE INTO categories (id, name, description, parent_id, color, icon, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(TEST_CATEGORY_ID_SHIFT, 'Test Cat', null, null, '#000', '📦', new Date().toISOString())
+  }
+}
+
+function insertTestProduct(name = 'Producto Test', price = 10, stock = 100) {
+  const id = uuidv4()
+  db.prepare(
+    `INSERT INTO products (id, category_id, name, unit_type, price_usd, stock, min_stock, status, is_combo)
+     VALUES (?, ?, ?, 'unit', ?, ?, 5, 'active', 0)`
+  ).run(id, TEST_CATEGORY_ID_SHIFT, name, price, stock)
+  return id
+}
+
+function insertTestSale(shiftId, totalUsd, totalBs, payments) {
+  const saleId = uuidv4()
+  const now = new Date().toISOString()
+
+  db.prepare(
+    `INSERT INTO sales (id, user_id, shift_id, total_usd, exchange_rate, total_bs, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(saleId, TEST_USER_ID, shiftId, totalUsd, 47.15, totalBs, now)
+
+  for (const p of payments) {
+    db.prepare(
+      `INSERT INTO sale_payments (id, sale_id, method, amount_usd, amount_bs, exchange_rate, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(uuidv4(), saleId, p.method, p.amountUsd ?? 0, p.amountVes ?? 0, 47.15, now)
+  }
+
+  return saleId
+}
+
+describe('shifts:get-summary', () => {
+  beforeEach(() => {
+    setupShiftTestData()
+  })
+
+  it('retorna totales en cero para un turno sin ventas', () => {
+    const { id: shiftId } = openShift()
+    const result = getShiftSummary(db, shiftId)
+
+    expect(result.success).toBe(true)
+    expect(result.data.totalSalesUsd).toBe(0)
+    expect(result.data.totalSalesVes).toBe(0)
+    expect(result.data.totalTransactions).toBe(0)
+    expect(result.data.paymentsByMethod).toHaveLength(0)
+  })
+
+  it('agrega correctamente los totales de múltiples ventas', () => {
+    const { id: shiftId } = openShift()
+
+    // Venta 1: $10 en efectivo USD
+    insertTestSale(shiftId, 10, 471.5, [{ method: 'CASH_USD', amountUsd: 10 }])
+    // Venta 2: $5 en efectivo USD
+    insertTestSale(shiftId, 5, 235.75, [{ method: 'CASH_USD', amountUsd: 5 }])
+
+    const result = getShiftSummary(db, shiftId)
+
+    expect(result.success).toBe(true)
+    expect(result.data.totalSalesUsd).toBe(15)
+    expect(result.data.totalTransactions).toBe(2)
+  })
+
+  it('agrupa correctamente los pagos por método', () => {
+    const { id: shiftId } = openShift()
+
+    // Venta con pago mixto: $5 USD + 235.75 Bs pago móvil
+    insertTestSale(shiftId, 10, 471.5, [
+      { method: 'CASH_USD', amountUsd: 5 },
+      { method: 'PAGO_MOVIL', amountUsd: 5, amountVes: 235.75 }
+    ])
+
+    const result = getShiftSummary(db, shiftId)
+
+    expect(result.success).toBe(true)
+    expect(result.data.paymentsByMethod).toHaveLength(2)
+
+    const cashUsd = result.data.paymentsByMethod.find((p) => p.method === 'CASH_USD')
+    const pagoMovil = result.data.paymentsByMethod.find((p) => p.method === 'PAGO_MOVIL')
+
+    expect(cashUsd).toBeDefined()
+    expect(cashUsd.total_usd).toBe(5)
+
+    expect(pagoMovil).toBeDefined()
+    expect(pagoMovil.total_ves).toBe(235.75)
+  })
+
+  it('acumula el mismo método de pago de múltiples ventas', () => {
+    const { id: shiftId } = openShift()
+
+    // Tres ventas en efectivo USD
+    insertTestSale(shiftId, 10, 471.5, [{ method: 'CASH_USD', amountUsd: 10 }])
+    insertTestSale(shiftId, 20, 943.0, [{ method: 'CASH_USD', amountUsd: 20 }])
+    insertTestSale(shiftId, 5,  235.75, [{ method: 'CASH_USD', amountUsd: 5 }])
+
+    const result = getShiftSummary(db, shiftId)
+
+    expect(result.success).toBe(true)
+    // Solo un método agrupado
+    expect(result.data.paymentsByMethod).toHaveLength(1)
+    // Total acumulado: $10 + $20 + $5 = $35
+    expect(result.data.paymentsByMethod[0].total_usd).toBe(35)
+  })
+
+  it('retorna error si el shiftId no existe', () => {
+    const result = getShiftSummary(db, uuidv4())
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('no existe')
+  })
+
+  it('retorna error si el shiftId es nulo o vacío', () => {
+    expect(getShiftSummary(db, null).success).toBe(false)
+    expect(getShiftSummary(db, '').success).toBe(false)
+    expect(getShiftSummary(db, '   ').success).toBe(false)
   })
 })
