@@ -297,6 +297,35 @@ const api = {
     return () => ipcRenderer.removeListener('scale:error', handler)
   },
 
+  // ── Tasks 10-11: Red P2P ──────────────────────────────────────────────────
+
+  /**
+   * Retorna la configuración de red actual (role, port, node_id).
+   */
+  getNetworkConfig: () => ipcRenderer.invoke('network:get-config'),
+
+  /**
+   * Actualiza el rol de red y el puerto de sincronización.
+   * @param {{ role: 'main'|'node', port: number }} payload
+   */
+  setNetworkConfig: (payload) => ipcRenderer.invoke('network:set-config', payload),
+
+  /**
+   * Retorna el estado actual de la red (servidor activo, conexión, última sync).
+   */
+  getNetworkStatus: () => ipcRenderer.invoke('network:get-status'),
+
+  /**
+   * Suscribe un callback al evento network:status-change emitido por el Main Process.
+   * @param {(status: object) => void} callback
+   * @returns {() => void} Función para desuscribirse
+   */
+  onNetworkStatusChange: (callback) => {
+    const handler = (_event, data) => callback(data)
+    ipcRenderer.on('network:status-change', handler)
+    return () => ipcRenderer.removeListener('network:status-change', handler)
+  },
+
   // ── Tarea 9: Analíticas del dashboard ────────────────────────────────────
 
   /**

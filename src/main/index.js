@@ -15,6 +15,7 @@ import { registerSaleHandlers } from './ipc/saleHandlers'
 import { registerAnalyticsHandlers } from './ipc/analyticsHandlers'
 import { registerCustomerHandlers } from './ipc/customerHandlers'
 import { registerHardwareHandlers, closeScalePort } from './ipc/hardwareHandlers'
+import { registerNetworkHandlers, initNetworkServices, stopNetworkServices } from './ipc/networkHandlers'
 
 function createWindow() {
   // Crea la ventana principal del navegador
@@ -124,6 +125,13 @@ app.whenReady().then(() => {
   const mainWindow = BrowserWindow.getAllWindows()[0]
   registerHardwareHandlers(mainWindow)
 
+  // Tasks 10-11: Registra handlers de red P2P e inicia los servicios según el rol
+  registerNetworkHandlers(mainWindow)
+  const db = databaseManager.getDb()
+  initNetworkServices(db, mainWindow).catch((err) => {
+    console.error('[main] Error al iniciar servicios de red:', err.message)
+  })
+
   // En macOS es común recrear la ventana al hacer clic en el ícono del dock
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -140,6 +148,6 @@ app.on('window-all-closed', () => {
 // Cierra la conexión SQLite de forma limpia antes de que el proceso termine
 app.on('before-quit', () => {
   databaseManager.close()
-  // Cierra el puerto serie de la balanza si estaba abierto
   closeScalePort()
+  stopNetworkServices().catch(() => {})
 })

@@ -1,5 +1,30 @@
-import PropTypes from 'prop-types'
+﻿import PropTypes from 'prop-types'
+import { useState, useEffect } from 'react'
 import { useAppStore } from '../store/appStore'
+
+/**
+ * Hook que carga y mantiene actualizado el estado de la red P2P.
+ * Suscribe al evento network:status-change para actualizaciones en tiempo real.
+ */
+function useNetworkStatus() {
+  const [netStatus, setNetStatus] = useState(null)
+
+  useEffect(() => {
+    // Carga el estado inicial al montar
+    window.api.getNetworkStatus().then((res) => {
+      if (res.success) setNetStatus(res.data)
+    }).catch(() => {})
+
+    // Suscribe a cambios en tiempo real (solo para nodos)
+    const unsub = window.api.onNetworkStatusChange((status) => {
+      setNetStatus((prev) => ({ ...prev, ...status }))
+    })
+
+    return () => unsub()
+  }, [])
+
+  return netStatus
+}
 
 /**
  * Determina si una fecha ISO es de hoy (en la zona horaria local).
@@ -13,15 +38,54 @@ function isToday(isoDate) {
 }
 
 /**
+ * Indicador de estado de la red P2P en el header.
+ * Main: punto verde + "Servidor Local Activo"
+ * Node online: punto verde + "Conectado al Principal"
+ * Node offline: punto rojo + "Desconectado"
+ * Sin config: nada
+ */
+function NetworkIndicator({ status }) {
+  if (!status) return null
+
+  let dot = 'bg-slate-500'
+  let label = ''
+  let tooltip = ''
+
+  if (status.role === 'main') {
+    dot   = status.serverRunning ? 'bg-emerald-400' : 'bg-red-400'
+    label = status.serverRunning ? 'Servidor Activo' : 'Servidor Inactivo'
+    tooltip = `Modo Principal — Puerto ${status.port ?? 4545}`
+  } else {
+    dot   = status.online ? 'bg-emerald-400' : 'bg-red-400'
+    label = status.online ? 'Conectado al Principal' : 'Desconectado'
+    tooltip = status.online
+      ? `Sincronizado con ${status.mainUrl ?? '—'}`
+      : 'Sin conexión con el servidor principal. Operando en modo offline.'
+  }
+
+  return (
+    <div title={tooltip} className="flex items-center gap-1.5 cursor-default">
+      <span className={`w-2 h-2 rounded-full ${dot}`} />
+      <span className="text-xs text-slate-400 font-medium">{label}</span>
+    </div>
+  )
+}
+
+NetworkIndicator.propTypes = {
+  status: PropTypes.object
+}
+
+/**
  * Layout principal de la aplicación autenticada.
- * Muestra la barra de navegación superior con indicador BCV y usuario activo.
+ * Muestra la barra de navegación superior con indicador BCV, red P2P y usuario activo.
  */
 export default function Layout({ children }) {
   const currentUser = useAppStore((s) => s.currentUser)
   const currentRate = useAppStore((s) => s.currentRate)
-  const logout = useAppStore((s) => s.logout)
+  const logout      = useAppStore((s) => s.logout)
+  const netStatus   = useNetworkStatus()
 
-  const rateIsStale = currentRate.rate > 0 && !isToday(currentRate.createdAt)
+  const rateIsStale  = currentRate.rate > 0 && !isToday(currentRate.createdAt)
   const rateIsAbsent = currentRate.rate === 0
 
   // Color del indicador: gris si no hay tasa, ambar si desactualizada, verde si es de hoy
@@ -47,6 +111,14 @@ export default function Layout({ children }) {
         <span className="text-white font-bold text-lg tracking-tight">Nexa POS</span>
 
         <div className="flex items-center gap-5">
+          {/* Indicador de red P2P */}
+          {netStatus && (
+            <>
+              <NetworkIndicator status={netStatus} />
+              <div className="w-px h-5 bg-slate-700" />
+            </>
+          )}
+
           {/* Indicador de tasa BCV con tooltip de estado */}
           <div title={rateTooltip} className="flex items-center gap-1.5 cursor-default">
             <span

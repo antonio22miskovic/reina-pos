@@ -1,5 +1,124 @@
 ﻿# NEXA POS
 
+## `feat(task-10-11)` — Local P2P Discovery, Express Sync API & LWW Conflict Resolution
+
+### Objetivo
+Red P2P local para sincronizacion de datos entre multiples terminales POS en la misma LAN, con resolucion de conflictos Last-Write-Wins y operacion offline transparente.
+
+### Dependencias nuevas
+- `express` — servidor HTTP de sincronizacion
+- `cors` — permite peticiones desde nodos en la LAN
+
+### Archivos nuevos
+- `src/main/network/syncLogic.js`
+- `src/main/network/syncServer.js`
+- `src/main/network/discoveryService.js`
+- `src/main/network/syncWorker.js`
+- `src/main/ipc/networkHandlers.js`
+- `tests/main/network/syncLogic.test.js`
+
+### Archivos modificados
+- `src/main/db/databaseManager.js` (migracion: network_role, sync_port, node_id, updated_at)
+- `src/main/index.js` (registra networkHandlers, inicia servicios de red)
+- `src/preload/index.js` (expone 4 metodos de red)
+- `src/renderer/src/components/Layout.jsx` (indicador de red en el header)
+
+### Cambios
+
+**Migracion incremental (databaseManager.js)**
+- business_settings: agrega network_role (DEFAULT 'main'), sync_port (DEFAULT 4545), node_id
+- products, customers, sales, categories: agrega updated_at para LWW
+
+**syncLogic.js — Resolucion de conflictos LWW**
+- applyLWW(db, tableName, records): aplica la logica LWW en transaccion atomica
+  - UUID no existe → INSERT directo
+  - payload.updated_at > local.updated_at → GANA EL NODO (UPDATE)
+  - payload.updated_at <= local.updated_at → GANA EL MAIN (SKIP)
+- getRecordsSince(db, tableName, since): retorna registros modificados despues de un timestamp
+- getSyncTableNames(): lista de tablas sincronizables (products, customers, sales, categories)
+- Solo columnas permitidas por tabla (whitelist) para evitar inyeccion de campos
+
+**syncServer.js — Express API (solo para 'main')**
+- GET /api/sync/pull?since=ISO → retorna cambios desde el timestamp dado
+- POST /api/sync/push → recibe cambios del nodo y aplica LWW
+- GET /api/sync/status → health check
+- Middleware de autenticacion por header X-Node-Id
+- Escucha en 0.0.0.0 para aceptar conexiones de la LAN
+
+**discoveryService.js — UDP Broadcast P2P**
+- Modo main: emite broadcast UDP a 255.255.255.255 cada 5s con { type, ip, port }
+- Modo node: escucha en puerto UDP 4546, detecta al main y llama al callback
+- getLocalIp(): detecta la IP local de la interfaz activa (no loopback)
+
+**syncWorker.js — Worker del nodo**
+- Ciclo pull → push cada 10 segundos
+- Pull: descarga cambios del main desde lastSyncTime
+- Push: envia registros locales modificados desde lastSyncTime
+- Si falla: marca como offline pero no interrumpe la operacion local (modo offline transparente)
+- Notifica al renderer via callback cuando cambia el estado de conexion
+
+**networkHandlers.js — IPC handlers**
+- network:get-config: retorna role, port, node_id
+- network:set-config: actualiza la configuracion y reinicia los servicios
+- network:get-status: estado actual (servidor activo, conexion, ultima sync)
+- initNetworkServices(db, mainWindow): inicia los servicios segun el rol configurado
+- stopNetworkServices(): detiene todos los servicios de red
+
+**Layout.jsx — Indicador de red en el header**
+- Modo main: punto verde + "Servidor Activo" / punto rojo + "Servidor Inactivo"
+- Modo node online: punto verde + "Conectado al Principal"
+- Modo node offline: punto rojo + "Desconectado"
+- Tooltip con URL del main y detalles del estado
+- Se actualiza en tiempo real via evento network:status-change
+
+### Tests (15 nuevos — Total acumulado: 367)
+
+**getSyncTableNames (1)**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Retorna las 4 tablas sincronizables | OK |
+
+**applyLWW — INSERT (2)**
+| # | Caso | Estado |
+|---|---|---|
+| 2 | Inserta registro nuevo (UUID no existe) | OK |
+| 3 | Inserta multiples registros nuevos en batch | OK |
+
+**applyLWW — UPDATE nodo gana (2)**
+| # | Caso | Estado |
+|---|---|---|
+| 4 | Actualiza cuando payload.updated_at > local.updated_at | OK |
+| 5 | Actualiza el precio cuando el nodo tiene datos mas recientes | OK |
+
+**applyLWW — SKIP main gana (2)**
+| # | Caso | Estado |
+|---|---|---|
+| 6 | Ignora cuando payload.updated_at < local.updated_at | OK |
+| 7 | Ignora cuando los timestamps son iguales (empate → gana main) | OK |
+
+**applyLWW — Escenarios mixtos (1)**
+| # | Caso | Estado |
+|---|---|---|
+| 8 | Batch con INSERT + UPDATE + SKIP en una sola llamada | OK |
+
+**applyLWW — Validaciones (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 9 | Array vacio → stats en cero | OK |
+| 10 | Tabla no sincronizable → lanza error | OK |
+| 11 | Registro sin id → registra error en stats.errors | OK |
+
+**getRecordsSince (4)**
+| # | Caso | Estado |
+|---|---|---|
+| 12 | since=null → retorna todos los registros | OK |
+| 13 | Retorna solo registros con updated_at > since | OK |
+| 14 | Array vacio si no hay registros mas recientes | OK |
+| 15 | Tabla no sincronizable → lanza error | OK |
+
+---
+
+
 ## `6c0790b` — fix(pos): is_weighable en búsqueda, toggle en formulario, etiqueta de unidad en carrito
 
 ### Problema

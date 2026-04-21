@@ -117,6 +117,39 @@ class DatabaseManager {
         this._db.exec('ALTER TABLE products ADD COLUMN is_weighable INTEGER NOT NULL DEFAULT 0')
       }
 
+      // Tasks 10-11: Migración de red P2P.
+      // Agrega network_role y sync_port a business_settings para configurar
+      // si este nodo actúa como servidor principal ('main') o cliente ('node').
+      const bsColumns = this._db.pragma('table_info(business_settings)')
+      const bsNames = bsColumns.map((c) => c.name)
+      if (!bsNames.includes('network_role')) {
+        this._db.exec("ALTER TABLE business_settings ADD COLUMN network_role TEXT NOT NULL DEFAULT 'main'")
+      }
+      if (!bsNames.includes('sync_port')) {
+        this._db.exec('ALTER TABLE business_settings ADD COLUMN sync_port INTEGER NOT NULL DEFAULT 4545')
+      }
+      if (!bsNames.includes('node_id')) {
+        // Identificador único de este nodo para el protocolo de sincronización
+        this._db.exec('ALTER TABLE business_settings ADD COLUMN node_id TEXT')
+      }
+
+      // Agrega updated_at a las tablas que participan en la sincronización P2P.
+      // Se usa para la resolución de conflictos Last-Write-Wins (LWW).
+      const syncTables = ['products', 'customers', 'sales', 'categories']
+      for (const tbl of syncTables) {
+        const cols = this._db.pragma(`table_info(${tbl})`)
+        const names = cols.map((c) => c.name)
+        if (!names.includes('updated_at')) {
+          this._db.exec(`ALTER TABLE ${tbl} ADD COLUMN updated_at TEXT`)
+          // Inicializa updated_at con created_at si existe, o con la fecha actual
+          if (names.includes('created_at')) {
+            this._db.exec(`UPDATE ${tbl} SET updated_at = created_at WHERE updated_at IS NULL`)
+          } else {
+            this._db.exec(`UPDATE ${tbl} SET updated_at = '${new Date().toISOString()}' WHERE updated_at IS NULL`)
+          }
+        }
+      }
+
       // Migración incremental: agrega columnas nuevas a cash_shifts (Tarea 7).
       // La tabla original usa opening_time/closing_time/opening_balance.
       // Agregamos los campos de moneda dual y notas para el cierre.
