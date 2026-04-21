@@ -1,5 +1,79 @@
 ﻿# NEXA POS
 
+## `231adce` — feat(crm): add phone and balance status filters to customer list
+
+### Objetivo
+Ampliar los filtros de la tabla de clientes con busqueda por telefono y selector visual de estado de cuenta.
+
+### Archivos
+- `src/main/ipc/customerHandlers.js`
+- `src/renderer/src/components/admin/CustomerManagement.jsx`
+
+### Cambios
+
+**Backend — customers:list**
+- Nuevo filtro `phone`: busqueda parcial LIKE en el campo telefono
+- Nuevo filtro `balanceStatus`: `'all'` (todos) / `'current'` (balance <= 0) / `'pending'` (balance > 0)
+
+**Frontend — CustomerManagement.jsx**
+- Formulario de filtros reorganizado en grid de 4 columnas
+- Nuevo campo: Telefono (input de texto con busqueda parcial)
+- Nuevo control: selector segmentado de 3 botones para Estado de Cuenta
+  - "Todos" → fondo gris neutro
+  - "✓ Al dia" → fondo verde al activarse
+  - "⚠ Deben" → fondo rojo al activarse
+- Badge en boton "Buscar" muestra cuantos filtros estan activos
+- Boton "Limpiar filtros" solo aparece cuando hay al menos un filtro activo
+
+---
+
+## `eda059e` — fix(pos): allow credit payment to confirm sale when credit covers remaining balance
+
+### Objetivo
+Corregir el flujo de pago a credito que bloqueaba la confirmacion de la venta aunque el credito cubriera el saldo pendiente.
+
+### Archivos
+- `src/renderer/src/components/pos/PaymentModal.jsx`
+
+### Cambios
+- **Bug 1:** La guarda de `handleConfirm` usaba `!summary.isPaid` en lugar de `!isPaidWithCredit`, ignorando el credito al evaluar si la venta estaba pagada
+- **Bug 2:** Cuando toda la venta era a credito, `buildPaymentsArray` retornaba `[]` y el backend rechazaba el array vacio. Se inyecta un pago placeholder `CASH_USD: ` para pasar la validacion
+- **Mejora visual:** El bloque de credito cambia a verde con "✓ Credito cubre el resto" cuando el monto ingresado es suficiente, dando feedback claro al cajero antes de confirmar
+
+---
+
+## `b6d76f9` — feat(pos): customer identification modal at sale start and customer data on receipt
+
+### Objetivo
+Mejorar el flujo de identificacion de cliente en el POS con un modal dedicado y adaptar el ticket termico para mostrar los datos del cliente.
+
+### Archivos
+- `src/renderer/src/components/pos/CustomerHeader.jsx` (reescrito)
+- `src/renderer/src/components/pos/ReceiptTemplate.jsx`
+- `src/main/ipc/saleHandlers.js` (get-sale-details con JOIN a customers)
+
+### Cambios
+
+**CustomerHeader.jsx — reescrito**
+- Antes: input inline en el panel del carrito (poco visible)
+- Ahora: boton discreto "👤 Identificar cliente (opcional)" que abre un modal centrado
+- Modal con flujo completo:
+  - Input Cedula/RIF + boton Buscar (Enter tambien funciona)
+  - Si existe: tarjeta verde con nombre, cedula, telefono y saldo pendiente + "Confirmar y Continuar"
+  - Si no existe: formulario de registro rapido (nombre obligatorio + telefono opcional) + "Registrar y Continuar"
+  - Siempre disponible: "Continuar sin identificar cliente"
+- Una vez identificado: barra compacta con nombre, cedula, saldo (rojo si debe) + boton "✕ Cambiar"
+
+**ReceiptTemplate.jsx**
+- Si la venta tiene `customer_name`: agrega seccion "Cliente:" con nombre y cedula entre el header y los items
+- Si la venta tiene `is_credit=1`: agrega seccion "CREDITO PENDIENTE" en rojo con el monto antes del footer
+
+**saleHandlers.js — get-sale-details**
+- Agrega `LEFT JOIN customers` para retornar `customer_name`, `customer_tax_id`, `customer_id_number` en la cabecera de la venta
+
+---
+
+
 ## `feat(task-9-crm)` — Customer CRM & Credit Sales System
 
 ### Objetivo
