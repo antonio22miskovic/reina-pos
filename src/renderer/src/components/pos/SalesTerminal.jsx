@@ -5,6 +5,7 @@ import { useCartStore } from '../../store/cartStore'
 import { formatUSD, formatVES } from '../../utils/currency'
 import PaymentModal from './PaymentModal'
 import CustomerHeader from './CustomerHeader'
+import WeightModal from './WeightModal'
 
 /**
  * Terminal de ventas del POS.
@@ -28,6 +29,8 @@ export default function SalesTerminal() {
   const [isSearching, setIsSearching] = useState(false)
   const [searchError, setSearchError] = useState(null)
   const [paymentModalOpen, setPaymentModalOpen] = useState(false)
+  // Producto pesable pendiente de captura de peso antes de agregar al carrito
+  const [weighingProduct, setWeighingProduct] = useState(null)
 
   const searchRef = useRef(null)
   const searchDebounceRef = useRef(null)
@@ -127,6 +130,13 @@ export default function SalesTerminal() {
   }
 
   function handleAddProduct(product) {
+    // Si el producto es pesable, abre el modal de captura de peso
+    if (product.is_weighable) {
+      setWeighingProduct(product)
+      setQuery('')
+      setResults([])
+      return
+    }
     addToCart(product)
     setQuery('')
     setResults([])
@@ -332,6 +342,24 @@ export default function SalesTerminal() {
           }}
           onClose={() => {
             setPaymentModalOpen(false)
+            searchRef.current?.focus()
+          }}
+        />
+      )}
+
+      {/* Modal de captura de peso — Task 14 */}
+      {weighingProduct && (
+        <WeightModal
+          productName={weighingProduct.name}
+          priceUsd={weighingProduct.price_usd}
+          onConfirm={(weight) => {
+            // Agrega el producto al carrito con la cantidad = peso capturado
+            addToCart({ ...weighingProduct, quantity: weight })
+            setWeighingProduct(null)
+            searchRef.current?.focus()
+          }}
+          onCancel={() => {
+            setWeighingProduct(null)
             searchRef.current?.focus()
           }}
         />

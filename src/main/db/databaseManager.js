@@ -112,6 +112,10 @@ class DatabaseManager {
       if (!prodNames.includes('is_combo')) {
         this._db.exec('ALTER TABLE products ADD COLUMN is_combo INTEGER NOT NULL DEFAULT 0')
       }
+      // Task 14: is_weighable indica si el producto se pesa en balanza (precio por kg)
+      if (!prodNames.includes('is_weighable')) {
+        this._db.exec('ALTER TABLE products ADD COLUMN is_weighable INTEGER NOT NULL DEFAULT 0')
+      }
 
       // Migración incremental: agrega columnas nuevas a cash_shifts (Tarea 7).
       // La tabla original usa opening_time/closing_time/opening_balance.

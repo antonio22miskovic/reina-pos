@@ -213,7 +213,7 @@ const api = {
    */
   annulSale: (payload) => ipcRenderer.invoke('sales:annul-sale', payload),
 
-  // ── Task 9: CRM de clientes ───────────────────────────────────────────────
+  // ── Task 9: CRM de clientes ────────────────────────────────────────────────
 
   /**
    * Busca un cliente por Cédula/RIF. Retorna el cliente o null.
@@ -244,6 +244,58 @@ const api = {
    * @param {{ customerId: string, amountUsd: number }} payload
    */
   payCustomerBalance: (payload) => ipcRenderer.invoke('customers:pay-balance', payload),
+
+  // ── Task 14: Hardware (balanza serial) ────────────────────────────────────
+
+  /**
+   * Lista los puertos COM disponibles en el sistema.
+   * @returns {Promise<{ success, data: Array<{path, manufacturer}> }>}
+   */
+  getSerialPorts: () => ipcRenderer.invoke('hardware:get-ports'),
+
+  /**
+   * Conecta la balanza al puerto especificado.
+   * @param {{ path: string, baudRate?: number }} payload
+   */
+  connectScale: (payload) => ipcRenderer.invoke('hardware:connect-scale', payload),
+
+  /**
+   * Desconecta la balanza del puerto serie.
+   */
+  disconnectScale: () => ipcRenderer.invoke('hardware:disconnect-scale'),
+
+  /**
+   * Retorna si hay una balanza conectada actualmente.
+   */
+  getScaleStatus: () => ipcRenderer.invoke('hardware:get-scale-status'),
+
+  /**
+   * Modo simulación: emite un peso aleatorio en ~1 segundo (para desarrollo).
+   */
+  simulateWeight: () => ipcRenderer.invoke('hardware:simulate-weight'),
+
+  /**
+   * Suscribe un callback al evento scale:weight-update emitido por el Main Process.
+   * @param {(weight: number) => void} callback
+   * @returns {() => void} Función para desuscribirse
+   */
+  onWeightUpdate: (callback) => {
+    const handler = (_event, data) => callback(data.weight)
+    ipcRenderer.on('scale:weight-update', handler)
+    // Retorna función de limpieza para usar en useEffect
+    return () => ipcRenderer.removeListener('scale:weight-update', handler)
+  },
+
+  /**
+   * Suscribe un callback al evento scale:error emitido por el Main Process.
+   * @param {(error: string) => void} callback
+   * @returns {() => void} Función para desuscribirse
+   */
+  onScaleError: (callback) => {
+    const handler = (_event, data) => callback(data.error)
+    ipcRenderer.on('scale:error', handler)
+    return () => ipcRenderer.removeListener('scale:error', handler)
+  },
 
   // ── Tarea 9: Analíticas del dashboard ────────────────────────────────────
 

@@ -31,7 +31,7 @@ export function registerProductHandlers() {
         }
         const updateProduct = db.transaction(() => {
           db.prepare(
-            'UPDATE products SET category_id=@category_id, barcode=@barcode, name=@name, description=@description, unit_type=@unit_type, price_usd=@price_usd, stock=@stock, min_stock=@min_stock, status=@status, is_combo=@is_combo WHERE id=@id'
+            'UPDATE products SET category_id=@category_id, barcode=@barcode, name=@name, description=@description, unit_type=@unit_type, price_usd=@price_usd, stock=@stock, min_stock=@min_stock, status=@status, is_combo=@is_combo, is_weighable=@is_weighable WHERE id=@id'
           ).run({
             id: payload.id,
             category_id: payload.category_id,
@@ -43,7 +43,9 @@ export function registerProductHandlers() {
             stock: isCombo ? 0 : (payload.stock ?? 0),
             min_stock: payload.min_stock ?? 5,
             status: payload.status ?? 'active',
-            is_combo: isCombo
+            is_combo: isCombo,
+            // is_weighable: 1 si el producto se pesa en balanza, 0 si no
+            is_weighable: payload.is_weighable ? 1 : 0
           })
           if (isCombo) {
             db.prepare('DELETE FROM product_bundles WHERE combo_id = ?').run(payload.id)
@@ -62,7 +64,7 @@ export function registerProductHandlers() {
       const id = uuidv4()
       const insertProduct = db.transaction(() => {
         db.prepare(
-          'INSERT INTO products (id, category_id, barcode, name, description, unit_type, price_usd, stock, min_stock, status, is_combo) VALUES (@id, @category_id, @barcode, @name, @description, @unit_type, @price_usd, @stock, @min_stock, @status, @is_combo)'
+          'INSERT INTO products (id, category_id, barcode, name, description, unit_type, price_usd, stock, min_stock, status, is_combo, is_weighable) VALUES (@id, @category_id, @barcode, @name, @description, @unit_type, @price_usd, @stock, @min_stock, @status, @is_combo, @is_weighable)'
         ).run({
           id,
           category_id: payload.category_id,
@@ -74,7 +76,9 @@ export function registerProductHandlers() {
           stock: isCombo ? 0 : (payload.stock ?? 0),
           min_stock: payload.min_stock ?? 5,
           status: payload.status ?? 'active',
-          is_combo: isCombo
+          is_combo: isCombo,
+          // is_weighable: 1 si el producto se pesa en balanza, 0 si no
+          is_weighable: payload.is_weighable ? 1 : 0
         })
         if (isCombo) saveBundleComponents(db, id, payload.components)
       })

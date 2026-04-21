@@ -1,5 +1,95 @@
 ﻿# NEXA POS
 
+## `feat(task-14)` — Serial Port Integration for Digital Scales & POS Weighable Logic
+
+### Objetivo
+Integracion de balanza digital via puerto serie COM para productos pesables, con modal de captura de peso en el POS y panel de configuracion de hardware.
+
+### Dependencia nueva
+- `serialport@12` instalado como dependencia de produccion
+
+### Archivos
+- `src/main/db/databaseManager.js` (migracion incremental: is_weighable en products)
+- `src/main/ipc/productHandlers.js` (save-product maneja is_weighable)
+- `src/main/ipc/hardwareHandlers.js` (nuevo: 5 handlers + parseWeight exportada)
+- `src/main/index.js` (registra registerHardwareHandlers, cierra puerto en before-quit)
+- `src/preload/index.js` (expone 7 metodos de hardware + onWeightUpdate + onScaleError)
+- `src/renderer/src/components/pos/WeightModal.jsx` (nuevo)
+- `src/renderer/src/components/pos/SalesTerminal.jsx` (integra WeightModal)
+- `src/renderer/src/components/admin/SettingsView.jsx` (nuevo)
+- `src/renderer/src/components/Dashboard.jsx` (tab Hardware para admins)
+- `tests/main/ipc/hardwareHandlers.test.js` (nuevo, 17 tests)
+
+### Cambios
+
+**Migracion incremental**
+- products: agrega is_weighable INTEGER DEFAULT 0
+- productHandlers: INSERT y UPDATE incluyen is_weighable
+
+**hardwareHandlers.js — 5 handlers**
+- hardware:get-ports: lista puertos COM via SerialPort.list()
+- hardware:connect-scale: abre puerto, configura ReadlineParser, emite scale:weight-update al renderer
+- hardware:disconnect-scale: cierra el puerto de forma segura
+- hardware:get-scale-status: retorna si hay balanza conectada y en que puerto
+- hardware:simulate-weight: emite peso aleatorio en ~1s para desarrollo sin hardware
+
+**parseWeight(raw)**
+- Soporta formatos: "1.250 kg", "0.500kg", "1250g", "1,500 kg", numero flotante sin unidad
+- Convierte gramos a kg automaticamente
+- Redondea a 3 decimales
+- Retorna null para strings vacios, no numericos o peso <= 0
+
+**WeightModal.jsx**
+- Se abre automaticamente cuando el cajero agrega un producto con is_weighable=1
+- Escucha scale:weight-update via window.api.onWeightUpdate
+- Muestra el peso en tiempo real con display grande
+- Calcula subtotal (peso x precio/kg) en tiempo real
+- Boton "Ingreso Manual" para cuando la balanza falla
+- Enter confirma, ESC cancela
+- onConfirm(weight) agrega el producto al carrito con quantity = peso en kg
+
+**SalesTerminal.jsx**
+- handleAddProduct verifica is_weighable antes de agregar al carrito
+- Si is_weighable=1: abre WeightModal en lugar de agregar directamente
+
+**SettingsView.jsx**
+- Dropdown de puertos COM disponibles con boton de actualizar
+- Selector de baudRate (1200 a 115200, default 9600)
+- Boton Conectar / Desconectar balanza
+- Guarda puerto y baudRate preferidos en localStorage para auto-conectar
+- Display del ultimo peso recibido en tiempo real
+- Boton de simulacion para desarrollo sin hardware fisico
+
+### Tests (17 nuevos — Total acumulado: 352)
+
+**parseWeight (14)**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Formato "1.250 kg" | OK |
+| 2 | Formato "0.500kg" | OK |
+| 3 | Numero flotante sin unidad | OK |
+| 4 | Coma decimal europea "1,500 kg" | OK |
+| 5 | Gramos enteros "1250g" → 1.25 kg | OK |
+| 6 | "50g" → 0.05 kg | OK |
+| 7 | Ignora \r\n | OK |
+| 8 | String vacio → null | OK |
+| 9 | null/undefined → null | OK |
+| 10 | Texto no numerico → null | OK |
+| 11 | Peso cero → null | OK |
+| 12 | Redondeo a 3 decimales | OK |
+| 13 | Peso grande 25 kg | OK |
+| 14 | "100g" → 0.1 kg | OK |
+
+**SerialPort.list mock (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 15 | Retorna lista de puertos disponibles | OK |
+| 16 | Retorna array vacio si no hay puertos | OK |
+| 17 | Propaga error si list() falla | OK |
+
+---
+
+
 ## `231adce` — feat(crm): add phone and balance status filters to customer list
 
 ### Objetivo

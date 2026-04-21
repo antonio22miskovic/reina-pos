@@ -14,6 +14,7 @@ import { registerInventoryHandlers } from './ipc/inventoryHandlers'
 import { registerSaleHandlers } from './ipc/saleHandlers'
 import { registerAnalyticsHandlers } from './ipc/analyticsHandlers'
 import { registerCustomerHandlers } from './ipc/customerHandlers'
+import { registerHardwareHandlers, closeScalePort } from './ipc/hardwareHandlers'
 
 function createWindow() {
   // Crea la ventana principal del navegador
@@ -115,7 +116,13 @@ app.whenReady().then(() => {
   // Task 9 CRM: Registra los handlers IPC de clientes
   registerCustomerHandlers()
 
+  // Task 14: Registra los handlers IPC de hardware (balanza serial)
+  // Se pasa mainWindow para poder emitir eventos scale:weight-update al renderer
   createWindow()
+
+  // Registra hardware handlers después de crear la ventana para tener la referencia
+  const mainWindow = BrowserWindow.getAllWindows()[0]
+  registerHardwareHandlers(mainWindow)
 
   // En macOS es común recrear la ventana al hacer clic en el ícono del dock
   app.on('activate', function () {
@@ -133,4 +140,6 @@ app.on('window-all-closed', () => {
 // Cierra la conexión SQLite de forma limpia antes de que el proceso termine
 app.on('before-quit', () => {
   databaseManager.close()
+  // Cierra el puerto serie de la balanza si estaba abierto
+  closeScalePort()
 })
