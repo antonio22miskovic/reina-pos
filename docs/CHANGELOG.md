@@ -1,5 +1,57 @@
 ﻿# NEXA POS
 
+## `6c0790b` — fix(pos): is_weighable en búsqueda, toggle en formulario, etiqueta de unidad en carrito
+
+### Problema
+El producto "molida" (y cualquier producto pesable) no abría el modal de peso al agregarlo al POS, y el carrito mostraba "c/u" para todos los productos sin importar la unidad.
+
+### Causa raíz (3 bugs)
+1. `sales:search-products` no incluía `is_weighable` en el SELECT → llegaba `undefined` al renderer → `if (product.is_weighable)` nunca era `true`
+2. El formulario de Inventario → Productos no tenía el toggle de `is_weighable` → los productos existentes no podían activarse como pesables
+3. El carrito siempre mostraba `c/u` sin verificar el tipo de unidad del producto
+
+### Archivos
+- `src/main/ipc/saleHandlers.js`
+- `src/renderer/src/components/pos/SalesTerminal.jsx`
+- `src/renderer/src/components/inventory/ProductManager.jsx`
+
+### Cambios
+- `search-products`: agrega `p.is_weighable` al SELECT
+- `ProductManager.jsx`: agrega toggle "⚖️ Se vende por peso?" en el formulario (fondo ámbar), badge `⚖️ kg` en la tabla, `is_weighable` en `EMPTY_FORM`, `handleEdit` y `handleSubmit`
+- `SalesTerminal.jsx`: carrito muestra `/kg` si `is_weighable=1` y reemplaza botones +/- por el peso en formato `1.250 kg` (no tiene sentido sumar unidades a un producto pesable)
+- `SalesTerminal.jsx`: badge `⚖️ kg` en los resultados de búsqueda para productos pesables
+
+---
+
+## `e805099` — fix(pos): weight modal adapts to scale connection state
+
+### Problema
+El WeightModal siempre mostraba "Esperando balanza..." aunque no hubiera balanza conectada, bloqueando al cajero.
+
+### Archivos
+- `src/renderer/src/components/pos/WeightModal.jsx`
+- `src/renderer/src/components/pos/SalesTerminal.jsx`
+
+### Cambios
+
+**SalesTerminal.jsx**
+- `handleAddProduct` llama `getScaleStatus()` antes de abrir el modal
+- Pasa `scaleConnected` como prop al `WeightModal`
+
+**WeightModal.jsx — reescrito con dos modos**
+
+| Estado | Comportamiento |
+|---|---|
+| `scaleConnected=false` | Abre directamente en modo manual con input enfocado. Sin spinner. |
+| `scaleConnected=true` | Muestra spinner "Esperando balanza...". El cajero NO puede confirmar sin peso del hardware. Cuando llega el peso, aparece en input editable. Botón "Ingreso Manual (balanza no responde)" como fallback. |
+
+- Botón de confirmar muestra el peso en tiempo real: `"Confirmar 1.250 kg (Enter)"`
+- Badge de estado de balanza en el header del modal (verde/gris)
+- Input editable cuando llega el peso de la balanza (por si necesita corrección)
+
+---
+
+
 ## `feat(task-14)` — Serial Port Integration for Digital Scales & POS Weighable Logic
 
 ### Objetivo
