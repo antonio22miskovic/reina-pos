@@ -4,6 +4,7 @@ import { useAppStore } from '../../store/appStore'
 import { useCartStore } from '../../store/cartStore'
 import { formatUSD, formatVES } from '../../utils/currency'
 import PaymentModal from './PaymentModal'
+import CustomerHeader from './CustomerHeader'
 
 /**
  * Terminal de ventas del POS.
@@ -18,6 +19,8 @@ export default function SalesTerminal() {
   const currentRate = useAppStore((s) => s.currentRate)
   const activeShift = useAppStore((s) => s.activeShift)
   const currentUser = useAppStore((s) => s.currentUser)
+  const activeCustomer = useAppStore((s) => s.activeCustomer)
+  const setActiveCustomer = useAppStore((s) => s.setActiveCustomer)
   const { cart, addToCart, updateQuantity, removeFromCart, clearCart } = useCartStore()
 
   const [query, setQuery] = useState('')
@@ -202,6 +205,8 @@ export default function SalesTerminal() {
 
       {/* ── Panel derecho: carrito y totales ── */}
       <div className="flex flex-col w-1/2 min-h-0">
+        {/* Identificación de cliente */}
+        <CustomerHeader />
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-white font-semibold text-sm">
             Carrito{' '}
@@ -316,10 +321,12 @@ export default function SalesTerminal() {
           exchangeRate={currentRate.rate}
           shiftId={activeShift?.id}
           userId={currentUser?.id}
+          customerId={activeCustomer?.id ?? null}
           cart={cart}
           onSuccess={() => {
-            // Limpia el carrito, cierra el modal y devuelve el foco al buscador
+            // Limpia el carrito, el cliente activo, cierra el modal y devuelve el foco al buscador
             clearCart()
+            setActiveCustomer(null)
             setPaymentModalOpen(false)
             searchRef.current?.focus()
           }}

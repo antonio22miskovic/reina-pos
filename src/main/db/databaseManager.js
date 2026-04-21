@@ -170,6 +170,38 @@ class DatabaseManager {
       if (!salesNames.includes('annulled_at')) {
         this._db.exec('ALTER TABLE sales ADD COLUMN annulled_at TEXT')
       }
+
+      // Migración Task 9 (CRM): extiende customers con campos adicionales y
+      // agrega is_credit a sales para soporte de ventas a crédito.
+      const custColumns = this._db.pragma('table_info(customers)')
+      const custNames = custColumns.map((c) => c.name)
+      // Agrega tax_id como alias de identification_number si no existe
+      if (!custNames.includes('tax_id')) {
+        this._db.exec('ALTER TABLE customers ADD COLUMN tax_id TEXT')
+        // Copia los valores existentes de identification_number a tax_id
+        this._db.exec('UPDATE customers SET tax_id = identification_number')
+      }
+      if (!custNames.includes('phone')) {
+        this._db.exec('ALTER TABLE customers ADD COLUMN phone TEXT')
+      }
+      if (!custNames.includes('email')) {
+        this._db.exec('ALTER TABLE customers ADD COLUMN email TEXT')
+      }
+      if (!custNames.includes('balance')) {
+        this._db.exec('ALTER TABLE customers ADD COLUMN balance REAL NOT NULL DEFAULT 0')
+      }
+      if (!custNames.includes('created_at')) {
+        this._db.exec('ALTER TABLE customers ADD COLUMN created_at TEXT')
+      }
+      // Agrega is_credit a sales para marcar ventas a crédito
+      const salesCols2 = this._db.pragma('table_info(sales)')
+      const salesNames2 = salesCols2.map((c) => c.name)
+      if (!salesNames2.includes('is_credit')) {
+        this._db.exec('ALTER TABLE sales ADD COLUMN is_credit INTEGER NOT NULL DEFAULT 0')
+      }
+      if (!salesNames2.includes('credit_amount_usd')) {
+        this._db.exec('ALTER TABLE sales ADD COLUMN credit_amount_usd REAL NOT NULL DEFAULT 0')
+      }
     })
 
     migrate()

@@ -46,8 +46,10 @@ export function registerSaleHandlers() {
         // 1. Inserta la cabecera de la venta con snapshot de tasa de cambio
         db.prepare(
           `
-          INSERT INTO sales (id, user_id, shift_id, customer_id, total_usd, exchange_rate, total_bs, created_at)
-          VALUES (@id, @user_id, @shift_id, @customer_id, @total_usd, @exchange_rate, @total_bs, @created_at)
+          INSERT INTO sales (id, user_id, shift_id, customer_id, total_usd, exchange_rate,
+                             total_bs, is_credit, credit_amount_usd, created_at)
+          VALUES (@id, @user_id, @shift_id, @customer_id, @total_usd, @exchange_rate,
+                  @total_bs, @is_credit, @credit_amount_usd, @created_at)
         `
         ).run({
           id: saleId,
@@ -58,8 +60,18 @@ export function registerSaleHandlers() {
           // Snapshot de la tasa: congela el valor histórico de esta factura
           exchange_rate: payload.exchangeRate,
           total_bs: payload.totalVes,
+          is_credit: payload.isCredit ? 1 : 0,
+          credit_amount_usd: payload.creditAmountUsd ?? 0,
           created_at: now
         })
+
+        // Si es venta a crédito, aumenta el balance del cliente
+        if (payload.isCredit && payload.customerId && payload.creditAmountUsd > 0) {
+          const creditRounded = Math.round(payload.creditAmountUsd * 100) / 100
+          db.prepare(
+            'UPDATE customers SET balance = ROUND(balance + ?, 2) WHERE id = ?'
+          ).run(creditRounded, payload.customerId)
+        }
 
         // 2. Inserta los pagos (soporta pagos mixtos)
         for (const payment of payload.payments) {

@@ -9,6 +9,7 @@ import CloseShiftView from './shifts/CloseShiftView'
 import ShiftSummary from './shifts/ShiftSummary'
 import SalesHistory from './admin/SalesHistory'
 import DashboardHome from './admin/DashboardHome'
+import CustomerManagement from './admin/CustomerManagement'
 import SalesTerminal from './pos/SalesTerminal'
 import { useAppStore } from '../store/appStore'
 
@@ -81,6 +82,11 @@ export default function Dashboard() {
             📋 Historial
           </NavButton>
         )}
+        {currentUser?.role === 'admin' && (
+          <NavButton active={section === 'customers'} onClick={() => setSection('customers')}>
+            👥 Clientes
+          </NavButton>
+        )}
       </nav>
 
       {/* El POS ocupa toda la altura disponible */}
@@ -95,6 +101,7 @@ export default function Dashboard() {
       {section === 'inventory' && <CategoryManager />}
       {section === 'products' && <ProductManager />}
       {section === 'history' && <SalesHistory />}
+      {section === 'customers' && <CustomerManagement />}
     </Layout>
   )
 }

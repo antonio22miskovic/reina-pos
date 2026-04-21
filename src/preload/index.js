@@ -213,6 +213,38 @@ const api = {
    */
   annulSale: (payload) => ipcRenderer.invoke('sales:annul-sale', payload),
 
+  // ── Task 9: CRM de clientes ───────────────────────────────────────────────
+
+  /**
+   * Busca un cliente por Cédula/RIF. Retorna el cliente o null.
+   * @param {{ taxId: string }} payload
+   */
+  getCustomerByTaxId: (payload) => ipcRenderer.invoke('customers:get-by-tax-id', payload),
+
+  /**
+   * Lista clientes paginados con filtros por nombre y taxId.
+   * @param {{ page?, pageSize?, filters?: { name?, taxId? } }} payload
+   */
+  listCustomers: (payload) => ipcRenderer.invoke('customers:list', payload),
+
+  /**
+   * Crea o actualiza un cliente por taxId (upsert).
+   * @param {{ taxId, name, phone?, email? }} payload
+   */
+  upsertCustomer: (payload) => ipcRenderer.invoke('customers:upsert', payload),
+
+  /**
+   * Retorna las ventas asociadas a un cliente (estado de cuenta).
+   * @param {{ customerId: string }} payload
+   */
+  getCustomerSales: (payload) => ipcRenderer.invoke('customers:get-sales', payload),
+
+  /**
+   * Registra un pago al saldo pendiente de un cliente.
+   * @param {{ customerId: string, amountUsd: number }} payload
+   */
+  payCustomerBalance: (payload) => ipcRenderer.invoke('customers:pay-balance', payload),
+
   // ── Tarea 9: Analíticas del dashboard ────────────────────────────────────
 
   /**

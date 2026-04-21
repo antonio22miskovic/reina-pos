@@ -13,6 +13,7 @@ import { registerShiftHandlers } from './ipc/shiftHandlers'
 import { registerInventoryHandlers } from './ipc/inventoryHandlers'
 import { registerSaleHandlers } from './ipc/saleHandlers'
 import { registerAnalyticsHandlers } from './ipc/analyticsHandlers'
+import { registerCustomerHandlers } from './ipc/customerHandlers'
 
 function createWindow() {
   // Crea la ventana principal del navegador
@@ -110,6 +111,9 @@ app.whenReady().then(() => {
 
   // Tarea 9: Registra los handlers IPC de analíticas del dashboard
   registerAnalyticsHandlers()
+
+  // Task 9 CRM: Registra los handlers IPC de clientes
+  registerCustomerHandlers()
 
   createWindow()
 

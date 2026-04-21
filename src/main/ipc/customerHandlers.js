@@ -1,0 +1,267 @@
+import { ipcMain } from 'electron'
+import { v4 as uuidv4 } from 'uuid'
+import { databaseManager } from '../db/databaseManager'
+
+/**
+ * Registra todos los handlers IPC para la gestión de clientes (CRM).
+ * Debe llamarse una sola vez desde el proceso principal.
+ */
+export function registerCustomerHandlers() {
+  // -------------------------------------------------------------------------
+  // customers:get-by-tax-id
+  // Busca un cliente por su cédula/RIF (tax_id).
+  // Retorna el cliente con su saldo actual o null si no existe.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('customers:get-by-tax-id', (_event, payload) => {
+    if (!payload || typeof payload.taxId !== 'string' || !payload.taxId.trim()) {
+      return { success: false, error: 'El taxId es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+      const normalized = payload.taxId.trim().toUpperCase()
+
+      const customer = db
+        .prepare(
+          `SELECT id, tax_id, full_name AS name, phone, email,
+                  ROUND(balance, 2) AS balance, created_at
+           FROM customers
+           WHERE tax_id = ? OR identification_number = ?`
+        )
+        .get(normalized, normalized)
+
+      return { success: true, data: customer ?? null }
+    } catch (error) {
+      console.error('[customers:get-by-tax-id] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // customers:list
+  // Retorna clientes paginados con filtros por nombre y tax_id.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('customers:list', (_event, payload) => {
+    const page     = Math.max(1, payload?.page ?? 1)
+    const pageSize = Math.min(Math.max(1, payload?.pageSize ?? 20), 100)
+    const offset   = (page - 1) * pageSize
+    const filters  = payload?.filters ?? {}
+
+    try {
+      const db = databaseManager.getDb()
+
+      const conditions = []
+      const params = []
+
+      if (filters.name && filters.name.trim()) {
+        conditions.push('full_name LIKE ? COLLATE NOCASE')
+        params.push(`%${filters.name.trim()}%`)
+      }
+      if (filters.taxId && filters.taxId.trim()) {
+        conditions.push('(tax_id LIKE ? OR identification_number LIKE ?)')
+        params.push(`%${filters.taxId.trim()}%`, `%${filters.taxId.trim()}%`)
+      }
+
+      const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+
+      const { total } = db
+        .prepare(`SELECT COUNT(*) AS total FROM customers ${where}`)
+        .get(...params)
+
+      const customers = db
+        .prepare(
+          `SELECT id, tax_id, identification_number, full_name AS name,
+                  phone, email, ROUND(balance, 2) AS balance, created_at
+           FROM customers
+           ${where}
+           ORDER BY full_name ASC
+           LIMIT ? OFFSET ?`
+        )
+        .all(...params, pageSize, offset)
+
+      return { success: true, data: { customers, total, page, pageSize } }
+    } catch (error) {
+      console.error('[customers:list] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // customers:upsert
+  // Crea un cliente nuevo o actualiza uno existente por tax_id.
+  // Si el cliente ya existe (mismo tax_id), actualiza nombre, teléfono y email.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('customers:upsert', (_event, payload) => {
+    const err = validateCustomerPayload(payload)
+    if (err) return { success: false, error: err }
+
+    try {
+      const db = databaseManager.getDb()
+      const normalized = payload.taxId.trim().toUpperCase()
+      const now = new Date().toISOString()
+
+      // Busca si ya existe por tax_id o identification_number
+      const existing = db
+        .prepare('SELECT id FROM customers WHERE tax_id = ? OR identification_number = ?')
+        .get(normalized, normalized)
+
+      if (existing) {
+        // Actualiza los campos editables sin tocar el balance
+        db.prepare(
+          `UPDATE customers
+           SET full_name = ?, phone = ?, email = ?, tax_id = ?
+           WHERE id = ?`
+        ).run(
+          payload.name.trim(),
+          payload.phone?.trim() ?? null,
+          payload.email?.trim() ?? null,
+          normalized,
+          existing.id
+        )
+
+        const updated = db
+          .prepare(
+            `SELECT id, tax_id, full_name AS name, phone, email,
+                    ROUND(balance, 2) AS balance, created_at
+             FROM customers WHERE id = ?`
+          )
+          .get(existing.id)
+
+        return { success: true, data: updated }
+      }
+
+      // Crea el cliente nuevo
+      const id = uuidv4()
+      db.prepare(
+        `INSERT INTO customers
+           (id, identification_number, tax_id, full_name, phone, email, balance, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?)`
+      ).run(
+        id,
+        normalized,
+        normalized,
+        payload.name.trim(),
+        payload.phone?.trim() ?? null,
+        payload.email?.trim() ?? null,
+        now
+      )
+
+      return {
+        success: true,
+        data: {
+          id,
+          tax_id: normalized,
+          name: payload.name.trim(),
+          phone: payload.phone?.trim() ?? null,
+          email: payload.email?.trim() ?? null,
+          balance: 0,
+          created_at: now
+        }
+      }
+    } catch (error) {
+      // Captura violación de UNIQUE en identification_number
+      if (error.message?.includes('UNIQUE')) {
+        return { success: false, error: 'Ya existe un cliente con esa Cédula/RIF.' }
+      }
+      console.error('[customers:upsert] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // customers:get-sales
+  // Retorna las ventas asociadas a un cliente (estado de cuenta).
+  // -------------------------------------------------------------------------
+  ipcMain.handle('customers:get-sales', (_event, payload) => {
+    if (!payload || typeof payload.customerId !== 'string' || !payload.customerId.trim()) {
+      return { success: false, error: 'El customerId es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+
+      const sales = db
+        .prepare(
+          `SELECT s.id, s.total_usd, s.total_bs, s.is_credit,
+                  s.credit_amount_usd, s.status, s.created_at,
+                  u.username AS cashier_name
+           FROM sales s
+           JOIN users u ON u.id = s.user_id
+           WHERE s.customer_id = ?
+           ORDER BY s.created_at DESC
+           LIMIT 50`
+        )
+        .all(payload.customerId)
+
+      // Saldo pendiente total del cliente
+      const customer = db
+        .prepare('SELECT full_name AS name, ROUND(balance, 2) AS balance FROM customers WHERE id = ?')
+        .get(payload.customerId)
+
+      return { success: true, data: { customer, sales } }
+    } catch (error) {
+      console.error('[customers:get-sales] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // customers:pay-balance
+  // Registra un pago parcial o total del saldo pendiente de un cliente.
+  // Reduce el balance en transacción atómica.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('customers:pay-balance', (_event, payload) => {
+    if (!payload || typeof payload.customerId !== 'string' || !payload.customerId.trim()) {
+      return { success: false, error: 'El customerId es requerido.' }
+    }
+    if (typeof payload.amountUsd !== 'number' || payload.amountUsd <= 0) {
+      return { success: false, error: 'El monto debe ser mayor que cero.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+
+      const customer = db
+        .prepare('SELECT id, balance FROM customers WHERE id = ?')
+        .get(payload.customerId)
+
+      if (!customer) return { success: false, error: 'Cliente no encontrado.' }
+
+      const newBalance = Math.round((customer.balance - payload.amountUsd) * 100) / 100
+
+      db.prepare('UPDATE customers SET balance = ? WHERE id = ?').run(
+        newBalance,
+        payload.customerId
+      )
+
+      return { success: true, data: { customerId: payload.customerId, newBalance } }
+    } catch (error) {
+      console.error('[customers:pay-balance] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+}
+
+// ─── Utilidades exportadas ────────────────────────────────────────────────────
+
+/**
+ * Valida el payload de customers:upsert.
+ * @param {unknown} payload
+ * @returns {string|null}
+ */
+export function validateCustomerPayload(payload) {
+  if (!payload || typeof payload !== 'object') return 'El payload es inválido.'
+  if (typeof payload.taxId !== 'string' || !payload.taxId.trim()) {
+    return 'La Cédula/RIF es requerida.'
+  }
+  if (typeof payload.name !== 'string' || !payload.name.trim()) {
+    return 'El nombre del cliente es requerido.'
+  }
+  if (payload.email && typeof payload.email === 'string' && payload.email.trim()) {
+    // Validación básica de formato de email
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email.trim())) {
+      return 'El formato del email no es válido.'
+    }
+  }
+  return null
+}

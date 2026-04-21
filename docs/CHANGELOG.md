@@ -1,5 +1,92 @@
 ﻿# NEXA POS
 
+## `feat(task-9-crm)` — Customer CRM & Credit Sales System
+
+### Objetivo
+Registro de clientes en tiempo real en el POS, ventas a credito con balance acumulado y gestion administrativa de clientes.
+
+### Archivos
+- `src/main/db/databaseManager.js` (migracion incremental: tax_id, phone, email, balance, created_at en customers; is_credit, credit_amount_usd en sales)
+- `src/main/ipc/customerHandlers.js` (nuevo: 5 handlers)
+- `src/main/ipc/saleHandlers.js` (process-sale soporta isCredit y creditAmountUsd)
+- `src/main/index.js` (registra registerCustomerHandlers)
+- `src/preload/index.js` (expone 5 metodos de clientes)
+- `src/renderer/src/store/appStore.js` (agrega activeCustomer y setActiveCustomer)
+- `src/renderer/src/components/pos/CustomerHeader.jsx` (nuevo)
+- `src/renderer/src/components/pos/SalesTerminal.jsx` (integra CustomerHeader, pasa customerId al PaymentModal)
+- `src/renderer/src/components/pos/PaymentModal.jsx` (logica de credito, prop customerId)
+- `src/renderer/src/components/admin/CustomerManagement.jsx` (nuevo)
+- `src/renderer/src/components/Dashboard.jsx` (tab Clientes para admins)
+- `tests/main/ipc/customerHandlers.test.js` (nuevo, 13 tests)
+
+### Cambios
+
+**Migracion incremental**
+- customers: agrega tax_id, phone, email, balance (DEFAULT 0), created_at
+- sales: agrega is_credit (DEFAULT 0), credit_amount_usd (DEFAULT 0)
+
+**customerHandlers.js — 5 handlers**
+- customers:get-by-tax-id: busca por tax_id o identification_number, normaliza a mayusculas
+- customers:list: paginado con filtros por name y taxId
+- customers:upsert: crea o actualiza por tax_id (upsert), valida email
+- customers:get-sales: estado de cuenta con ultimas 50 facturas
+- customers:pay-balance: reduce el balance del cliente en transaccion atomica
+
+**sales:process-sale actualizado**
+- Acepta isCredit y creditAmountUsd en el payload
+- Si isCredit=true y hay customerId, aumenta balance del cliente en la misma transaccion
+
+**CustomerHeader.jsx**
+- Input de Cedula/RIF sobre el carrito del POS
+- onBlur/Enter llama customers:get-by-tax-id
+- Si existe: muestra nombre, cedula y saldo pendiente (rojo si debe)
+- Si no existe: formulario de registro rapido (nombre + telefono)
+- customerId queda en appStore.activeCustomer
+
+**PaymentModal.jsx**
+- Nueva prop customerId
+- Si hay saldo pendiente y hay cliente: muestra input de credito con boton "Todo"
+- Si no hay cliente: mensaje "Identifique al cliente para dar crédito"
+- isPaidWithCredit: la venta se habilita si el pago + credito cubre el total
+
+**CustomerManagement.jsx**
+- Tabla paginada con Pagination.jsx
+- Filtros por nombre y Cedula/RIF
+- Columna de saldo pendiente (rojo si debe, verde si al dia)
+- Boton "Estado de Cuenta": modal con historial de facturas
+- Boton "Editar": modal para actualizar nombre, telefono, email
+- Boton "Abonar": modal para registrar pago parcial o total del saldo
+
+### Tests (13 nuevos — Total acumulado: 335)
+
+**validateCustomerPayload (6)**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Acepta payload valido | OK |
+| 2 | Rechaza taxId vacio | OK |
+| 3 | Rechaza nombre vacio | OK |
+| 4 | Rechaza payload null | OK |
+| 5 | Rechaza email con formato invalido | OK |
+| 6 | Acepta email con formato valido | OK |
+
+**Unicidad de Cedula/RIF (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 7 | No permite dos clientes con el mismo tax_id | OK |
+| 8 | Upsert actualiza en lugar de crear duplicado | OK |
+| 9 | Normaliza tax_id a mayusculas | OK |
+
+**Asociacion de venta a cliente (4)**
+| # | Caso | Estado |
+|---|---|---|
+| 10 | La venta se asocia correctamente al customer_id | OK |
+| 11 | Venta a credito aumenta el balance del cliente | OK |
+| 12 | Pagar el saldo reduce el balance correctamente | OK |
+| 13 | Venta sin cliente tiene customer_id NULL | OK |
+
+---
+
+
 ## `feat(task-9)` — Admin Analytics Dashboard & Low Stock Alerts
 
 ### Objetivo

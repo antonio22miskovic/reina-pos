@@ -24,6 +24,9 @@ export const useAppStore = create((set, get) => ({
   // Turno de caja activo; null si no hay turno abierto
   activeShift: null,
 
+  // Cliente identificado en el POS actualmente; null si no hay cliente seleccionado
+  activeCustomer: null,
+
   // Cambia la vista activa
   setView: (view) => set({ view }),
 
@@ -31,13 +34,16 @@ export const useAppStore = create((set, get) => ({
   login: (user) => set({ currentUser: user, view: 'dashboard' }),
 
   // Limpia la sesión, el turno activo y regresa al login
-  logout: () => set({ currentUser: null, activeShift: null, view: 'login' }),
+  logout: () => set({ currentUser: null, activeShift: null, activeCustomer: null, view: 'login' }),
 
   // Actualiza la tasa de cambio en el store
   setCurrentRate: (rateData) => set({ currentRate: rateData }),
 
   // Actualiza el turno activo en el store
   setActiveShift: (shift) => set({ activeShift: shift }),
+
+  // Establece o limpia el cliente activo en el POS
+  setActiveCustomer: (customer) => set({ activeCustomer: customer }),
 
   /**
    * Carga la tasa de cambio actual desde el proceso principal via IPC.

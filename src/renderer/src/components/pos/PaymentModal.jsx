@@ -28,6 +28,7 @@ export default function PaymentModal({
   exchangeRate,
   shiftId,
   userId,
+  customerId,
   cart,
   onSuccess,
   onClose
@@ -42,6 +43,9 @@ export default function PaymentModal({
     pagoMovilRef: '',
     posRef: ''
   })
+
+  // Monto que el cliente pagará a crédito (solo si hay customerId)
+  const [creditUsd, setCreditUsd] = useState(0)
 
   const [isProcessing, setIsProcessing] = useState(false)
   const [saleError, setSaleError] = useState(null)
@@ -71,6 +75,10 @@ export default function PaymentModal({
   // Monto que falta por pagar (para los botones de auto-fill)
   const faltaUsd = summary.differenceUsd < 0 ? Math.round(Math.abs(summary.differenceUsd) * 100) / 100 : 0
   const faltaVes = faltaUsd > 0 ? Math.round(usdToVes(faltaUsd, exchangeRate) * 100) / 100 : 0
+
+  // La venta está pagada si el summary lo dice O si el crédito cubre exactamente lo que falta
+  const creditCoversRest = customerId && creditUsd > 0 && Math.round(creditUsd * 100) / 100 >= faltaUsd && faltaUsd > 0
+  const isPaidWithCredit = summary.isPaid || creditCoversRest
 
   // Actualiza un campo de texto plano (USD, refs)
   function handleChange(field, value) {
@@ -116,6 +124,9 @@ export default function PaymentModal({
         priceUsd: item.price_usd
       }))
 
+      // Determina si hay monto a crédito (diferencia negativa cubierta por crédito)
+      const effectiveCreditUsd = creditUsd > 0 ? Math.round(creditUsd * 100) / 100 : 0
+
       const res = await window.api.processSale({
         items,
         payments,
@@ -123,7 +134,10 @@ export default function PaymentModal({
         totalVes: subtotalVes,
         exchangeRate,
         userId,
-        shiftId
+        shiftId,
+        customerId: customerId ?? null,
+        isCredit: effectiveCreditUsd > 0,
+        creditAmountUsd: effectiveCreditUsd
       })
 
       if (!res.success) {
@@ -272,12 +286,54 @@ export default function PaymentModal({
           </div>
 
           {!summary.isPaid ? (
-            <div className="flex items-center justify-between bg-red-950/50 border border-red-800/50 rounded-xl px-4 py-3">
-              <span className="text-red-400 font-semibold text-sm">Falta por Pagar</span>
-              <div className="text-right">
-                <p className="text-red-300 font-mono font-bold text-lg">{formatUSD(amountDue)}</p>
-                <p className="text-red-400/70 font-mono text-xs">{formatVES(amountDueVes)}</p>
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between bg-red-950/50 border border-red-800/50 rounded-xl px-4 py-3">
+                <span className="text-red-400 font-semibold text-sm">Falta por Pagar</span>
+                <div className="text-right">
+                  <p className="text-red-300 font-mono font-bold text-lg">{formatUSD(amountDue)}</p>
+                  <p className="text-red-400/70 font-mono text-xs">{formatVES(amountDueVes)}</p>
+                </div>
               </div>
+
+              {/* Opción de crédito — solo si hay cliente identificado */}
+              {customerId ? (
+                <div className="flex items-center justify-between bg-indigo-950/40 border border-indigo-800/50 rounded-xl px-4 py-3">
+                  <div>
+                    <p className="text-indigo-300 text-sm font-semibold">Cargar a Crédito</p>
+                    <p className="text-indigo-400/70 text-xs">Se sumará al saldo del cliente</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-400 text-xs font-mono">$</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max={faltaUsd}
+                      step="0.01"
+                      value={creditUsd || ''}
+                      onChange={(e) => {
+                        const v = Math.min(parseFloat(e.target.value) || 0, faltaUsd)
+                        setCreditUsd(Math.round(v * 100) / 100)
+                      }}
+                      placeholder={faltaUsd.toFixed(2)}
+                      className="w-24 bg-slate-800 border border-indigo-700 rounded-lg px-2 py-1.5
+                        text-white text-xs font-mono text-right focus:outline-none focus:ring-1
+                        focus:ring-indigo-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setCreditUsd(faltaUsd)}
+                      className="px-2 py-1 rounded bg-indigo-700/50 hover:bg-indigo-600/60
+                        text-indigo-300 text-xs transition-colors"
+                    >
+                      Todo
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-slate-500 text-xs text-center py-1">
+                  Identifique al cliente para dar crédito
+                </p>
+              )}
             </div>
           ) : (
             <div className="flex items-center justify-between bg-emerald-950/50 border border-emerald-800/50 rounded-xl px-4 py-3">
@@ -302,7 +358,7 @@ export default function PaymentModal({
               className="flex-1 py-3 rounded-xl border border-slate-600 text-slate-300 hover:bg-slate-700 transition-colors text-sm disabled:opacity-40">
               Cancelar (ESC)
             </button>
-            <button onClick={handleConfirm} disabled={!summary.isPaid || isProcessing}
+            <button onClick={handleConfirm} disabled={!isPaidWithCredit || isProcessing}
               className="flex-[2] py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2">
               {isProcessing ? (
                 <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /><span>Procesando...</span></>
