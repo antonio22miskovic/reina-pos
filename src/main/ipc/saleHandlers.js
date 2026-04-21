@@ -212,13 +212,18 @@ export function registerSaleHandlers() {
     try {
       const db = databaseManager.getDb()
 
-      // Cabecera de la venta con nombre del cajero
+      // Cabecera de la venta con nombre del cajero y datos del cliente
       const sale = db
         .prepare(
           `SELECT s.id, s.total_usd, s.exchange_rate, s.total_bs, s.created_at,
-                  u.username AS cashier_name
+                  s.is_credit, s.credit_amount_usd, s.status,
+                  u.username AS cashier_name,
+                  c.full_name AS customer_name,
+                  c.tax_id AS customer_tax_id,
+                  c.identification_number AS customer_id_number
            FROM sales s
            JOIN users u ON u.id = s.user_id
+           LEFT JOIN customers c ON c.id = s.customer_id
            WHERE s.id = ?`
         )
         .get(payload.saleId)

@@ -123,7 +123,8 @@ const styles = {
  * Componente de ticket térmico.
  *
  * Props:
- *   sale     - { id, total_usd, total_bs, exchange_rate, created_at, cashier_name }
+ *   sale     - { id, total_usd, total_bs, exchange_rate, created_at, cashier_name,
+ *               customer_name?, customer_tax_id?, is_credit?, credit_amount_usd? }
  *   items    - [{ product_name, quantity, price_usd, total_usd }]
  *   payments - [{ method, amount_usd, amount_bs, reference_code }]
  *   businessName - Nombre del negocio (del store o config)
@@ -134,6 +135,10 @@ export default function ReceiptTemplate({ sale, items = [], payments = [], busin
 
   // Número de factura corto: primeros 8 chars del UUID
   const invoiceNum = sale.id ? sale.id.slice(0, 8).toUpperCase() : '--------'
+
+  // Nombre del cliente para mostrar en el ticket
+  const customerName = sale.customer_name || null
+  const customerTaxId = sale.customer_tax_id || sale.customer_id_number || null
 
   return (
     // El id "receipt-print-area" es el target del @media print en main.css
@@ -147,6 +152,18 @@ export default function ReceiptTemplate({ sale, items = [], payments = [], busin
         <div>Factura: #{invoiceNum}</div>
         <div>Cajero: {sale.cashier_name || '---'}</div>
       </div>
+
+      {/* ── Datos del cliente (si existe) ── */}
+      {customerName && (
+        <>
+          <div style={styles.divider} />
+          <div>
+            <div style={{ ...styles.bold, marginBottom: '2px' }}>Cliente:</div>
+            <div>{customerName}</div>
+            {customerTaxId && <div style={{ color: '#555', fontSize: '11px' }}>{customerTaxId}</div>}
+          </div>
+        </>
+      )}
 
       <div style={styles.divider} />
 
@@ -201,6 +218,20 @@ export default function ReceiptTemplate({ sale, items = [], payments = [], busin
           )}
         </div>
       ))}
+
+      {/* ── Crédito (si aplica) ── */}
+      {sale.is_credit === 1 && sale.credit_amount_usd > 0 && (
+        <>
+          <div style={styles.divider} />
+          <div style={{ ...styles.summaryRow, color: '#c00' }}>
+            <span style={styles.bold}>CRÉDITO PENDIENTE</span>
+            <span style={styles.bold}>{fmtUsd(sale.credit_amount_usd)}</span>
+          </div>
+          <div style={{ fontSize: '11px', color: '#c00', marginBottom: '2px' }}>
+            Monto cargado al saldo del cliente
+          </div>
+        </>
+      )}
 
       <div style={styles.divider} />
 
