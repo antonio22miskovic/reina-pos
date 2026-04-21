@@ -205,6 +205,10 @@ export default function SalesTerminal() {
                     <span className="text-xs px-1.5 py-0.5 rounded bg-indigo-900/50 text-indigo-300 border border-indigo-700">
                       Combo
                     </span>
+                  ) : product.is_weighable ? (
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-amber-900/50 text-amber-300 border border-amber-700">
+                      ⚖️ kg
+                    </span>
                   ) : (
                     <span className="text-slate-500 text-xs">Stock: {product.stock}</span>
                   )}
@@ -258,29 +262,38 @@ export default function SalesTerminal() {
                 <div className="flex-1 min-w-0">
                   <p className="text-white text-sm font-medium truncate">{item.name}</p>
                   <p className="text-slate-400 text-xs font-mono">
-                    {formatUSD(item.price_usd)} c/u
+                    {formatUSD(item.price_usd)} {item.is_weighable ? '/kg' : 'c/u'}
                   </p>
                 </div>
 
-                {/* Controles de cantidad */}
+                {/* Controles de cantidad — para pesables muestra el peso en kg */}
                 <div className="flex items-center gap-1 flex-shrink-0">
-                  <button
-                    onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                    className="w-7 h-7 rounded-lg bg-slate-700 hover:bg-slate-600 text-white
-                      text-sm font-bold transition-colors flex items-center justify-center"
-                  >
-                    −
-                  </button>
-                  <span className="w-8 text-center text-white text-sm font-mono font-semibold">
-                    {item.quantity}
-                  </span>
-                  <button
-                    onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                    className="w-7 h-7 rounded-lg bg-slate-700 hover:bg-slate-600 text-white
-                      text-sm font-bold transition-colors flex items-center justify-center"
-                  >
-                    +
-                  </button>
+                  {item.is_weighable ? (
+                    // Producto pesable: muestra el peso y botón para re-pesar
+                    <span className="text-white text-sm font-mono font-semibold px-2">
+                      {item.quantity.toFixed(3)} kg
+                    </span>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                        className="w-7 h-7 rounded-lg bg-slate-700 hover:bg-slate-600 text-white
+                          text-sm font-bold transition-colors flex items-center justify-center"
+                      >
+                        −
+                      </button>
+                      <span className="w-8 text-center text-white text-sm font-mono font-semibold">
+                        {item.quantity}
+                      </span>
+                      <button
+                        onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                        className="w-7 h-7 rounded-lg bg-slate-700 hover:bg-slate-600 text-white
+                          text-sm font-bold transition-colors flex items-center justify-center"
+                      >
+                        +
+                      </button>
+                    </>
+                  )}
                 </div>
 
                 {/* Subtotal del ítem */}

@@ -479,7 +479,8 @@ export function registerSaleHandlers() {
       const products = db
         .prepare(
           `
-        SELECT p.id, p.name, p.barcode, p.price_usd, p.stock, p.unit_type, p.is_combo,
+        SELECT p.id, p.name, p.barcode, p.price_usd, p.stock, p.unit_type,
+               p.is_combo, p.is_weighable,
                c.name AS category_name
         FROM products p
         LEFT JOIN categories c ON c.id = p.category_id
