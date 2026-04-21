@@ -17,8 +17,8 @@ export default function CustomerManagement() {
   const [loadError, setLoadError] = useState(null)
 
   // Filtros
-  const [filters, setFilters]       = useState({ name: '', taxId: '' })
-  const [applied, setApplied]       = useState({ name: '', taxId: '' })
+  const [filters, setFilters]       = useState({ name: '', taxId: '', phone: '', balanceStatus: 'all' })
+  const [applied, setApplied]       = useState({ name: '', taxId: '', phone: '', balanceStatus: 'all' })
 
   // Modal de estado de cuenta
   const [accountData, setAccountData]       = useState(null)
@@ -64,8 +64,8 @@ export default function CustomerManagement() {
   }
 
   function handleClear() {
-    setFilters({ name: '', taxId: '' })
-    setApplied({ name: '', taxId: '' })
+    setFilters({ name: '', taxId: '', phone: '', balanceStatus: 'all' })
+    setApplied({ name: '', taxId: '', phone: '', balanceStatus: 'all' })
     setPage(1)
   }
 
@@ -129,7 +129,9 @@ export default function CustomerManagement() {
     }
   }
 
-  const activeFilterCount = Object.values(applied).filter(Boolean).length
+  const activeFilterCount = Object.entries(applied).filter(
+    ([k, v]) => k === 'balanceStatus' ? v !== 'all' : v !== ''
+  ).length
 
   return (
     <div className="flex flex-col gap-4">
@@ -152,37 +154,88 @@ export default function CustomerManagement() {
       {/* Filtros */}
       <form
         onSubmit={handleApply}
-        className="bg-slate-800/60 border border-slate-700 rounded-xl p-4 flex flex-wrap gap-3 items-end"
+        className="bg-slate-800/60 border border-slate-700 rounded-xl p-4 flex flex-col gap-3"
       >
-        <div className="flex flex-col gap-1 flex-1 min-w-36">
-          <label className="text-xs text-slate-400 uppercase tracking-wider">Nombre</label>
-          <input
-            type="text"
-            value={filters.name}
-            onChange={(e) => setFilters((p) => ({ ...p, name: e.target.value }))}
-            placeholder="Buscar por nombre..."
-            className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white
-              text-xs placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-          />
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+
+          {/* Nombre */}
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-slate-400 uppercase tracking-wider">Nombre</label>
+            <input
+              type="text"
+              value={filters.name}
+              onChange={(e) => setFilters((p) => ({ ...p, name: e.target.value }))}
+              placeholder="Buscar por nombre..."
+              className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white
+                text-xs placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            />
+          </div>
+
+          {/* Cédula / RIF */}
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-slate-400 uppercase tracking-wider">Cédula / RIF</label>
+            <input
+              type="text"
+              value={filters.taxId}
+              onChange={(e) => setFilters((p) => ({ ...p, taxId: e.target.value }))}
+              placeholder="V-12345678..."
+              className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white
+                text-xs placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
+            />
+          </div>
+
+          {/* Teléfono */}
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-slate-400 uppercase tracking-wider">Teléfono</label>
+            <input
+              type="text"
+              value={filters.phone}
+              onChange={(e) => setFilters((p) => ({ ...p, phone: e.target.value }))}
+              placeholder="0414-..."
+              className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white
+                text-xs placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            />
+          </div>
+
+          {/* Estado de saldo — selector visual con 3 opciones */}
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-slate-400 uppercase tracking-wider">Estado de Cuenta</label>
+            <div className="flex rounded-lg overflow-hidden border border-slate-600 h-[34px]">
+              {[
+                { value: 'all',     label: 'Todos',    activeClass: 'bg-slate-600 text-white' },
+                { value: 'current', label: '✓ Al día', activeClass: 'bg-emerald-700 text-white' },
+                { value: 'pending', label: '⚠ Deben',  activeClass: 'bg-red-700 text-white' }
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setFilters((p) => ({ ...p, balanceStatus: opt.value }))}
+                  className={`flex-1 text-xs font-medium transition-colors
+                    ${filters.balanceStatus === opt.value
+                      ? opt.activeClass
+                      : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'}`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
-        <div className="flex flex-col gap-1 flex-1 min-w-36">
-          <label className="text-xs text-slate-400 uppercase tracking-wider">Cédula / RIF</label>
-          <input
-            type="text"
-            value={filters.taxId}
-            onChange={(e) => setFilters((p) => ({ ...p, taxId: e.target.value }))}
-            placeholder="V-12345678..."
-            className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white
-              text-xs placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
-          />
-        </div>
+
+        {/* Botones */}
         <div className="flex gap-2">
           <button
             type="submit"
             className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white
-              text-xs font-semibold transition-colors"
+              text-xs font-semibold transition-colors flex items-center gap-1.5"
           >
-            Buscar {activeFilterCount > 0 && `(${activeFilterCount})`}
+            Buscar
+            {activeFilterCount > 0 && (
+              <span className="bg-indigo-400 text-indigo-900 text-xs rounded-full w-4 h-4
+                flex items-center justify-center font-bold">
+                {activeFilterCount}
+              </span>
+            )}
           </button>
           {activeFilterCount > 0 && (
             <button
@@ -191,7 +244,7 @@ export default function CustomerManagement() {
               className="px-4 py-2 rounded-lg border border-slate-600 text-slate-400
                 hover:text-white hover:bg-slate-700 transition-colors text-xs"
             >
-              Limpiar
+              Limpiar filtros
             </button>
           )}
         </div>

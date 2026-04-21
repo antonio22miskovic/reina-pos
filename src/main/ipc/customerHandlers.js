@@ -61,6 +61,17 @@ export function registerCustomerHandlers() {
         conditions.push('(tax_id LIKE ? OR identification_number LIKE ?)')
         params.push(`%${filters.taxId.trim()}%`, `%${filters.taxId.trim()}%`)
       }
+      // Filtro por teléfono (búsqueda parcial)
+      if (filters.phone && filters.phone.trim()) {
+        conditions.push('phone LIKE ?')
+        params.push(`%${filters.phone.trim()}%`)
+      }
+      // Filtro por estado de saldo: 'pending' = deben, 'current' = al día
+      if (filters.balanceStatus === 'pending') {
+        conditions.push('balance > 0')
+      } else if (filters.balanceStatus === 'current') {
+        conditions.push('balance <= 0')
+      }
 
       const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
