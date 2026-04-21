@@ -1,5 +1,107 @@
 ﻿# NEXA POS
 
+## `feat(task-15)` — Resilient Cloud Sync Worker with Multi-Tenant Headers
+
+### Objetivo
+Worker de sincronizacion cloud resiliente con headers de aislamiento multi-tenant, cola persistente con reintentos automaticos y UI de configuracion.
+
+### Dependencias
+Sin dependencias nuevas (usa fetch nativo de Node 18+)
+
+### Archivos nuevos
+- `src/main/network/cloudWorker.js`
+- `tests/main/network/cloudWorker.test.js`
+
+### Archivos modificados
+- `src/main/db/databaseManager.js` (migracion: cloud_sync_enabled, cloud_endpoint_url, cloud_api_key en business_settings; tabla cloud_sync_queue)
+- `src/main/ipc/shiftHandlers.js` (encola shift_summary al cerrar turno)
+- `src/main/ipc/networkHandlers.js` (4 handlers IPC cloud, inicia/detiene cloudWorker)
+- `src/preload/index.js` (expone 4 metodos cloud)
+- `src/renderer/src/components/admin/SettingsView.jsx` (pestanas Hardware + Nube/SaaS)
+
+### Cambios
+
+**Migracion incremental (databaseManager.js)**
+- business_settings: cloud_sync_enabled (DEFAULT 0), cloud_endpoint_url, cloud_api_key
+- Nueva tabla cloud_sync_queue: id, payload_type, payload_data (JSON), status (pending/failed/synced), attempts (DEFAULT 0), created_at
+
+**cloudWorker.js**
+- startCloudWorker(): inicia setInterval de 15 min, solo si network_role='main' y cloud_sync_enabled=1
+- stopCloudWorker(): detiene el intervalo
+- forceCloudSync(): ejecuta un ciclo inmediato (expuesto via IPC)
+- enqueueCloudSync(type, data): inserta en cloud_sync_queue con status 'pending'
+- getQueueStats(): retorna conteo por status para la UI
+- Logica de envio: POST al endpoint con headers X-Business-ID y X-API-Key
+- Si 200 OK: status = 'synced'
+- Si falla (red/timeout/5xx): status = 'failed', attempts++, NO se borra el registro
+- Registros con attempts >= 5 se ignoran (no se reintentan)
+
+**shiftHandlers.js — shifts:close**
+- Despues del cierre local, encola el resumen del turno en cloud_sync_queue con type 'shift_summary'
+- El encolamiento falla silenciosamente para no interrumpir el cierre del turno
+
+**networkHandlers.js — 4 handlers IPC nuevos**
+- cloud:get-config: retorna cloud_sync_enabled, cloud_endpoint_url, cloud_api_key, business_id
+- cloud:set-config: actualiza la configuracion y reinicia el worker
+- cloud:get-queue-stats: retorna { pending, failed, synced }
+- cloud:force-sync: ejecuta forceCloudSync() y retorna stats
+
+**SettingsView.jsx — reescrito con 2 pestanas**
+- Pestana Hardware: balanza serial (sin cambios funcionales)
+- Pestana Nube/SaaS:
+  - Tarjetas de estado: Pendientes (ambar), Fallidos (rojo), Enviados (verde)
+  - Toggle de activacion
+  - Input URL del endpoint
+  - Input API Key (tipo password)
+  - Boton "Forzar Sincronizacion" (deshabilitado si cloud sync esta apagado)
+  - Muestra resultado del ultimo ciclo forzado
+
+### Tests (17 nuevos — Total acumulado: 384)
+
+**Aislamiento de datos (2)**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | X-Business-ID y X-API-Key correctos en cada peticion | OK |
+| 2 | Usa el RIF del negocio como X-Business-ID | OK |
+
+**Persistencia en fallo (4)**
+| # | Caso | Estado |
+|---|---|---|
+| 3 | Registro permanece con status failed tras error de red | OK |
+| 4 | Registro NO se elimina al fallar | OK |
+| 5 | Incrementa attempts en cada fallo | OK |
+| 6 | Fallo HTTP 500 tambien marca como failed | OK |
+
+**Recuperacion de fallo (2)**
+| # | Caso | Estado |
+|---|---|---|
+| 7 | failed → synced cuando el siguiente ciclo tiene exito | OK |
+| 8 | Retorna stats correctos al recuperarse | OK |
+
+**Multi-registro (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 9 | Envia los 5 registros pendientes en un ciclo | OK |
+| 10 | Todos quedan con status synced | OK |
+| 11 | Mezcla exitos/fallos se contabiliza correctamente | OK |
+
+**Prevencion de duplicados (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 12 | Registro synced no se reenvía en el siguiente ciclo | OK |
+| 13 | Solo envía los pending cuando hay mezcla synced+pending | OK |
+| 14 | Registro con attempts >= 5 no se reintenta | OK |
+
+**Condiciones de activacion (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 15 | No sincroniza si cloud_sync_enabled = 0 | OK |
+| 16 | No sincroniza si network_role = node | OK |
+| 17 | No sincroniza si no hay endpoint configurado | OK |
+
+---
+
+
 ## `feat(task-10-11)` — Local P2P Discovery, Express Sync API & LWW Conflict Resolution
 
 ### Objetivo

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+﻿import { useState, useEffect } from 'react'
 
 // Clave de localStorage para recordar el puerto preferido de la balanza
 const SCALE_PORT_KEY = 'nexa_scale_port'
@@ -8,10 +8,47 @@ const SCALE_BAUD_KEY = 'nexa_scale_baud'
 const BAUD_RATES = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200]
 
 /**
- * Vista de configuración de hardware del sistema.
- * Permite conectar y configurar la balanza digital via puerto serie.
+ * Vista de configuración del sistema.
+ * Pestañas: Hardware (balanza) | Nube / SaaS (cloud sync)
  */
 export default function SettingsView() {
+  const [activeTab, setActiveTab] = useState('hardware')
+
+  return (
+    <div className="max-w-2xl mx-auto flex flex-col gap-6">
+      <div>
+        <h2 className="text-xl font-bold text-white">Configuración del Sistema</h2>
+        <p className="text-slate-400 text-sm mt-1">Hardware y sincronización en la nube.</p>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex gap-1 bg-slate-800/60 border border-slate-700 rounded-xl p-1">
+        {[
+          { id: 'hardware', label: '⚖️ Hardware' },
+          { id: 'cloud',    label: '☁️ Nube / SaaS' }
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors
+              ${activeTab === tab.id
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-400 hover:text-white hover:bg-slate-700'}`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'hardware' && <HardwareTab />}
+      {activeTab === 'cloud'    && <CloudTab />}
+    </div>
+  )
+}
+
+// ─── Pestaña Hardware ─────────────────────────────────────────────────────────
+
+function HardwareTab() {
   const [ports, setPorts]           = useState([])
   const [isLoadingPorts, setIsLoadingPorts] = useState(false)
   const [selectedPort, setSelectedPort]     = useState(
@@ -27,17 +64,13 @@ export default function SettingsView() {
   const [lastWeight, setLastWeight]     = useState(null)
   const [isSimulating, setIsSimulating] = useState(false)
 
-  // Carga el estado de la balanza al montar
   useEffect(() => {
     loadPorts()
     checkStatus()
-
-    // Suscribe al evento de peso para mostrar el último valor recibido
     const unsub = window.api.onWeightUpdate((w) => {
       setLastWeight(w)
       setIsSimulating(false)
     })
-
     return () => unsub()
   }, [])
 
@@ -47,68 +80,42 @@ export default function SettingsView() {
     setIsLoadingPorts(false)
     if (res.success) {
       setPorts(res.data)
-      // Si el puerto guardado ya no existe, limpia la selección
-      if (selectedPort && !res.data.find((p) => p.path === selectedPort)) {
-        setSelectedPort('')
-      }
+      if (selectedPort && !res.data.find((p) => p.path === selectedPort)) setSelectedPort('')
     }
   }
 
   async function checkStatus() {
     const res = await window.api.getScaleStatus()
-    if (res.success) {
-      setIsConnected(res.data.connected)
-      setConnectedPath(res.data.path)
-    }
+    if (res.success) { setIsConnected(res.data.connected); setConnectedPath(res.data.path) }
   }
 
   async function handleConnect() {
     if (!selectedPort) return
-    setIsConnecting(true)
-    setConnectError(null)
-
+    setIsConnecting(true); setConnectError(null)
     const res = await window.api.connectScale({ path: selectedPort, baudRate })
     setIsConnecting(false)
-
     if (res.success) {
-      setIsConnected(true)
-      setConnectedPath(selectedPort)
-      // Guarda el puerto preferido para auto-conectar en el próximo inicio
+      setIsConnected(true); setConnectedPath(selectedPort)
       localStorage.setItem(SCALE_PORT_KEY, selectedPort)
       localStorage.setItem(SCALE_BAUD_KEY, String(baudRate))
-    } else {
-      setConnectError(res.error)
-    }
+    } else { setConnectError(res.error) }
   }
 
   async function handleDisconnect() {
     await window.api.disconnectScale()
-    setIsConnected(false)
-    setConnectedPath(null)
-    setLastWeight(null)
+    setIsConnected(false); setConnectedPath(null); setLastWeight(null)
   }
 
   async function handleSimulate() {
-    setIsSimulating(true)
-    setLastWeight(null)
+    setIsSimulating(true); setLastWeight(null)
     await window.api.simulateWeight()
   }
 
   return (
-    <div className="max-w-2xl mx-auto flex flex-col gap-6">
-      <div>
-        <h2 className="text-xl font-bold text-white">Configuración de Hardware</h2>
-        <p className="text-slate-400 text-sm mt-1">
-          Conecta y configura la balanza digital para productos pesables.
-        </p>
-      </div>
-
-      {/* Tarjeta de estado de la balanza */}
+    <div className="flex flex-col gap-5">
+      {/* Estado de la balanza */}
       <div className={`border rounded-xl p-5 flex items-center justify-between
-        ${isConnected
-          ? 'bg-emerald-950/30 border-emerald-800/50'
-          : 'bg-slate-800/50 border-slate-700'}`}
-      >
+        ${isConnected ? 'bg-emerald-950/30 border-emerald-800/50' : 'bg-slate-800/50 border-slate-700'}`}>
         <div className="flex items-center gap-3">
           <span className="text-2xl">⚖️</span>
           <div>
@@ -118,144 +125,235 @@ export default function SettingsView() {
             </p>
           </div>
         </div>
-        {/* Indicador de estado */}
         <div className={`w-3 h-3 rounded-full ${isConnected ? 'bg-emerald-400' : 'bg-slate-600'}`} />
       </div>
 
-      {/* Configuración de conexión */}
+      {/* Configuración del puerto */}
       <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-5 flex flex-col gap-4">
-        <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">
-          Configuración del Puerto Serie
-        </h3>
-
+        <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Puerto Serie</h3>
         <div className="grid grid-cols-2 gap-4">
-          {/* Selector de puerto COM */}
           <div className="flex flex-col gap-1.5">
             <label className="text-xs text-slate-400 uppercase tracking-wider">Puerto COM</label>
             <div className="flex gap-2">
-              <select
-                value={selectedPort}
-                onChange={(e) => setSelectedPort(e.target.value)}
-                disabled={isConnected}
-                className="flex-1 bg-slate-800 border border-slate-600 rounded-lg px-3 py-2
-                  text-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500
-                  disabled:opacity-50 disabled:cursor-not-allowed"
-              >
+              <select value={selectedPort} onChange={(e) => setSelectedPort(e.target.value)} disabled={isConnected}
+                className="flex-1 bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-50">
                 <option value="">Seleccionar puerto...</option>
                 {ports.map((p) => (
-                  <option key={p.path} value={p.path}>
-                    {p.path}{p.manufacturer ? ` — ${p.manufacturer}` : ''}
-                  </option>
+                  <option key={p.path} value={p.path}>{p.path}{p.manufacturer ? ` — ${p.manufacturer}` : ''}</option>
                 ))}
               </select>
-              <button
-                onClick={loadPorts}
-                disabled={isLoadingPorts || isConnected}
-                title="Actualizar lista de puertos"
-                className="px-3 py-2 rounded-lg border border-slate-600 text-slate-400
-                  hover:text-white hover:bg-slate-700 transition-colors text-sm
-                  disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {isLoadingPorts ? (
-                  <span className="w-4 h-4 border-2 border-slate-400 border-t-transparent rounded-full animate-spin block" />
-                ) : '↻'}
+              <button onClick={loadPorts} disabled={isLoadingPorts || isConnected}
+                className="px-3 py-2 rounded-lg border border-slate-600 text-slate-400 hover:text-white hover:bg-slate-700 transition-colors text-sm disabled:opacity-40">
+                {isLoadingPorts ? <span className="w-4 h-4 border-2 border-slate-400 border-t-transparent rounded-full animate-spin block" /> : '↻'}
               </button>
             </div>
-            {ports.length === 0 && !isLoadingPorts && (
-              <p className="text-slate-600 text-xs">No se detectaron puertos COM.</p>
-            )}
           </div>
-
-          {/* Selector de baudRate */}
           <div className="flex flex-col gap-1.5">
             <label className="text-xs text-slate-400 uppercase tracking-wider">Velocidad (Baud)</label>
-            <select
-              value={baudRate}
-              onChange={(e) => setBaudRate(Number(e.target.value))}
-              disabled={isConnected}
-              className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2
-                text-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500
-                disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {BAUD_RATES.map((b) => (
-                <option key={b} value={b}>{b} baud{b === 9600 ? ' (común)' : ''}</option>
-              ))}
+            <select value={baudRate} onChange={(e) => setBaudRate(Number(e.target.value))} disabled={isConnected}
+              className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-50">
+              {BAUD_RATES.map((b) => <option key={b} value={b}>{b} baud{b === 9600 ? ' (común)' : ''}</option>)}
             </select>
           </div>
         </div>
-
-        {connectError && (
-          <p className="text-red-400 text-xs bg-red-950/40 border border-red-800/40 rounded-lg px-3 py-2">
-            {connectError}
-          </p>
-        )}
-
-        {/* Botones de conexión */}
+        {connectError && <p className="text-red-400 text-xs bg-red-950/40 border border-red-800/40 rounded-lg px-3 py-2">{connectError}</p>}
         <div className="flex gap-3">
           {!isConnected ? (
-            <button
-              onClick={handleConnect}
-              disabled={!selectedPort || isConnecting}
-              className="flex-1 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white
-                font-semibold text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed
-                flex items-center justify-center gap-2"
-            >
-              {isConnecting ? (
-                <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /><span>Conectando...</span></>
-              ) : '🔌 Conectar Balanza'}
+            <button onClick={handleConnect} disabled={!selectedPort || isConnecting}
+              className="flex-1 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition-colors disabled:opacity-40 flex items-center justify-center gap-2">
+              {isConnecting ? <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /><span>Conectando...</span></> : '🔌 Conectar Balanza'}
             </button>
           ) : (
-            <button
-              onClick={handleDisconnect}
-              className="flex-1 py-2.5 rounded-lg bg-red-700 hover:bg-red-600 text-white
-                font-semibold text-sm transition-colors"
-            >
-              ⏏ Desconectar
-            </button>
+            <button onClick={handleDisconnect} className="flex-1 py-2.5 rounded-lg bg-red-700 hover:bg-red-600 text-white font-semibold text-sm transition-colors">⏏ Desconectar</button>
           )}
         </div>
       </div>
 
-      {/* Panel de prueba */}
+      {/* Prueba de lectura */}
       <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-5 flex flex-col gap-4">
-        <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">
-          Prueba de Lectura
-        </h3>
-
-        {/* Display del último peso recibido */}
-        <div className={`rounded-xl p-4 text-center border
-          ${lastWeight !== null
-            ? 'bg-emerald-950/40 border-emerald-800/50'
-            : 'bg-slate-800/60 border-slate-700'}`}
-        >
+        <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Prueba de Lectura</h3>
+        <div className={`rounded-xl p-4 text-center border ${lastWeight !== null ? 'bg-emerald-950/40 border-emerald-800/50' : 'bg-slate-800/60 border-slate-700'}`}>
           {lastWeight !== null ? (
-            <>
-              <p className="text-emerald-400 text-xs mb-1 uppercase tracking-wider">Último peso recibido</p>
-              <p className="text-white font-mono font-bold text-3xl">
-                {lastWeight.toFixed(3)} <span className="text-slate-400 text-lg">kg</span>
-              </p>
-            </>
-          ) : (
-            <p className="text-slate-500 text-sm">
-              {isSimulating ? 'Simulando...' : 'Sin lecturas aún'}
-            </p>
-          )}
+            <><p className="text-emerald-400 text-xs mb-1 uppercase tracking-wider">Último peso recibido</p>
+            <p className="text-white font-mono font-bold text-3xl">{lastWeight.toFixed(3)} <span className="text-slate-400 text-lg">kg</span></p></>
+          ) : <p className="text-slate-500 text-sm">{isSimulating ? 'Simulando...' : 'Sin lecturas aún'}</p>}
+        </div>
+        <button onClick={handleSimulate} disabled={isSimulating}
+          className="w-full py-2.5 rounded-lg border border-amber-700/50 bg-amber-950/30 text-amber-400 hover:bg-amber-950/50 transition-colors text-sm font-medium disabled:opacity-40 flex items-center justify-center gap-2">
+          <span>🎲</span><span>{isSimulating ? 'Simulando peso...' : 'Simular Peso (Desarrollo)'}</span>
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ─── Pestaña Cloud / SaaS ─────────────────────────────────────────────────────
+
+function CloudTab() {
+  const [config, setConfig]         = useState({ enabled: false, endpointUrl: '', apiKey: '' })
+  const [queueStats, setQueueStats] = useState({ pending: 0, failed: 0, synced: 0 })
+  const [isLoading, setIsLoading]   = useState(true)
+  const [isSaving, setIsSaving]     = useState(false)
+  const [isSyncing, setIsSyncing]   = useState(false)
+  const [saveMsg, setSaveMsg]       = useState(null)
+  const [syncResult, setSyncResult] = useState(null)
+
+  useEffect(() => {
+    loadConfig()
+  }, [])
+
+  async function loadConfig() {
+    setIsLoading(true)
+    const [cfgRes, statsRes] = await Promise.all([
+      window.api.getCloudConfig(),
+      window.api.getCloudQueueStats()
+    ])
+    setIsLoading(false)
+    if (cfgRes.success) {
+      setConfig({
+        enabled:     Boolean(cfgRes.data.cloud_sync_enabled),
+        endpointUrl: cfgRes.data.cloud_endpoint_url ?? '',
+        apiKey:      cfgRes.data.cloud_api_key ?? ''
+      })
+    }
+    if (statsRes.success) setQueueStats(statsRes.data)
+  }
+
+  async function handleSave(e) {
+    e.preventDefault()
+    setIsSaving(true); setSaveMsg(null)
+    const res = await window.api.setCloudConfig({
+      enabled:     config.enabled,
+      endpointUrl: config.endpointUrl,
+      apiKey:      config.apiKey
+    })
+    setIsSaving(false)
+    setSaveMsg(res.success ? { type: 'ok', text: 'Configuración guardada.' } : { type: 'err', text: res.error })
+  }
+
+  async function handleForceSync() {
+    setIsSyncing(true); setSyncResult(null)
+    const res = await window.api.forceCloudSync()
+    setIsSyncing(false)
+    if (res.success) {
+      setSyncResult(`Sincronizados: ${res.data.synced} · Fallidos: ${res.data.failed}`)
+      // Recarga las estadísticas de la cola
+      const statsRes = await window.api.getCloudQueueStats()
+      if (statsRes.success) setQueueStats(statsRes.data)
+    } else {
+      setSyncResult(`Error: ${res.error}`)
+    }
+  }
+
+  if (isLoading) {
+    return <div className="flex items-center justify-center py-16"><span className="w-7 h-7 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" /></div>
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+
+      {/* Tarjetas de estado de la cola */}
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          { label: 'Pendientes', value: queueStats.pending, color: queueStats.pending > 0 ? 'text-amber-400' : 'text-white' },
+          { label: 'Fallidos',   value: queueStats.failed,  color: queueStats.failed > 0  ? 'text-red-400'   : 'text-white' },
+          { label: 'Enviados',   value: queueStats.synced,  color: 'text-emerald-400' }
+        ].map((s) => (
+          <div key={s.label} className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 text-center">
+            <p className="text-slate-500 text-xs uppercase tracking-wider mb-1">{s.label}</p>
+            <p className={`font-mono font-bold text-2xl ${s.color}`}>{s.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Formulario de configuración */}
+      <form onSubmit={handleSave} className="bg-slate-800/50 border border-slate-700 rounded-xl p-5 flex flex-col gap-4">
+        <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Configuración Cloud</h3>
+
+        {/* Toggle de activación */}
+        <div className="flex items-center justify-between bg-slate-900/50 rounded-lg px-4 py-3 border border-slate-700">
+          <div>
+            <p className="text-white text-sm font-medium">Sincronización en la Nube</p>
+            <p className="text-slate-500 text-xs mt-0.5">Envía reportes de cierre al servidor SaaS</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setConfig((p) => ({ ...p, enabled: !p.enabled }))}
+            className={`relative w-11 h-6 rounded-full transition-colors ${config.enabled ? 'bg-indigo-500' : 'bg-slate-600'}`}
+            role="switch" aria-checked={config.enabled}
+          >
+            <span className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full shadow transition-transform ${config.enabled ? 'translate-x-5' : 'translate-x-0'}`} />
+          </button>
         </div>
 
-        {/* Botón de simulación para desarrollo */}
-        <button
-          onClick={handleSimulate}
-          disabled={isSimulating}
-          className="w-full py-2.5 rounded-lg border border-amber-700/50 bg-amber-950/30
-            text-amber-400 hover:bg-amber-950/50 transition-colors text-sm font-medium
-            disabled:opacity-40 flex items-center justify-center gap-2"
-        >
-          <span>🎲</span>
-          <span>{isSimulating ? 'Simulando peso...' : 'Simular Peso (Desarrollo)'}</span>
+        {/* URL del endpoint */}
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs text-slate-400 uppercase tracking-wider">URL del Endpoint</label>
+          <input
+            type="url"
+            value={config.endpointUrl}
+            onChange={(e) => setConfig((p) => ({ ...p, endpointUrl: e.target.value }))}
+            placeholder="https://api.tuservidor.com/sync"
+            className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2.5 text-white text-sm
+              placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+          />
+        </div>
+
+        {/* API Key */}
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs text-slate-400 uppercase tracking-wider">API Key</label>
+          <input
+            type="password"
+            value={config.apiKey}
+            onChange={(e) => setConfig((p) => ({ ...p, apiKey: e.target.value }))}
+            placeholder="sk-••••••••••••••••"
+            className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2.5 text-white text-sm
+              placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
+          />
+          <p className="text-slate-600 text-xs">
+            Se envía en el header <code className="text-slate-500">X-API-Key</code> de cada petición.
+          </p>
+        </div>
+
+        {saveMsg && (
+          <p className={`text-xs px-3 py-2 rounded-lg border ${saveMsg.type === 'ok'
+            ? 'text-emerald-400 bg-emerald-950/40 border-emerald-800/40'
+            : 'text-red-400 bg-red-950/40 border-red-800/40'}`}>
+            {saveMsg.text}
+          </p>
+        )}
+
+        <button type="submit" disabled={isSaving}
+          className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition-colors disabled:opacity-40">
+          {isSaving ? 'Guardando...' : 'Guardar Configuración'}
         </button>
-        <p className="text-slate-600 text-xs text-center">
-          La simulación emite un peso aleatorio en ~1 segundo sin necesitar balanza física.
+      </form>
+
+      {/* Forzar sincronización */}
+      <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-5 flex flex-col gap-3">
+        <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Sincronización Manual</h3>
+        <p className="text-slate-500 text-xs">
+          Fuerza el envío inmediato de todos los registros pendientes sin esperar el ciclo automático (15 min).
         </p>
+        {syncResult && (
+          <p className="text-slate-300 text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 font-mono">
+            {syncResult}
+          </p>
+        )}
+        <button
+          onClick={handleForceSync}
+          disabled={isSyncing || !config.enabled}
+          className="w-full py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold text-sm transition-colors disabled:opacity-40 flex items-center justify-center gap-2"
+        >
+          {isSyncing ? (
+            <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /><span>Sincronizando...</span></>
+          ) : (
+            <><span>☁️</span><span>Forzar Sincronización</span></>
+          )}
+        </button>
+        {!config.enabled && (
+          <p className="text-slate-600 text-xs text-center">Activa la sincronización para usar esta función.</p>
+        )}
       </div>
     </div>
   )

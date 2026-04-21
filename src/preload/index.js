@@ -326,6 +326,23 @@ const api = {
     return () => ipcRenderer.removeListener('network:status-change', handler)
   },
 
+  // ── Task 15: Cloud Sync ───────────────────────────────────────────────────
+
+  /** Retorna la configuración de sincronización cloud. */
+  getCloudConfig: () => ipcRenderer.invoke('cloud:get-config'),
+
+  /**
+   * Actualiza la configuración cloud y reinicia el worker.
+   * @param {{ enabled: boolean, endpointUrl: string, apiKey: string }} payload
+   */
+  setCloudConfig: (payload) => ipcRenderer.invoke('cloud:set-config', payload),
+
+  /** Retorna el conteo de registros en la cola por estado. */
+  getCloudQueueStats: () => ipcRenderer.invoke('cloud:get-queue-stats'),
+
+  /** Fuerza una sincronización inmediata. */
+  forceCloudSync: () => ipcRenderer.invoke('cloud:force-sync'),
+
   // ── Tarea 9: Analíticas del dashboard ────────────────────────────────────
 
   /**

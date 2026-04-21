@@ -239,6 +239,33 @@ class DatabaseManager {
       if (!salesNames2.includes('credit_amount_usd')) {
         this._db.exec('ALTER TABLE sales ADD COLUMN credit_amount_usd REAL NOT NULL DEFAULT 0')
       }
+      // Task 15: Migración de sincronización en la nube (Cloud Sync).
+      // Agrega columnas de configuración cloud a business_settings.
+      const bsColsCloud = this._db.pragma('table_info(business_settings)')
+      const bsNamesCloud = bsColsCloud.map((c) => c.name)
+      if (!bsNamesCloud.includes('cloud_sync_enabled')) {
+        this._db.exec('ALTER TABLE business_settings ADD COLUMN cloud_sync_enabled INTEGER NOT NULL DEFAULT 0')
+      }
+      if (!bsNamesCloud.includes('cloud_endpoint_url')) {
+        this._db.exec('ALTER TABLE business_settings ADD COLUMN cloud_endpoint_url TEXT')
+      }
+      if (!bsNamesCloud.includes('cloud_api_key')) {
+        this._db.exec('ALTER TABLE business_settings ADD COLUMN cloud_api_key TEXT')
+      }
+
+      // Crea la tabla de cola de sincronización cloud si no existe.
+      // Almacena los payloads pendientes de envío con reintentos automáticos.
+      this._db.exec(`
+        CREATE TABLE IF NOT EXISTS cloud_sync_queue (
+          id           TEXT PRIMARY KEY,
+          payload_type TEXT NOT NULL,
+          payload_data TEXT NOT NULL,
+          status       TEXT NOT NULL DEFAULT 'pending'
+                       CHECK(status IN ('pending', 'failed', 'synced')),
+          attempts     INTEGER NOT NULL DEFAULT 0,
+          created_at   TEXT NOT NULL
+        )
+      `)
     })
 
     migrate()

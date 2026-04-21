@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import { v4 as uuidv4 } from 'uuid'
 import { databaseManager } from '../db/databaseManager'
+import { enqueueCloudSync } from '../network/cloudWorker'
 
 /**
  * Registra todos los handlers IPC para la gestión de turnos de caja.
@@ -241,6 +242,23 @@ export function registerShiftHandlers() {
         expected_balance: totalSalesUsd,
         notes: payload.notes?.trim() ?? null
       })
+
+      // Encola el resumen del turno para sincronización cloud (Task 15)
+      // Se hace fuera de la transacción principal para no bloquearla
+      try {
+        const summaryForCloud = {
+          shiftId: payload.shiftId,
+          closingTime: now,
+          totalSalesUsd,
+          finalCashUsd: payload.finalCashUsd ?? 0,
+          finalCashVes: payload.finalCashVes ?? 0,
+          notes: payload.notes?.trim() ?? null
+        }
+        enqueueCloudSync('shift_summary', summaryForCloud)
+      } catch (enqueueErr) {
+        // El encolamiento falla silenciosamente para no interrumpir el cierre
+        console.warn('[shifts:close] No se pudo encolar para cloud sync:', enqueueErr.message)
+      }
 
       return {
         success: true,

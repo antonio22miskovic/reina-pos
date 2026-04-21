@@ -3,6 +3,7 @@ import { databaseManager } from '../db/databaseManager'
 import { startSyncServer, stopSyncServer, isSyncServerRunning } from '../network/syncServer'
 import { startMainDiscovery, startNodeDiscovery, stopDiscovery, getDiscoveredMainIp } from '../network/discoveryService'
 import { startSyncWorker, stopSyncWorker, getSyncStatus } from '../network/syncWorker'
+import { startCloudWorker, stopCloudWorker, forceCloudSync, getQueueStats } from '../network/cloudWorker'
 
 /**
  * Referencia a la ventana principal para emitir eventos de red al renderer.
@@ -111,6 +112,76 @@ export function registerNetworkHandlers(mainWindow) {
       return { success: false, error: error.message }
     }
   })
+
+  // -------------------------------------------------------------------------
+  // cloud:get-config
+  // Retorna la configuración de sincronización cloud.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('cloud:get-config', () => {
+    try {
+      const db = databaseManager.getDb()
+      const config = db
+        .prepare(
+          `SELECT cloud_sync_enabled, cloud_endpoint_url, cloud_api_key, rif AS business_id
+           FROM business_settings LIMIT 1`
+        )
+        .get()
+      return { success: true, data: config ?? {} }
+    } catch (error) {
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // cloud:set-config
+  // Actualiza la configuración de sincronización cloud y reinicia el worker.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('cloud:set-config', (_event, payload) => {
+    try {
+      const db = databaseManager.getDb()
+      db.prepare(
+        `UPDATE business_settings
+         SET cloud_sync_enabled   = ?,
+             cloud_endpoint_url   = ?,
+             cloud_api_key        = ?
+         WHERE id = (SELECT id FROM business_settings LIMIT 1)`
+      ).run(
+        payload.enabled ? 1 : 0,
+        payload.endpointUrl?.trim() ?? null,
+        payload.apiKey?.trim() ?? null
+      )
+
+      // Reinicia el worker según el nuevo estado
+      stopCloudWorker()
+      if (payload.enabled) startCloudWorker()
+
+      return { success: true }
+    } catch (error) {
+      console.error('[cloud:set-config] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // cloud:get-queue-stats
+  // Retorna el conteo de registros en la cola por estado.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('cloud:get-queue-stats', () => {
+    return { success: true, data: getQueueStats() }
+  })
+
+  // -------------------------------------------------------------------------
+  // cloud:force-sync
+  // Fuerza una sincronización inmediata sin esperar el intervalo.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('cloud:force-sync', async () => {
+    try {
+      const stats = await forceCloudSync()
+      return { success: true, data: stats }
+    } catch (error) {
+      return { success: false, error: error.message }
+    }
+  })
 }
 
 /**
@@ -140,6 +211,12 @@ export async function initNetworkServices(db, mainWindow) {
       // Inicia el broadcast UDP para que los nodos puedan descubrirlo
       startMainDiscovery(syncPort)
       console.log(`[network] Modo MAIN activo en puerto ${syncPort}`)
+
+      // Inicia el cloud worker si está habilitado (Task 15)
+      if (config.cloud_sync_enabled) {
+        startCloudWorker()
+        console.log('[network] Cloud sync worker iniciado.')
+      }
     } else {
       // Inicia el listener UDP para descubrir al main
       startNodeDiscovery(({ ip, port }) => {
@@ -165,6 +242,7 @@ export async function initNetworkServices(db, mainWindow) {
 export async function stopNetworkServices() {
   stopSyncWorker()
   stopDiscovery()
+  stopCloudWorker()
   await stopSyncServer()
   console.log('[network] Servicios de red detenidos.')
 }
