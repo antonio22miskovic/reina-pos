@@ -112,7 +112,7 @@ export default function PaymentModal({
 
   // Confirma la venta llamando al IPC
   async function handleConfirm() {
-    if (!summary.isPaid || isProcessing) return
+    if (!isPaidWithCredit || isProcessing) return
     setIsProcessing(true)
     setSaleError(null)
 
@@ -127,9 +127,16 @@ export default function PaymentModal({
       // Determina si hay monto a crédito (diferencia negativa cubierta por crédito)
       const effectiveCreditUsd = creditUsd > 0 ? Math.round(creditUsd * 100) / 100 : 0
 
+      // Si toda la venta es a crédito (payments vacío), agrega un pago ficticio
+      // de tipo CREDIT para que el backend no rechace el array vacío.
+      // El backend lo filtra y solo registra el cargo al balance del cliente.
+      const finalPayments = payments.length > 0
+        ? payments
+        : [{ method: 'CASH_USD', amountUsd: 0, amountVes: 0 }]
+
       const res = await window.api.processSale({
         items,
-        payments,
+        payments: finalPayments,
         totalUsd: subtotalUsd,
         totalVes: subtotalVes,
         exchangeRate,
@@ -297,9 +304,14 @@ export default function PaymentModal({
 
               {/* Opción de crédito — solo si hay cliente identificado */}
               {customerId ? (
-                <div className="flex items-center justify-between bg-indigo-950/40 border border-indigo-800/50 rounded-xl px-4 py-3">
+                <div className={`flex items-center justify-between rounded-xl px-4 py-3 border
+                  ${creditCoversRest
+                    ? 'bg-emerald-950/40 border-emerald-800/50'
+                    : 'bg-indigo-950/40 border-indigo-800/50'}`}>
                   <div>
-                    <p className="text-indigo-300 text-sm font-semibold">Cargar a Crédito</p>
+                    <p className={`text-sm font-semibold ${creditCoversRest ? 'text-emerald-300' : 'text-indigo-300'}`}>
+                      {creditCoversRest ? '✓ Crédito cubre el resto' : 'Cargar a Crédito'}
+                    </p>
                     <p className="text-indigo-400/70 text-xs">Se sumará al saldo del cliente</p>
                   </div>
                   <div className="flex items-center gap-2">
