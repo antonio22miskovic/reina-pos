@@ -31,6 +31,8 @@ export default function SalesTerminal() {
   const [paymentModalOpen, setPaymentModalOpen] = useState(false)
   // Producto pesable pendiente de captura de peso antes de agregar al carrito
   const [weighingProduct, setWeighingProduct] = useState(null)
+  // Estado de conexión de la balanza (se consulta al abrir el modal de peso)
+  const [scaleConnected, setScaleConnected] = useState(false)
 
   const searchRef = useRef(null)
   const searchDebounceRef = useRef(null)
@@ -130,9 +132,17 @@ export default function SalesTerminal() {
   }
 
   function handleAddProduct(product) {
-    // Si el producto es pesable, abre el modal de captura de peso
+    // Si el producto es pesable, consulta el estado de la balanza y abre el modal de peso
     if (product.is_weighable) {
-      setWeighingProduct(product)
+      // Verifica si hay balanza conectada para determinar el modo del modal
+      window.api.getScaleStatus().then((res) => {
+        setScaleConnected(res.success && res.data.connected)
+        setWeighingProduct(product)
+      }).catch(() => {
+        // Si falla la consulta, asume sin balanza → modo manual
+        setScaleConnected(false)
+        setWeighingProduct(product)
+      })
       setQuery('')
       setResults([])
       return
@@ -352,6 +362,7 @@ export default function SalesTerminal() {
         <WeightModal
           productName={weighingProduct.name}
           priceUsd={weighingProduct.price_usd}
+          scaleConnected={scaleConnected}
           onConfirm={(weight) => {
             // Agrega el producto al carrito con la cantidad = peso capturado
             addToCart({ ...weighingProduct, quantity: weight })
