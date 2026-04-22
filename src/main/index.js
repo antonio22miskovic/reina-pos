@@ -16,6 +16,7 @@ import { registerAnalyticsHandlers } from './ipc/analyticsHandlers'
 import { registerCustomerHandlers } from './ipc/customerHandlers'
 import { registerHardwareHandlers, closeScalePort } from './ipc/hardwareHandlers'
 import { registerNetworkHandlers, initNetworkServices, stopNetworkServices } from './ipc/networkHandlers'
+import { registerUserHandlers } from './ipc/userHandlers'
 
 function createWindow() {
   // Crea la ventana principal del navegador
@@ -116,6 +117,9 @@ app.whenReady().then(() => {
 
   // Task 9 CRM: Registra los handlers IPC de clientes
   registerCustomerHandlers()
+
+  // Task 16: Registra los handlers IPC de gestión de usuarios (RBAC)
+  registerUserHandlers()
 
   // Task 14: Registra los handlers IPC de hardware (balanza serial)
   // Se pasa mainWindow para poder emitir eventos scale:weight-update al renderer

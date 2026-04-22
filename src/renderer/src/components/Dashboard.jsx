@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import Layout from './Layout'
 import CurrencySettings from './CurrencySettings'
@@ -11,6 +11,7 @@ import SalesHistory from './admin/SalesHistory'
 import DashboardHome from './admin/DashboardHome'
 import CustomerManagement from './admin/CustomerManagement'
 import SettingsView from './admin/SettingsView'
+import UserManagement from './admin/UserManagement'
 import SalesTerminal from './pos/SalesTerminal'
 import { useAppStore } from '../store/appStore'
 
@@ -25,7 +26,19 @@ export default function Dashboard() {
   const fetchCurrentRate = useAppStore((s) => s.fetchCurrentRate)
   const fetchActiveShift = useAppStore((s) => s.fetchActiveShift)
 
+  // Secciones exclusivas de admin — si un cajero intenta acceder, se redirige al POS
+  const ADMIN_SECTIONS = ['home', 'currency', 'inventory', 'products', 'history', 'customers', 'settings', 'users']
+
   const [section, setSection] = useState(currentUser?.role === 'admin' ? 'home' : 'pos')
+
+  // Función de navegación con protección RBAC
+  function navigateTo(newSection) {
+    if (currentUser?.role !== 'admin' && ADMIN_SECTIONS.includes(newSection)) {
+      setSection('pos')
+      return
+    }
+    setSection(newSection)
+  }
   const [shiftLoading, setShiftLoading] = useState(true)
 
   useEffect(() => {
@@ -53,44 +66,49 @@ export default function Dashboard() {
     <Layout>
       <nav className="flex gap-2 mb-4 border-b border-slate-700 pb-3 flex-wrap">
         {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'home'} onClick={() => setSection('home')}>
+          <NavButton active={section === 'home'} onClick={() => navigateTo('home')}>
             📊 Inicio
           </NavButton>
         )}
-        <NavButton active={section === 'pos'} onClick={() => setSection('pos')}>
+        <NavButton active={section === 'pos'} onClick={() => navigateTo('pos')}>
           🛒 Terminal POS
         </NavButton>
-        <NavButton active={section === 'shift'} onClick={() => setSection('shift')}>
+        <NavButton active={section === 'shift'} onClick={() => navigateTo('shift')}>
           Cerrar Turno
         </NavButton>
         {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'currency'} onClick={() => setSection('currency')}>
+          <NavButton active={section === 'currency'} onClick={() => navigateTo('currency')}>
             Moneda / BCV
           </NavButton>
         )}
         {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'inventory'} onClick={() => setSection('inventory')}>
+          <NavButton active={section === 'inventory'} onClick={() => navigateTo('inventory')}>
             Categorias
           </NavButton>
         )}
         {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'products'} onClick={() => setSection('products')}>
+          <NavButton active={section === 'products'} onClick={() => navigateTo('products')}>
             Productos
           </NavButton>
         )}
         {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'history'} onClick={() => setSection('history')}>
+          <NavButton active={section === 'history'} onClick={() => navigateTo('history')}>
             📋 Historial
           </NavButton>
         )}
         {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'customers'} onClick={() => setSection('customers')}>
+          <NavButton active={section === 'customers'} onClick={() => navigateTo('customers')}>
             👥 Clientes
           </NavButton>
         )}
         {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'settings'} onClick={() => setSection('settings')}>
+          <NavButton active={section === 'settings'} onClick={() => navigateTo('settings')}>
             ⚙️ Hardware
+          </NavButton>
+        )}
+        {currentUser?.role === 'admin' && (
+          <NavButton active={section === 'users'} onClick={() => navigateTo('users')}>
+            👤 Usuarios
           </NavButton>
         )}
       </nav>
@@ -109,6 +127,7 @@ export default function Dashboard() {
       {section === 'history' && <SalesHistory />}
       {section === 'customers' && <CustomerManagement />}
       {section === 'settings' && <SettingsView />}
+      {section === 'users' && currentUser?.role === 'admin' && <UserManagement />}
     </Layout>
   )
 }

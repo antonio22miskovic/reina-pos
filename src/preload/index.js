@@ -343,6 +343,29 @@ const api = {
   /** Fuerza una sincronización inmediata. */
   forceCloudSync: () => ipcRenderer.invoke('cloud:force-sync'),
 
+  // ── Task 16: Gestión de usuarios (RBAC) ───────────────────────────────────
+
+  /** Retorna todos los usuarios sin exponer el password_hash. */
+  listUsers: () => ipcRenderer.invoke('users:list'),
+
+  /**
+   * Crea un nuevo usuario con contraseña hasheada.
+   * @param {{ username: string, password: string, role: 'admin'|'cashier' }} payload
+   */
+  createUser: (payload) => ipcRenderer.invoke('users:create', payload),
+
+  /**
+   * Activa o desactiva un usuario.
+   * @param {{ userId: string, status: 'active'|'inactive' }} payload
+   */
+  updateUserStatus: (payload) => ipcRenderer.invoke('users:update-status', payload),
+
+  /**
+   * Resetea la contraseña de un usuario.
+   * @param {{ userId: string, newPassword: string }} payload
+   */
+  changeUserPassword: (payload) => ipcRenderer.invoke('users:change-password', payload),
+
   // ── Tarea 9: Analíticas del dashboard ────────────────────────────────────
 
   /**

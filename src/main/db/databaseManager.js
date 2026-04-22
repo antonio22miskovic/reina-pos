@@ -239,6 +239,13 @@ class DatabaseManager {
       if (!salesNames2.includes('credit_amount_usd')) {
         this._db.exec('ALTER TABLE sales ADD COLUMN credit_amount_usd REAL NOT NULL DEFAULT 0')
       }
+      // Task 16: Migración RBAC — agrega status a users para activar/desactivar cuentas.
+      const userCols = this._db.pragma('table_info(users)')
+      const userNames = userCols.map((c) => c.name)
+      if (!userNames.includes('status')) {
+        this._db.exec("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
+      }
+
       // Task 15: Migración de sincronización en la nube (Cloud Sync).
       // Agrega columnas de configuración cloud a business_settings.
       const bsColsCloud = this._db.pragma('table_info(business_settings)')

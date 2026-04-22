@@ -1,5 +1,91 @@
 ﻿# NEXA POS
 
+## `feat(task-16)` — Administrative User Management & Cashier Role Restrictions
+
+### Objetivo
+CRUD completo de usuarios con bcrypt, proteccion del ultimo admin, restricciones RBAC en el frontend y panel de gestion de usuarios.
+
+### Archivos nuevos
+- `src/main/ipc/userHandlers.js`
+- `src/renderer/src/components/admin/UserManagement.jsx`
+- `tests/main/ipc/userHandlers.test.js`
+
+### Archivos modificados
+- `src/main/db/databaseManager.js` (migracion: status en users DEFAULT 'active')
+- `src/main/index.js` (registra registerUserHandlers)
+- `src/preload/index.js` (expone 4 metodos de usuarios)
+- `src/renderer/src/components/Dashboard.jsx` (tab Usuarios, proteccion RBAC con navigateTo)
+
+### Cambios
+
+**Migracion incremental**
+- users: agrega status TEXT DEFAULT 'active' para activar/desactivar cuentas
+
+**userHandlers.js — 4 handlers**
+- users:list: retorna todos los usuarios sin password_hash, ordenados por rol y username
+- users:create: valida payload, verifica unicidad de username (case-insensitive), hashea con bcrypt 12 rondas
+- users:update-status: activa/desactiva usuario; protege al ultimo admin activo del sistema
+- users:change-password: hashea la nueva contraseña con bcrypt antes de persistir
+
+**validateUserPayload**
+- Username: 3-50 chars, solo letras/numeros/guiones/guiones bajos
+- Password: minimo 8 caracteres
+- Role: solo 'admin' o 'cashier'
+
+**UserManagement.jsx**
+- Tabla con columnas: Usuario (avatar inicial), Rol (badge), Estado (badge), Acciones
+- Boton "Nuevo Usuario": modal con username, password y selector de rol
+- Boton "🔑 Clave": modal para resetear contraseña de cualquier usuario
+- Boton "Activar/Desactivar": no aparece sobre el usuario actual (proteccion self-lock)
+- Badges de rol: Admin (indigo), Cajero (gris)
+- Badges de estado: Activo (verde), Inactivo (rojo), usuarios inactivos con opacidad reducida
+
+**Dashboard.jsx — proteccion RBAC**
+- Funcion navigateTo() reemplaza setSection() en todos los NavButtons
+- Si un cajero intenta navegar a una seccion admin, se redirige automaticamente al POS
+- Secciones protegidas: home, currency, inventory, products, history, customers, settings, users
+- Tab "👤 Usuarios" visible solo para admins
+- Render de UserManagement con doble verificacion: section === 'users' AND role === 'admin'
+
+### Tests (18 nuevos — Total acumulado: 402)
+
+**validateUserPayload (8)**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Acepta payload valido de cajero | OK |
+| 2 | Acepta payload valido de admin | OK |
+| 3 | Rechaza username vacio | OK |
+| 4 | Rechaza username < 3 chars | OK |
+| 5 | Rechaza username con caracteres especiales | OK |
+| 6 | Rechaza password < 8 chars | OK |
+| 7 | Rechaza rol invalido | OK |
+| 8 | Rechaza payload null | OK |
+
+**Unicidad de username (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 9 | No permite dos usuarios con el mismo username | OK |
+| 10 | Normaliza username a minusculas | OK |
+| 11 | Permite usernames distintos sin conflicto | OK |
+
+**Seguridad de contraseñas (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 12 | Contraseña guardada como hash bcrypt, no texto plano | OK |
+| 13 | bcrypt.compare verifica correctamente | OK |
+| 14 | Dos usuarios con misma clave tienen hashes distintos (salt) | OK |
+
+**Gestion de status (4)**
+| # | Caso | Estado |
+|---|---|---|
+| 15 | Usuario nuevo se crea con status active | OK |
+| 16 | Se puede desactivar un cajero | OK |
+| 17 | No se puede desactivar al unico admin activo | OK |
+| 18 | Se puede desactivar un admin si hay otro activo | OK |
+
+---
+
+
 ## `feat(task-15)` — Resilient Cloud Sync Worker with Multi-Tenant Headers
 
 ### Objetivo
