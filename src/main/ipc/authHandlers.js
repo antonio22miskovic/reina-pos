@@ -40,8 +40,9 @@ export function registerAuthHandlers() {
       const normalizedUsername = payload.username.trim().toLowerCase()
 
       // Busca el usuario por username; solo trae los campos necesarios
+      // Incluye status para verificar que la cuenta esté activa
       const user = db
-        .prepare('SELECT id, username, password_hash, role FROM users WHERE username = ?')
+        .prepare('SELECT id, username, password_hash, role, status FROM users WHERE username = ?')
         .get(normalizedUsername)
 
       // Si el usuario no existe, ejecuta bcrypt.compare con un hash ficticio
@@ -58,6 +59,11 @@ export function registerAuthHandlers() {
       const isPasswordValid = await bcrypt.compare(payload.password, user.password_hash)
 
       if (!isPasswordValid) {
+        return { success: false, error: INVALID_CREDENTIALS_MSG }
+      }
+
+      // Verifica que la cuenta esté activa (status puede ser null en DBs antiguas → se trata como active)
+      if (user.status && user.status !== 'active') {
         return { success: false, error: INVALID_CREDENTIALS_MSG }
       }
 

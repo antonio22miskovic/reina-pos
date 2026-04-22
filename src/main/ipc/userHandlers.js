@@ -68,9 +68,10 @@ export function registerUserHandlers() {
       const passwordHash = await bcrypt.hash(payload.password, BCRYPT_ROUNDS)
       const id = uuidv4()
 
+      // Inserta el usuario — status usa el DEFAULT 'active' de la columna
       db.prepare(
-        `INSERT INTO users (id, username, password_hash, role, status)
-         VALUES (?, ?, ?, ?, 'active')`
+        `INSERT INTO users (id, username, password_hash, role)
+         VALUES (?, ?, ?, ?)`
       ).run(id, normalizedUsername, passwordHash, payload.role)
 
       return {
