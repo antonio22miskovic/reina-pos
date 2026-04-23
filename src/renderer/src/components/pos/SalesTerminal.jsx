@@ -6,6 +6,7 @@ import { formatUSD, formatVES } from '../../utils/currency'
 import PaymentModal from './PaymentModal'
 import CustomerHeader from './CustomerHeader'
 import WeightModal from './WeightModal'
+import PriceCheckModal from './PriceCheckModal'
 
 /**
  * Terminal de ventas del POS.
@@ -33,6 +34,8 @@ export default function SalesTerminal() {
   const [weighingProduct, setWeighingProduct] = useState(null)
   // Estado de conexión de la balanza (se consulta al abrir el modal de peso)
   const [scaleConnected, setScaleConnected] = useState(false)
+  // Estado del modal de consulta de precios (F12)
+  const [isPriceCheckOpen, setIsPriceCheckOpen] = useState(false)
 
   const searchRef = useRef(null)
   const searchDebounceRef = useRef(null)
@@ -64,6 +67,22 @@ export default function SalesTerminal() {
     },
     { enableOnFormTags: true }
   )
+
+  // F12: abrir consulta de precios sin interrumpir la venta
+  useHotkeys(
+    'f12',
+    (e) => {
+      e.preventDefault()
+      setIsPriceCheckOpen(true)
+    },
+    { enableOnFormTags: true }
+  )
+
+  // Cierra el modal de consulta de precios y devuelve el foco al buscador principal
+  function handleClosePriceCheck() {
+    setIsPriceCheckOpen(false)
+    searchRef.current?.focus()
+  }
 
   // ESC: limpiar buscador o carrito
   useHotkeys(
@@ -185,7 +204,7 @@ export default function SalesTerminal() {
             <div className="flex flex-col items-center justify-center h-full gap-2 text-slate-600">
               <span className="text-4xl">🔍</span>
               <p className="text-sm">Escribe o escanea para buscar</p>
-              <p className="text-xs">F1 para enfocar · Enter para agregar</p>
+              <p className="text-xs">F1 para enfocar · Enter para agregar · F12 para consultar precio</p>
             </div>
           )}
           {results.map((product) => (
@@ -343,6 +362,18 @@ export default function SalesTerminal() {
             <span>Procesar Pago</span>
             <span className="text-emerald-300 text-sm font-normal">(F7)</span>
           </button>
+
+          {/* Atajo F12 — consulta de precios */}
+          <button
+            onClick={() => setIsPriceCheckOpen(true)}
+            className="w-full py-2 rounded-lg border border-slate-700 text-slate-500
+              hover:text-slate-300 hover:border-slate-600 transition-colors text-xs
+              flex items-center justify-center gap-2"
+          >
+            <span>🏷️</span>
+            <span>Consultar Precio</span>
+            <kbd className="ml-1 px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-xs">F12</kbd>
+          </button>
         </div>
       </div>
 
@@ -387,6 +418,11 @@ export default function SalesTerminal() {
             searchRef.current?.focus()
           }}
         />
+      )}
+
+      {/* Modal de consulta de precios — Task 18 (F12) */}
+      {isPriceCheckOpen && (
+        <PriceCheckModal onClose={handleClosePriceCheck} />
       )}
     </div>
   )

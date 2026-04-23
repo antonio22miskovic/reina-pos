@@ -1,5 +1,81 @@
 ﻿# NEXA POS
 
+## `feat(task-18)` — F12 Price Check Modal (Consulta de Precios)
+
+### Objetivo
+Modal de consulta rapida de precios accesible con F12 desde la terminal POS. No interrumpe la venta en curso ni modifica el carrito.
+
+### Dependencias nuevas (devDependencies)
+- `@testing-library/react`
+- `@testing-library/user-event`
+- `@testing-library/jest-dom`
+- `jsdom`
+
+### Archivos nuevos
+- `src/renderer/src/components/pos/PriceCheckModal.jsx`
+- `tests/renderer/components/pos/PriceCheck.test.jsx`
+- `tests/renderer/setup.js`
+- `vitest.config.js`
+
+### Archivos modificados
+- `src/renderer/src/components/pos/SalesTerminal.jsx`
+- `package.json` (config vitest para jsdom)
+
+### Cambios
+
+**PriceCheckModal.jsx**
+- Modal centrado con overlay oscuro (clic en fondo cierra el modal)
+- Input grande con autoFocus para escanear barcode o escribir nombre
+- Debounce de 200ms en la busqueda para no saturar el IPC
+- Enter en el input dispara busqueda inmediata (NO agrega al carrito)
+- ESC cierra el modal via useHotkeys
+- Resultados muestran: nombre del producto, precio USD (fuente grande), precio Bs (calculado con tasa activa del store), stock disponible con color segun urgencia (verde/ambar/rojo)
+- Badges de Combo y Pesable en los resultados
+- Footer con indicador "Solo consulta — no modifica el carrito"
+- Reutiliza el handler IPC existente sales:search-products
+
+**SalesTerminal.jsx**
+- Estado isPriceCheckOpen para controlar el modal
+- Hotkey F12 via useHotkeys abre el modal
+- handleClosePriceCheck(): cierra el modal y devuelve el foco al input principal
+- Boton "🏷️ Consultar Precio [F12]" en el footer del panel de totales
+- Hint "F12 para consultar precio" en el estado vacio del buscador
+
+**vitest.config.js**
+- Configura environmentMatchGlobs para usar jsdom en tests/renderer/components/**
+- setupFiles apunta a tests/renderer/setup.js que extiende matchers de jest-dom
+
+### Tests (10 nuevos — Total acumulado: 412)
+
+**should open price check modal when F12 is pressed (2)**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Renderiza el modal con el input de busqueda visible | OK |
+| 2 | El input existe y es del tipo correcto | OK |
+
+**should close modal and restore focus when ESC is pressed (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 3 | Llama onClose al presionar ESC | OK |
+| 4 | Llama onClose al hacer clic en el boton X | OK |
+| 5 | Llama onClose al hacer clic en el overlay oscuro | OK |
+
+**should display product details when a valid barcode is scanned (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 6 | Muestra nombre, precio USD, precio Bs y stock tras escribir | OK |
+| 7 | Llama window.api.searchProducts con el query escrito | OK |
+| 8 | Muestra estado vacio cuando no hay resultados | OK |
+
+**should not add product to main cart when pressing Enter (2)**
+| # | Caso | Estado |
+|---|---|---|
+| 9 | Enter con query vacio no llama addToCart ni searchProducts | OK |
+| 10 | Enter con barcode dispara busqueda, no cierra el modal | OK |
+
+---
+
+
 ## `feat(task-16)` — Administrative User Management & Cashier Role Restrictions
 
 ### Objetivo
