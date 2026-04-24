@@ -68,9 +68,9 @@ export default function SalesTerminal() {
     { enableOnFormTags: true }
   )
 
-  // F12: abrir consulta de precios sin interrumpir la venta
+  // F10: abrir consulta de precios sin interrumpir la venta
   useHotkeys(
-    'f12',
+    'f10',
     (e) => {
       e.preventDefault()
       setIsPriceCheckOpen(true)
@@ -204,7 +204,7 @@ export default function SalesTerminal() {
             <div className="flex flex-col items-center justify-center h-full gap-2 text-slate-600">
               <span className="text-4xl">🔍</span>
               <p className="text-sm">Escribe o escanea para buscar</p>
-              <p className="text-xs">F1 para enfocar · Enter para agregar · F12 para consultar precio</p>
+              <p className="text-xs">F1 para enfocar · Enter para agregar · F10 para consultar precio</p>
             </div>
           )}
           {results.map((product) => (
@@ -372,7 +372,7 @@ export default function SalesTerminal() {
           >
             <span>🏷️</span>
             <span>Consultar Precio</span>
-            <kbd className="ml-1 px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-xs">F12</kbd>
+            <kbd className="ml-1 px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-xs">F10</kbd>
           </button>
         </div>
       </div>
