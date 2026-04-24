@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { useAppStore } from '../../store/appStore'
 import { useCartStore } from '../../store/cartStore'
@@ -7,6 +7,7 @@ import PaymentModal from './PaymentModal'
 import CustomerHeader from './CustomerHeader'
 import WeightModal from './WeightModal'
 import PriceCheckModal from './PriceCheckModal'
+import HeldSalesModal from './HeldSalesModal'
 
 /**
  * Terminal de ventas del POS.
@@ -36,6 +37,10 @@ export default function SalesTerminal() {
   const [scaleConnected, setScaleConnected] = useState(false)
   // Estado del modal de consulta de precios (F12)
   const [isPriceCheckOpen, setIsPriceCheckOpen] = useState(false)
+  // Estado del modal de ventas pausadas
+  const [isHeldSalesOpen, setIsHeldSalesOpen] = useState(false)
+  // Contador de ventas pausadas para el badge del botón
+  const [heldCount, setHeldCount] = useState(0)
 
   const searchRef = useRef(null)
   const searchDebounceRef = useRef(null)
@@ -81,6 +86,71 @@ export default function SalesTerminal() {
   // Cierra el modal de consulta de precios y devuelve el foco al buscador principal
   function handleClosePriceCheck() {
     setIsPriceCheckOpen(false)
+    searchRef.current?.focus()
+  }
+
+  // Carga el contador de ventas pausadas al montar y cuando cambia
+  useEffect(() => {
+    refreshHeldCount()
+  }, [])
+
+  async function refreshHeldCount() {
+    const res = await window.api.getHeldSales()
+    if (res.success) setHeldCount(res.data.length)
+  }
+
+  // Pausa la venta actual: guarda el carrito en la DB y limpia la terminal
+  async function handleHoldSale() {
+    if (cart.length === 0) return
+
+    // Genera un nombre de referencia automático con la hora actual
+    const now = new Date()
+    const pad = (n) => String(n).padStart(2, '0')
+    const autoRef = `${pad(now.getHours())}:${pad(now.getMinutes())} (${cart.length} ítem${cart.length !== 1 ? 's' : ''})`
+
+    // Permite al cajero personalizar el nombre o usar el automático
+    const refName = window.prompt('Nombre de referencia para esta venta en espera:', autoRef)
+    if (refName === null) return // El cajero canceló el prompt
+
+    const cartPayload = {
+      items:    cart,
+      customer: activeCustomer ?? null
+    }
+
+    const res = await window.api.holdSale({
+      reference_name: refName.trim() || autoRef,
+      cart_payload:   cartPayload
+    })
+
+    if (res.success) {
+      // Limpia el carrito y el cliente activo para atender al siguiente cliente
+      clearCart()
+      setActiveCustomer(null)
+      searchRef.current?.focus()
+      refreshHeldCount()
+    }
+  }
+
+  // Retoma una venta pausada: restaura el carrito y el cliente en la terminal
+  function handleResumeSale(cartPayload) {
+    if (!cartPayload) return
+
+    // Restaura los ítems del carrito
+    if (Array.isArray(cartPayload.items)) {
+      clearCart()
+      cartPayload.items.forEach((item) => addToCart(item))
+    }
+
+    // Restaura el cliente identificado si existía
+    if (cartPayload.customer) {
+      setActiveCustomer(cartPayload.customer)
+    } else {
+      setActiveCustomer(null)
+    }
+
+    // Cierra el modal y devuelve el foco al buscador
+    setIsHeldSalesOpen(false)
+    refreshHeldCount()
     searchRef.current?.focus()
   }
 
@@ -374,6 +444,38 @@ export default function SalesTerminal() {
             <span>Consultar Precio</span>
             <kbd className="ml-1 px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-xs">F10</kbd>
           </button>
+
+          {/* Botones de Hold & Resume — Task 19 */}
+          <div className="flex gap-2">
+            {/* Pausar venta — deshabilitado si el carrito está vacío */}
+            <button
+              onClick={handleHoldSale}
+              disabled={cart.length === 0}
+              className="flex-1 py-2 rounded-lg border border-slate-700 text-slate-400
+                hover:text-amber-300 hover:border-amber-700/50 transition-colors text-xs
+                flex items-center justify-center gap-1.5 disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              <span>⏸️</span>
+              <span>Pausar</span>
+            </button>
+
+            {/* Ventas en espera — con badge del contador */}
+            <button
+              onClick={() => setIsHeldSalesOpen(true)}
+              className="flex-1 py-2 rounded-lg border border-slate-700 text-slate-400
+                hover:text-slate-300 hover:border-slate-600 transition-colors text-xs
+                flex items-center justify-center gap-1.5 relative"
+            >
+              <span>📋</span>
+              <span>En Espera</span>
+              {heldCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-500
+                  text-white text-xs flex items-center justify-center font-bold leading-none">
+                  {heldCount > 9 ? '9+' : heldCount}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -423,6 +525,18 @@ export default function SalesTerminal() {
       {/* Modal de consulta de precios — Task 18 (F12) */}
       {isPriceCheckOpen && (
         <PriceCheckModal onClose={handleClosePriceCheck} />
+      )}
+
+      {/* Modal de ventas pausadas — Task 19 */}
+      {isHeldSalesOpen && (
+        <HeldSalesModal
+          onResume={handleResumeSale}
+          onClose={() => {
+            setIsHeldSalesOpen(false)
+            refreshHeldCount()
+            searchRef.current?.focus()
+          }}
+        />
       )}
     </div>
   )

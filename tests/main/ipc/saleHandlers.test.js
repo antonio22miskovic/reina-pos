@@ -741,3 +741,137 @@ describe('shifts:get-summary ignora ventas anuladas', () => {
     expect(result.data.totalTransactions).toBe(1)
   })
 })
+
+// ─── Hold & Resume Sales (Task 19) ───────────────────────────────────────────
+
+/**
+ * Replica la lógica de sales:hold sin ipcMain.
+ */
+function holdSale(db, referenceName, cartPayload) {
+  if (!referenceName || typeof referenceName !== 'string' || !referenceName.trim()) {
+    return { success: false, error: 'El nombre de referencia es requerido.' }
+  }
+  try {
+    const id  = uuidv4()
+    const now = new Date().toISOString()
+    const cartJson = typeof cartPayload === 'string'
+      ? cartPayload
+      : JSON.stringify(cartPayload)
+
+    db.prepare(
+      `INSERT INTO held_sales (id, reference_name, cart_payload, created_at)
+       VALUES (?, ?, ?, ?)`
+    ).run(id, referenceName.trim(), cartJson, now)
+
+    return { success: true, data: { id, referenceName: referenceName.trim(), createdAt: now } }
+  } catch (error) {
+    return { success: false, error: error.message }
+  }
+}
+
+/**
+ * Replica la lógica de sales:resume sin ipcMain.
+ */
+function resumeSale(db, id) {
+  if (!id || typeof id !== 'string' || !id.trim()) {
+    return { success: false, error: 'El id es requerido.' }
+  }
+  try {
+    const held = db
+      .prepare('SELECT id, reference_name, cart_payload, created_at FROM held_sales WHERE id = ?')
+      .get(id)
+
+    if (!held) return { success: false, error: 'Venta pausada no encontrada.' }
+
+    db.prepare('DELETE FROM held_sales WHERE id = ?').run(id)
+
+    let cartData = null
+    try { cartData = JSON.parse(held.cart_payload) } catch { cartData = null }
+
+    return { success: true, data: { ...held, cart_payload: cartData } }
+  } catch (error) {
+    return { success: false, error: error.message }
+  }
+}
+
+describe('Hold & Resume Sales', () => {
+  beforeEach(() => {
+    // Limpia la tabla de ventas pausadas antes de cada test
+    db.prepare('DELETE FROM held_sales').run()
+  })
+
+  it('should insert a held sale into the database', () => {
+    const cartPayload = {
+      items: [
+        { id: uuidv4(), name: 'Harina PAN', price_usd: 2.5, quantity: 3 }
+      ],
+      customer: null
+    }
+
+    const result = holdSale(db, 'Cliente Mesa 1', cartPayload)
+
+    expect(result.success).toBe(true)
+    expect(result.data.id).toBeDefined()
+    expect(result.data.referenceName).toBe('Cliente Mesa 1')
+
+    // Verifica que el registro existe en la DB
+    const saved = db.prepare('SELECT * FROM held_sales WHERE id = ?').get(result.data.id)
+    expect(saved).toBeDefined()
+    expect(saved.reference_name).toBe('Cliente Mesa 1')
+
+    // Verifica que el cart_payload se guardó como JSON válido
+    const parsed = JSON.parse(saved.cart_payload)
+    expect(parsed.items).toHaveLength(1)
+    expect(parsed.items[0].name).toBe('Harina PAN')
+  })
+
+  it('should retrieve a held sale and delete it from database on resume', () => {
+    const cartPayload = {
+      items: [
+        { id: uuidv4(), name: 'Refresco', price_usd: 1.0, quantity: 2 }
+      ],
+      customer: { id: uuidv4(), name: 'Juan Pérez', tax_id: 'V-12345678' }
+    }
+
+    // Guarda la venta
+    const holdResult = holdSale(db, 'Juan Pérez', cartPayload)
+    expect(holdResult.success).toBe(true)
+    const heldId = holdResult.data.id
+
+    // Verifica que existe antes de retomar
+    const beforeResume = db.prepare('SELECT id FROM held_sales WHERE id = ?').get(heldId)
+    expect(beforeResume).toBeDefined()
+
+    // Retoma la venta
+    const resumeResult = resumeSale(db, heldId)
+    expect(resumeResult.success).toBe(true)
+    expect(resumeResult.data.reference_name).toBe('Juan Pérez')
+    expect(resumeResult.data.cart_payload.items).toHaveLength(1)
+    expect(resumeResult.data.cart_payload.customer.name).toBe('Juan Pérez')
+
+    // Verifica que fue eliminada de la DB
+    const afterResume = db.prepare('SELECT id FROM held_sales WHERE id = ?').get(heldId)
+    expect(afterResume).toBeUndefined()
+  })
+
+  it('should return error when resuming a non-existent held sale', () => {
+    const result = resumeSale(db, uuidv4())
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('no encontrada')
+  })
+
+  it('should return error when holding a sale without reference name', () => {
+    const result = holdSale(db, '', { items: [] })
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('referencia')
+  })
+
+  it('should store multiple held sales independently', () => {
+    holdSale(db, 'Venta A', { items: [{ id: '1', name: 'Prod A', quantity: 1 }] })
+    holdSale(db, 'Venta B', { items: [{ id: '2', name: 'Prod B', quantity: 2 }] })
+    holdSale(db, 'Venta C', { items: [{ id: '3', name: 'Prod C', quantity: 3 }] })
+
+    const all = db.prepare('SELECT * FROM held_sales ORDER BY created_at DESC').all()
+    expect(all).toHaveLength(3)
+  })
+})

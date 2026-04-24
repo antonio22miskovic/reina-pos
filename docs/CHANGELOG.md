@@ -1,5 +1,72 @@
 ﻿# NEXA POS
 
+## `feat(task-19)` — Hold and Resume Sales (Pausar y Retomar Ventas)
+
+### Objetivo
+Permite al cajero guardar el carrito actual en la DB, limpiar la terminal para atender a otro cliente, y luego restaurar el carrito guardado con su cliente identificado.
+
+### Archivos nuevos
+- `src/renderer/src/components/pos/HeldSalesModal.jsx`
+- `tests/renderer/components/pos/HeldSales.test.jsx`
+
+### Archivos modificados
+- `src/main/db/databaseManager.js` (tabla held_sales)
+- `src/main/ipc/saleHandlers.js` (4 handlers nuevos)
+- `src/preload/index.js` (4 metodos nuevos)
+- `src/renderer/src/components/pos/SalesTerminal.jsx` (botones Pausar y En Espera)
+- `tests/main/ipc/saleHandlers.test.js` (5 tests nuevos)
+
+### Cambios
+
+**Migracion incremental**
+- Nueva tabla held_sales: id (UUID), reference_name, cart_payload (JSON), created_at
+
+**saleHandlers.js — 4 handlers nuevos**
+- sales:hold: guarda el carrito en held_sales con nombre de referencia
+- sales:get-held: retorna todas las ventas pausadas ordenadas por fecha DESC
+- sales:resume: retorna el carrito y lo ELIMINA de la DB (atomico)
+- sales:delete-held: elimina una venta pausada sin retomar el carrito
+
+**SalesTerminal.jsx**
+- Estado isPriceCheckOpen, isHeldSalesOpen, heldCount
+- useEffect carga el contador de ventas pausadas al montar
+- handleHoldSale(): genera nombre automatico con hora, llama sales:hold, limpia carrito y cliente
+- handleResumeSale(cartPayload): restaura items y cliente, cierra modal, refresca contador
+- Boton "⏸️ Pausar": deshabilitado si carrito vacio
+- Boton "📋 En Espera": badge ambar con el numero de ventas pausadas
+
+**HeldSalesModal.jsx**
+- Tabla con columnas: Hora, Referencia (+ nombre del cliente si existe), Ítems, Acciones
+- Boton "▶ Retomar": llama sales:resume y notifica al terminal via onResume
+- Boton "🗑": llama sales:delete-held y elimina la fila de la lista
+- Estado vacio con mensaje instructivo
+- Footer: "Las ventas pausadas persisten aunque se cierre la app"
+
+### Tests (12 nuevos — Total acumulado: 424)
+
+**Backend — saleHandlers.test.js (5)**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Inserta una venta pausada en la DB | OK |
+| 2 | Retoma la venta y la elimina de la DB | OK |
+| 3 | Error al retomar un ID inexistente | OK |
+| 4 | Error al pausar sin nombre de referencia | OK |
+| 5 | Almacena multiples ventas pausadas independientemente | OK |
+
+**Frontend — HeldSales.test.jsx (7)**
+| # | Caso | Estado |
+|---|---|---|
+| 6 | Renderiza el modal de ventas en espera | OK |
+| 7 | Logica: boton Pausar deshabilitado con carrito vacio | OK |
+| 8 | Llama holdSale y limpia el carrito al pausar | OK |
+| 9 | No limpia el carrito si holdSale falla | OK |
+| 10 | Muestra la lista y llama onResume con el cart_payload | OK |
+| 11 | Restaura items y cliente al retomar | OK |
+| 12 | Elimina la venta de la lista al descartar | OK |
+
+---
+
+
 ## `feat(task-18)` — F12 Price Check Modal (Consulta de Precios)
 
 ### Objetivo

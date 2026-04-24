@@ -463,6 +463,128 @@ export function registerSaleHandlers() {
   })
 
   // -------------------------------------------------------------------------
+  // sales:hold
+  // Guarda el carrito actual en held_sales para retomarlo después.
+  // Recibe { reference_name, cart_payload } donde cart_payload es un objeto
+  // con { items: [...], customer: {...} | null }.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('sales:hold', (_event, payload) => {
+    if (!payload || typeof payload.reference_name !== 'string' || !payload.reference_name.trim()) {
+      return { success: false, error: 'El nombre de referencia es requerido.' }
+    }
+    if (!payload.cart_payload) {
+      return { success: false, error: 'El payload del carrito es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+      const id  = uuidv4()
+      const now = new Date().toISOString()
+
+      // Serializa el carrito a JSON para almacenarlo en la DB
+      const cartJson = typeof payload.cart_payload === 'string'
+        ? payload.cart_payload
+        : JSON.stringify(payload.cart_payload)
+
+      db.prepare(
+        `INSERT INTO held_sales (id, reference_name, cart_payload, created_at)
+         VALUES (?, ?, ?, ?)`
+      ).run(id, payload.reference_name.trim(), cartJson, now)
+
+      return { success: true, data: { id, referenceName: payload.reference_name.trim(), createdAt: now } }
+    } catch (error) {
+      console.error('[sales:hold] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // sales:get-held
+  // Retorna todas las ventas pausadas ordenadas por fecha descendente.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('sales:get-held', () => {
+    try {
+      const db = databaseManager.getDb()
+
+      const heldSales = db
+        .prepare(
+          `SELECT id, reference_name, cart_payload, created_at
+           FROM held_sales
+           ORDER BY created_at DESC`
+        )
+        .all()
+
+      // Parsea el cart_payload de JSON a objeto para cada registro
+      const parsed = heldSales.map((row) => {
+        let cartData = null
+        try { cartData = JSON.parse(row.cart_payload) } catch { cartData = null }
+        return { ...row, cart_payload: cartData }
+      })
+
+      return { success: true, data: parsed }
+    } catch (error) {
+      console.error('[sales:get-held] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // sales:resume
+  // Retorna el registro completo de una venta pausada y lo elimina de la DB.
+  // El cajero retoma el carrito en la terminal POS.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('sales:resume', (_event, payload) => {
+    if (!payload || typeof payload.id !== 'string' || !payload.id.trim()) {
+      return { success: false, error: 'El id es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+
+      // Busca el registro antes de eliminarlo
+      const held = db
+        .prepare('SELECT id, reference_name, cart_payload, created_at FROM held_sales WHERE id = ?')
+        .get(payload.id)
+
+      if (!held) return { success: false, error: 'Venta pausada no encontrada.' }
+
+      // Elimina el registro de la DB (ya no está en espera)
+      db.prepare('DELETE FROM held_sales WHERE id = ?').run(payload.id)
+
+      // Parsea el cart_payload para retornarlo como objeto
+      let cartData = null
+      try { cartData = JSON.parse(held.cart_payload) } catch { cartData = null }
+
+      return {
+        success: true,
+        data: { ...held, cart_payload: cartData }
+      }
+    } catch (error) {
+      console.error('[sales:resume] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // sales:delete-held
+  // Elimina una venta pausada sin retomar el carrito (descartar).
+  // -------------------------------------------------------------------------
+  ipcMain.handle('sales:delete-held', (_event, payload) => {
+    if (!payload || typeof payload.id !== 'string' || !payload.id.trim()) {
+      return { success: false, error: 'El id es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+      db.prepare('DELETE FROM held_sales WHERE id = ?').run(payload.id)
+      return { success: true }
+    } catch (error) {
+      console.error('[sales:delete-held] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
   // sales:search-products
   // Busca productos por nombre o barcode para el buscador del POS.
   // Retorna solo productos activos y no combos (los combos se buscan por barcode).

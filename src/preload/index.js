@@ -376,7 +376,32 @@ const api = {
   /**
    * Retorna productos con stock <= min_stock para alertas de reposición.
    */
-  getLowStock: () => ipcRenderer.invoke('analytics:get-low-stock')
+  getLowStock: () => ipcRenderer.invoke('analytics:get-low-stock'),
+
+  // ── Task 19: Hold & Resume Sales ─────────────────────────────────────────
+
+  /**
+   * Guarda el carrito actual en held_sales para retomarlo después.
+   * @param {{ reference_name: string, cart_payload: object }} payload
+   */
+  holdSale: (payload) => ipcRenderer.invoke('sales:hold', payload),
+
+  /**
+   * Retorna todas las ventas pausadas ordenadas por fecha descendente.
+   */
+  getHeldSales: () => ipcRenderer.invoke('sales:get-held'),
+
+  /**
+   * Retorna el carrito de una venta pausada y la elimina de la DB.
+   * @param {{ id: string }} payload
+   */
+  resumeSale: (payload) => ipcRenderer.invoke('sales:resume', payload),
+
+  /**
+   * Elimina una venta pausada sin retomar el carrito.
+   * @param {{ id: string }} payload
+   */
+  deleteHeldSale: (payload) => ipcRenderer.invoke('sales:delete-held', payload)
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.

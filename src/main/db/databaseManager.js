@@ -246,6 +246,17 @@ class DatabaseManager {
         this._db.exec("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
       }
 
+      // Task 19: Crea la tabla held_sales para ventas pausadas (Hold & Resume).
+      // Permite al cajero guardar el carrito actual y atender a otro cliente.
+      this._db.exec(`
+        CREATE TABLE IF NOT EXISTS held_sales (
+          id             TEXT PRIMARY KEY,
+          reference_name TEXT NOT NULL,
+          cart_payload   TEXT NOT NULL,
+          created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+      `)
+
       // Task 15: Migración de sincronización en la nube (Cloud Sync).
       // Agrega columnas de configuración cloud a business_settings.
       const bsColsCloud = this._db.pragma('table_info(business_settings)')
