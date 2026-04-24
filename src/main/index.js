@@ -56,10 +56,20 @@ app.whenReady().then(() => {
   // Establece el identificador del modelo de aplicación para Windows
   electronApp.setAppUserModelId('com.electron')
 
-  // Habilita atajos de teclado por defecto (F12 para DevTools, etc.) según el entorno
-  // Ver: https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
+  // Habilita atajos de teclado por defecto según el entorno.
+  // Se intercepta F12 para que el POS lo use como consulta de precios
+  // en lugar de abrir el DevTools de Electron.
   app.on('browser-window-created', (_, window) => {
+    // Registra los atajos estándar del optimizer (F5 reload, Ctrl+R, etc.)
     optimizer.watchWindowShortcuts(window)
+
+    // Intercepta F12 antes de que Electron lo procese como "abrir DevTools"
+    // El renderer maneja F12 como atajo para el modal de consulta de precios
+    window.webContents.on('before-input-event', (event, input) => {
+      if (input.type === 'keyDown' && input.key === 'F12') {
+        event.preventDefault()
+      }
+    })
   })
 
   // Canal IPC de prueba heredado del boilerplate
