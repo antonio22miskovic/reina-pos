@@ -99,18 +99,27 @@ export default function SalesTerminal() {
     if (res.success) setHeldCount(res.data.length)
   }
 
-  // Pausa la venta actual: guarda el carrito en la DB y limpia la terminal
-  async function handleHoldSale() {
-    if (cart.length === 0) return
+  // Estado del mini-modal de pausa (nombre de referencia)
+  const [holdModalOpen, setHoldModalOpen] = useState(false)
+  const [holdRefName, setHoldRefName]     = useState('')
+  const [isHolding, setIsHolding]         = useState(false)
 
-    // Genera un nombre de referencia automático con la hora actual
+  // Abre el mini-modal de pausa con el nombre de referencia auto-generado
+  function openHoldModal() {
+    if (cart.length === 0) return
     const now = new Date()
     const pad = (n) => String(n).padStart(2, '0')
     const autoRef = `${pad(now.getHours())}:${pad(now.getMinutes())} (${cart.length} ítem${cart.length !== 1 ? 's' : ''})`
+    setHoldRefName(autoRef)
+    setHoldModalOpen(true)
+  }
 
-    // Permite al cajero personalizar el nombre o usar el automático
-    const refName = window.prompt('Nombre de referencia para esta venta en espera:', autoRef)
-    if (refName === null) return // El cajero canceló el prompt
+  // Confirma la pausa: guarda el carrito en la DB y limpia la terminal
+  async function handleHoldSale(e) {
+    e?.preventDefault()
+    if (cart.length === 0 || isHolding) return
+
+    setIsHolding(true)
 
     const cartPayload = {
       items:    cart,
@@ -118,14 +127,18 @@ export default function SalesTerminal() {
     }
 
     const res = await window.api.holdSale({
-      reference_name: refName.trim() || autoRef,
+      reference_name: holdRefName.trim() || 'Venta en espera',
       cart_payload:   cartPayload
     })
+
+    setIsHolding(false)
 
     if (res.success) {
       // Limpia el carrito y el cliente activo para atender al siguiente cliente
       clearCart()
       setActiveCustomer(null)
+      setHoldModalOpen(false)
+      setHoldRefName('')
       searchRef.current?.focus()
       refreshHeldCount()
     }
@@ -449,7 +462,7 @@ export default function SalesTerminal() {
           <div className="flex gap-2">
             {/* Pausar venta — deshabilitado si el carrito está vacío */}
             <button
-              onClick={handleHoldSale}
+              onClick={openHoldModal}
               disabled={cart.length === 0}
               className="flex-1 py-2 rounded-lg border border-slate-700 text-slate-400
                 hover:text-amber-300 hover:border-amber-700/50 transition-colors text-xs
@@ -537,6 +550,53 @@ export default function SalesTerminal() {
             searchRef.current?.focus()
           }}
         />
+      )}
+
+      {/* Mini-modal de nombre de referencia para pausar la venta */}
+      {holdModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm shadow-2xl">
+            <div className="px-5 py-4 border-b border-slate-700">
+              <p className="text-white font-semibold text-sm">⏸️ Pausar Venta</p>
+              <p className="text-slate-400 text-xs mt-0.5">
+                Ingresa un nombre para identificar esta venta en espera
+              </p>
+            </div>
+            <form onSubmit={handleHoldSale} className="p-5 flex flex-col gap-3">
+              <input
+                type="text"
+                value={holdRefName}
+                onChange={(e) => setHoldRefName(e.target.value)}
+                placeholder="Ej: Cliente 1, Mesa 3..."
+                autoFocus
+                className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2.5
+                  text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2
+                  focus:ring-amber-500 transition-colors"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => { setHoldModalOpen(false); setHoldRefName('') }}
+                  className="flex-1 py-2.5 rounded-xl border border-slate-600 text-slate-300
+                    hover:bg-slate-700 transition-colors text-sm"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isHolding}
+                  className="flex-[2] py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white
+                    font-bold text-sm transition-colors disabled:opacity-40 flex items-center
+                    justify-center gap-2"
+                >
+                  {isHolding ? (
+                    <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /><span>Guardando...</span></>
+                  ) : '⏸️ Pausar Venta'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   )
