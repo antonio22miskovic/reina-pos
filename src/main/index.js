@@ -17,6 +17,7 @@ import { registerCustomerHandlers } from './ipc/customerHandlers'
 import { registerHardwareHandlers, closeScalePort } from './ipc/hardwareHandlers'
 import { registerNetworkHandlers, initNetworkServices, stopNetworkServices } from './ipc/networkHandlers'
 import { registerUserHandlers } from './ipc/userHandlers'
+import { registerLicenseHandlers } from './ipc/licenseHandlers'
 
 function createWindow() {
   // Crea la ventana principal del navegador
@@ -120,6 +121,9 @@ app.whenReady().then(() => {
 
   // Task 16: Registra los handlers IPC de gestión de usuarios (RBAC)
   registerUserHandlers()
+
+  // Task 21: Registra los handlers IPC del sistema de licenciamiento RSA
+  registerLicenseHandlers()
 
   // Task 14: Registra los handlers IPC de hardware (balanza serial)
   // Se pasa mainWindow para poder emitir eventos scale:weight-update al renderer

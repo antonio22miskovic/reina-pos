@@ -257,6 +257,13 @@ class DatabaseManager {
         )
       `)
 
+      // Task 21: Agrega license_token a business_settings para almacenar el JWT de licencia RSA.
+      const bsColsLic = this._db.pragma('table_info(business_settings)')
+      const bsNamesLic = bsColsLic.map((c) => c.name)
+      if (!bsNamesLic.includes('license_token')) {
+        this._db.exec('ALTER TABLE business_settings ADD COLUMN license_token TEXT')
+      }
+
       // Task 15: Migración de sincronización en la nube (Cloud Sync).
       // Agrega columnas de configuración cloud a business_settings.
       const bsColsCloud = this._db.pragma('table_info(business_settings)')

@@ -1,5 +1,87 @@
 ﻿# NEXA POS
 
+## `feat(task-21)` — RSA Asymmetric Licensing with Hardware Lock
+
+### Objetivo
+Sistema de licenciamiento criptografico con RSA-2048 que vincula cada licencia al hardware especifico de la maquina. Soporta licencias vitalicias y de prueba con fecha de expiracion.
+
+### Dependencias nuevas
+- `jsonwebtoken` — verificacion JWT (instalado pero la verificacion usa crypto nativo para mayor control)
+- `node-machine-id` — instalado como alternativa de hardware ID
+
+### Archivos nuevos
+- `scripts/license-gen.js` — generador de licencias para el desarrollador
+- `src/main/services/LicenseService.js` — servicio de verificacion RSA
+- `src/main/ipc/licenseHandlers.js` — handlers IPC de licenciamiento
+- `tests/main/services/License.test.js` — 9 tests de seguridad
+
+### Archivos modificados
+- `src/main/db/databaseManager.js` (migracion: license_token en business_settings)
+- `src/main/index.js` (registra registerLicenseHandlers)
+- `src/preload/index.js` (expone getMachineId, verifyAndSaveLicense, checkLicenseStatus)
+- `src/renderer/src/components/SetupWizard.jsx` (Machine ID con boton copiar, campo token RSA)
+
+### Cambios
+
+**scripts/license-gen.js**
+- Genera par de llaves RSA-2048 en resources/keys/ (primera ejecucion)
+- Reutiliza llaves existentes en ejecuciones posteriores
+- Recibe: --businessId, --machineId, --days
+- --days 0 → licencia vitalicia (sin campo exp en el JWT)
+- --days N → licencia de prueba con exp = now + N*86400
+- Firma el payload con la llave privada usando RSA-SHA256
+- Imprime el token JWT listo para entregar al cliente
+
+**LicenseService.js**
+- Carga la llave publica desde resources/keys/public.key
+- verifyLicense(token): 3 verificaciones en orden:
+  1. Firma RSA-SHA256 valida (detecta manipulacion)
+  2. machineId del token == hardware actual (hardware lock)
+  3. Token no expirado (solo si tiene campo exp)
+- Retorna { isValid, reason, data }
+- Constantes LICENSE_REASONS para mensajes de error consistentes
+
+**licenseHandlers.js — 3 handlers IPC**
+- license:get-machine-id: retorna el hash SHA-256 del hardware
+- license:verify-and-save: verifica el token y lo guarda en la DB si es valido
+- license:check-status: verifica la licencia guardada al arrancar la app
+
+**SetupWizard.jsx**
+- Step 1 actualizado: muestra el Machine ID con boton "Copiar" (clipboard API)
+- Campo de texto para pegar el token JWT (textarea con fuente monospace)
+- handleSubmit verifica el token RSA antes de guardar la configuracion
+- Si el token es invalido, muestra el motivo del rechazo
+
+### Tests (9 nuevos — Total acumulado: 433)
+
+**should validate a lifetime license correctly (2)**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Acepta token vitalicio con machineId correcto | OK |
+| 2 | Retorna el payload completo al verificar exitosamente | OK |
+
+**should reject a license if the hardware ID does not match (2)**
+| # | Caso | Estado |
+|---|---|---|
+| 3 | Rechaza token firmado para otra maquina | OK |
+| 4 | Rechaza token sin campo machineId | OK |
+
+**should reject a license if the signature is tampered with (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 5 | Rechaza token con payload modificado | OK |
+| 6 | Rechaza token con firma completamente falsa | OK |
+| 7 | Rechaza token nulo o vacio | OK |
+
+**should correctly identify an expired trial license (2)**
+| # | Caso | Estado |
+|---|---|---|
+| 8 | Rechaza token con exp en el pasado | OK |
+| 9 | Acepta token de prueba que no ha expirado | OK |
+
+---
+
+
 ## `feat(task-19)` — Hold and Resume Sales (Pausar y Retomar Ventas)
 
 ### Objetivo

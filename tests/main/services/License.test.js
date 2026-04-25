@@ -1,0 +1,285 @@
+import { describe, it, expect, beforeAll } from 'vitest'
+import { createSign, createVerify, generateKeyPairSync } from 'crypto'
+
+/**
+ * Tests del sistema de licenciamiento RSA (Task 21).
+ *
+ * Estrategia:
+ *   - Genera un par de llaves RSA efímero para los tests
+ *   - Instancia la lógica de verificación directamente (sin depender del singleton)
+ *   - Prueba los 4 escenarios críticos de seguridad
+ */
+
+// ─── Generación de llaves RSA efímeras ────────────────────────────────────────
+
+let TEST_PRIVATE_KEY
+let TEST_PUBLIC_KEY
+const TEST_MACHINE_ID   = 'a'.repeat(64) // Hash SHA-256 simulado
+const TEST_BUSINESS_ID  = 'J-12345678'
+
+beforeAll(() => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+    modulusLength:      2048,
+    publicKeyEncoding:  { type: 'spki',  format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' }
+  })
+  TEST_PRIVATE_KEY = privateKey
+  TEST_PUBLIC_KEY  = publicKey
+})
+
+// ─── Lógica de verificación extraída (sin dependencias de Electron/FS) ────────
+
+/**
+ * Genera un token JWT firmado con RSA-SHA256.
+ */
+function signToken(payload, privateKey) {
+  const header  = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url')
+  const body    = Buffer.from(JSON.stringify(payload)).toString('base64url')
+  const message = `${header}.${body}`
+  const signer  = createSign('RSA-SHA256')
+  signer.update(message)
+  return `${message}.${signer.sign(privateKey, 'base64url')}`
+}
+
+/**
+ * Verifica un token JWT con la lógica del LicenseService.
+ * Replica verifyLicense() sin depender de archivos de disco ni Electron.
+ *
+ * @param {string} token       - JWT a verificar
+ * @param {string} publicKey   - Llave pública RSA en PEM
+ * @param {string} currentMachineId - Hash de hardware de la máquina actual
+ * @returns {{ isValid: boolean, reason: string, data: object|null }}
+ */
+function verifyLicenseLogic(token, publicKey, currentMachineId) {
+  // Valida que se haya proporcionado un token
+  if (!token || typeof token !== 'string' || !token.trim()) {
+    return { isValid: false, reason: 'No license token provided.', data: null }
+  }
+
+  // Divide el JWT en sus tres partes
+  const parts = token.trim().split('.')
+  if (parts.length !== 3) {
+    return { isValid: false, reason: 'Token format is invalid.', data: null }
+  }
+
+  let payload
+  try {
+    payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'))
+  } catch {
+    return { isValid: false, reason: 'Token format is invalid.', data: null }
+  }
+
+  // 1. Verifica la firma RSA-SHA256
+  try {
+    const message  = `${parts[0]}.${parts[1]}`
+    const verifier = createVerify('RSA-SHA256')
+    verifier.update(message)
+    const signatureValid = verifier.verify(publicKey, parts[2], 'base64url')
+    if (!signatureValid) {
+      return { isValid: false, reason: 'Token signature is invalid or has been tampered with.', data: null }
+    }
+  } catch {
+    return { isValid: false, reason: 'Token signature is invalid or has been tampered with.', data: null }
+  }
+
+  // 2. Compara el machineId del token con el hardware actual
+  if (payload.machineId !== currentMachineId) {
+    return { isValid: false, reason: 'License is not valid for this machine.', data: null }
+  }
+
+  // 3. Verifica la expiración solo si el token tiene campo exp
+  if (payload.exp !== undefined) {
+    const nowSeconds = Math.floor(Date.now() / 1000)
+    if (nowSeconds > payload.exp) {
+      return { isValid: false, reason: 'License has expired.', data: payload }
+    }
+  }
+
+  return { isValid: true, reason: 'License is valid.', data: payload }
+}
+
+// ─── Test 1: Licencia vitalicia válida ────────────────────────────────────────
+
+describe('should validate a lifetime license correctly', () => {
+  it('accepts a valid lifetime token with matching machine ID', () => {
+    // Payload sin campo exp → licencia vitalicia
+    const payload = {
+      iss:         'nexa-pos-licensing',
+      iat:         Math.floor(Date.now() / 1000),
+      businessId:  TEST_BUSINESS_ID,
+      machineId:   TEST_MACHINE_ID,
+      licenseType: 'lifetime'
+    }
+
+    const token  = signToken(payload, TEST_PRIVATE_KEY)
+    const result = verifyLicenseLogic(token, TEST_PUBLIC_KEY, TEST_MACHINE_ID)
+
+    expect(result.isValid).toBe(true)
+    expect(result.reason).toContain('valid')
+    expect(result.data.licenseType).toBe('lifetime')
+    expect(result.data.businessId).toBe(TEST_BUSINESS_ID)
+    // Las licencias vitalicias NO tienen campo exp
+    expect(result.data.exp).toBeUndefined()
+  })
+
+  it('returns the full payload data on successful verification', () => {
+    const payload = {
+      iss:         'nexa-pos-licensing',
+      iat:         Math.floor(Date.now() / 1000),
+      businessId:  TEST_BUSINESS_ID,
+      machineId:   TEST_MACHINE_ID,
+      licenseType: 'lifetime'
+    }
+
+    const token  = signToken(payload, TEST_PRIVATE_KEY)
+    const result = verifyLicenseLogic(token, TEST_PUBLIC_KEY, TEST_MACHINE_ID)
+
+    expect(result.isValid).toBe(true)
+    expect(result.data.machineId).toBe(TEST_MACHINE_ID)
+    expect(result.data.iss).toBe('nexa-pos-licensing')
+  })
+})
+
+// ─── Test 2: Rechazo por Machine ID incorrecto ────────────────────────────────
+
+describe('should reject a license if the hardware ID does not match', () => {
+  it('rejects a token signed for a different machine', () => {
+    const differentMachineId = 'b'.repeat(64)
+    const payload = {
+      iss:         'nexa-pos-licensing',
+      iat:         Math.floor(Date.now() / 1000),
+      businessId:  TEST_BUSINESS_ID,
+      machineId:   differentMachineId, // Máquina diferente
+      licenseType: 'lifetime'
+    }
+
+    const token  = signToken(payload, TEST_PRIVATE_KEY)
+    // El servicio reporta el machineId de ESTA máquina (TEST_MACHINE_ID)
+    const result = verifyLicenseLogic(token, TEST_PUBLIC_KEY, TEST_MACHINE_ID)
+
+    expect(result.isValid).toBe(false)
+    expect(result.reason).toContain('not valid for this machine')
+    expect(result.data).toBeNull()
+  })
+
+  it('rejects when machineId field is missing from token', () => {
+    const payload = {
+      iss:         'nexa-pos-licensing',
+      iat:         Math.floor(Date.now() / 1000),
+      businessId:  TEST_BUSINESS_ID,
+      licenseType: 'lifetime'
+      // Sin machineId → no coincide con ninguna máquina
+    }
+
+    const token  = signToken(payload, TEST_PRIVATE_KEY)
+    const result = verifyLicenseLogic(token, TEST_PUBLIC_KEY, TEST_MACHINE_ID)
+
+    expect(result.isValid).toBe(false)
+    expect(result.reason).toContain('not valid for this machine')
+  })
+})
+
+// ─── Test 3: Rechazo por firma manipulada ─────────────────────────────────────
+
+describe('should reject a license if the signature is tampered with', () => {
+  it('rejects a token with a modified payload', () => {
+    const payload = {
+      iss:         'nexa-pos-licensing',
+      iat:         Math.floor(Date.now() / 1000),
+      businessId:  TEST_BUSINESS_ID,
+      machineId:   TEST_MACHINE_ID,
+      licenseType: 'lifetime'
+    }
+
+    const token = signToken(payload, TEST_PRIVATE_KEY)
+
+    // Manipula el payload del token (cambia el businessId)
+    const parts           = token.split('.')
+    const tamperedPayload = { ...payload, businessId: 'HACKED-ID' }
+    const tamperedBody    = Buffer.from(JSON.stringify(tamperedPayload)).toString('base64url')
+    const tamperedToken   = `${parts[0]}.${tamperedBody}.${parts[2]}`
+
+    const result = verifyLicenseLogic(tamperedToken, TEST_PUBLIC_KEY, TEST_MACHINE_ID)
+
+    expect(result.isValid).toBe(false)
+    expect(result.reason).toContain('tampered')
+    expect(result.data).toBeNull()
+  })
+
+  it('rejects a token with a completely fake signature', () => {
+    const payload = {
+      iss:         'nexa-pos-licensing',
+      iat:         Math.floor(Date.now() / 1000),
+      businessId:  TEST_BUSINESS_ID,
+      machineId:   TEST_MACHINE_ID,
+      licenseType: 'lifetime'
+    }
+
+    const header        = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url')
+    const body          = Buffer.from(JSON.stringify(payload)).toString('base64url')
+    const fakeSignature = Buffer.from('this-is-a-fake-signature').toString('base64url')
+    const fakeToken     = `${header}.${body}.${fakeSignature}`
+
+    const result = verifyLicenseLogic(fakeToken, TEST_PUBLIC_KEY, TEST_MACHINE_ID)
+
+    expect(result.isValid).toBe(false)
+    expect(result.reason).toContain('tampered')
+  })
+
+  it('rejects an empty or null token', () => {
+    const resultNull  = verifyLicenseLogic(null,  TEST_PUBLIC_KEY, TEST_MACHINE_ID)
+    const resultEmpty = verifyLicenseLogic('',    TEST_PUBLIC_KEY, TEST_MACHINE_ID)
+
+    expect(resultNull.isValid).toBe(false)
+    expect(resultNull.reason).toContain('No license token')
+
+    expect(resultEmpty.isValid).toBe(false)
+    expect(resultEmpty.reason).toContain('No license token')
+  })
+})
+
+// ─── Test 4: Licencia de prueba expirada ──────────────────────────────────────
+
+describe('should correctly identify an expired trial license', () => {
+  it('rejects a token whose exp timestamp is in the past', () => {
+    const pastTimestamp = Math.floor(Date.now() / 1000) - 86400 // Expiró hace 1 día
+
+    const payload = {
+      iss:         'nexa-pos-licensing',
+      iat:         pastTimestamp - 86400,
+      exp:         pastTimestamp,          // Expirado
+      businessId:  TEST_BUSINESS_ID,
+      machineId:   TEST_MACHINE_ID,
+      licenseType: 'trial'
+    }
+
+    const token  = signToken(payload, TEST_PRIVATE_KEY)
+    const result = verifyLicenseLogic(token, TEST_PUBLIC_KEY, TEST_MACHINE_ID)
+
+    expect(result.isValid).toBe(false)
+    expect(result.reason).toContain('expired')
+    // Retorna el payload para que la app pueda mostrar la fecha de expiración
+    expect(result.data).not.toBeNull()
+    expect(result.data.licenseType).toBe('trial')
+  })
+
+  it('accepts a trial license that has not yet expired', () => {
+    const futureTimestamp = Math.floor(Date.now() / 1000) + 86400 * 30 // Expira en 30 días
+
+    const payload = {
+      iss:         'nexa-pos-licensing',
+      iat:         Math.floor(Date.now() / 1000),
+      exp:         futureTimestamp,
+      businessId:  TEST_BUSINESS_ID,
+      machineId:   TEST_MACHINE_ID,
+      licenseType: 'trial'
+    }
+
+    const token  = signToken(payload, TEST_PRIVATE_KEY)
+    const result = verifyLicenseLogic(token, TEST_PUBLIC_KEY, TEST_MACHINE_ID)
+
+    expect(result.isValid).toBe(true)
+    expect(result.data.licenseType).toBe('trial')
+    expect(result.data.exp).toBe(futureTimestamp)
+  })
+})

@@ -20,9 +20,14 @@
   },
   "vitest": {
     "environmentMatchGlobs": [
-      ["tests/renderer/components/**", "jsdom"]
+      [
+        "tests/renderer/components/**",
+        "jsdom"
+      ]
     ],
-    "setupFiles": ["tests/renderer/setup.js"]
+    "setupFiles": [
+      "tests/renderer/setup.js"
+    ]
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
@@ -34,6 +39,8 @@
     "cors": "^2.8.6",
     "electron-updater": "^6.3.9",
     "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "node-machine-id": "^1.1.12",
     "react-hotkeys-hook": "^5.2.4",
     "serialport": "^12.0.0",
     "systeminformation": "^5.31.5",

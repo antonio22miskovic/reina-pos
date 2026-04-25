@@ -378,6 +378,26 @@ const api = {
    */
   getLowStock: () => ipcRenderer.invoke('analytics:get-low-stock'),
 
+  // ── Task 21: Licenciamiento RSA ───────────────────────────────────────────
+
+  /**
+   * Retorna el hash SHA-256 del hardware de esta máquina (Machine ID).
+   * El usuario lo copia y lo envía al desarrollador para generar la licencia.
+   */
+  getMachineId: () => ipcRenderer.invoke('license:get-machine-id'),
+
+  /**
+   * Verifica el token JWT con la llave pública RSA y lo guarda en la DB si es válido.
+   * @param {{ token: string }} payload
+   */
+  verifyAndSaveLicense: (payload) => ipcRenderer.invoke('license:verify-and-save', payload),
+
+  /**
+   * Verifica si la licencia guardada en la DB sigue siendo válida.
+   * Se llama al arrancar la app.
+   */
+  checkLicenseStatus: () => ipcRenderer.invoke('license:check-status'),
+
   // ── Task 19: Hold & Resume Sales ─────────────────────────────────────────
 
   /**

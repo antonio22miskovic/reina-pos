@@ -43,33 +43,76 @@ function Field({ label, error, children }) {
 // ─── Step 1: Licencia ─────────────────────────────────────────────────────────
 
 function StepLicense({ data, onChange, errors }) {
+  const [copied, setCopied] = useState(false)
+
+  // Copia el Machine ID al portapapeles
+  async function handleCopyMachineId() {
+    try {
+      await navigator.clipboard.writeText(data.hardwareId)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Fallback para entornos sin clipboard API
+      const el = document.createElement('textarea')
+      el.value = data.hardwareId
+      document.body.appendChild(el)
+      el.select()
+      document.execCommand('copy')
+      document.body.removeChild(el)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h2 className="text-xl font-bold text-white mb-1">Activación de Licencia</h2>
         <p className="text-sm text-slate-400">
-          Ingresa tu clave de licencia para activar Nexa POS en este equipo.
+          Comparte tu Machine ID con el proveedor para obtener tu token de licencia.
         </p>
       </div>
 
-      {/* Muestra el Hardware ID de la máquina para que el usuario lo envíe al proveedor */}
+      {/* Machine ID — identificador único de hardware de esta máquina */}
       <div className="bg-slate-800 rounded-lg p-4 border border-slate-700">
-        <p className="text-xs text-slate-400 mb-1 uppercase tracking-wider">Hardware ID</p>
-        <p className="text-xs font-mono text-indigo-300 break-all">
+        <div className="flex items-center justify-between mb-2">
+          <p className="text-xs text-slate-400 uppercase tracking-wider font-semibold">
+            🖥️ Machine ID (Hardware Lock)
+          </p>
+          <button
+            type="button"
+            onClick={handleCopyMachineId}
+            className={`text-xs px-2.5 py-1 rounded-md transition-colors font-medium
+              ${copied
+                ? 'bg-emerald-700/50 text-emerald-300 border border-emerald-700/50'
+                : 'bg-slate-700 text-slate-300 hover:bg-slate-600 border border-slate-600'}`}
+          >
+            {copied ? '✓ Copiado' : '📋 Copiar'}
+          </button>
+        </div>
+        <p className="text-xs font-mono text-indigo-300 break-all leading-relaxed">
           {data.hardwareId || 'Cargando...'}
         </p>
+        <p className="text-xs text-slate-600 mt-2">
+          Este ID es único para este equipo. La licencia solo funcionará en esta máquina.
+        </p>
       </div>
 
-      <Field label="License Key" error={errors.licenseKey}>
-        <input
-          type="text"
+      {/* Token de licencia RSA — generado por el desarrollador con license-gen.js */}
+      <Field label="Token de Licencia RSA" error={errors.licenseKey}>
+        <textarea
           value={data.licenseKey}
           onChange={(e) => onChange('licenseKey', e.target.value)}
-          placeholder="XXXX-XXXX-XXXX-XXXX"
+          placeholder="Pega aquí el token JWT generado por el proveedor..."
+          rows={4}
           className={`bg-slate-800 border rounded-lg px-4 py-2.5 text-white placeholder-slate-500
             focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors
+            font-mono text-xs resize-none
             ${errors.licenseKey ? 'border-red-500' : 'border-slate-600'}`}
         />
+        <p className="text-xs text-slate-500">
+          El token tiene el formato: eyJ... (JWT firmado con RSA-256)
+        </p>
       </Field>
     </div>
   )
@@ -273,6 +316,14 @@ export default function SetupWizard() {
 
     setIsSubmitting(true)
     setSubmitError(null)
+
+    // Verifica el token RSA antes de guardar la configuración
+    const licenseRes = await window.api.verifyAndSaveLicense({ token: form.licenseKey })
+    if (!licenseRes.success) {
+      setIsSubmitting(false)
+      setSubmitError(`Licencia inválida: ${licenseRes.error}`)
+      return
+    }
 
     const response = await window.api.saveInitialConfig({
       licenseKey: form.licenseKey,
