@@ -1,5 +1,79 @@
 ﻿# NEXA POS
 
+## `fix(security)` — Remove Generator Tools & Implement Intelligent Lock Screen (Task 22)
+
+### Objetivo
+Cirugia de seguridad: purgar las herramientas de generacion de licencias del repositorio del cliente e implementar una pantalla de bloqueo inteligente con mensajes dinamicos.
+
+### Archivos eliminados
+- `scripts/license-gen.js` — ELIMINADO (vive en nexa-admin-tool, proyecto separado)
+- `resources/keys/private.key` — No existia en este repo (correcto)
+
+### Archivos nuevos
+- `src/renderer/src/components/auth/LicenseLockScreen.jsx`
+- `tests/renderer/components/auth/LicenseLock.test.jsx`
+
+### Archivos modificados
+- `src/main/services/LicenseService.js` (refactor: solo verifica, nunca genera)
+- `src/main/ipc/licenseHandlers.js` (usa nuevos codigos de razon)
+- `src/renderer/src/App.jsx` (guardia global de licencia)
+
+### Cambios
+
+**LicenseService.js — refactorizado**
+- ELIMINADA toda logica de generacion de llaves
+- Nueva constante LICENSE_REASON_CODES con codigos estructurados:
+  VALID | NOT_FOUND | EXPIRED | HARDWARE_MISMATCH | INVALID | NO_PUBLIC_KEY
+- verifyLicense() retorna { isValid, reason, lifetime, data }
+- lifetime: true si el token NO tiene campo exp (licencia vitalicia)
+- lifetime: false si tiene exp (licencia de prueba)
+
+**LicenseLockScreen.jsx**
+- Pantalla de bloqueo full-screen que reemplaza TODA la app si la licencia es invalida
+- Mensajes dinamicos segun el codigo de razon:
+  - EXPIRED → "Periodo de prueba terminado"
+  - HARDWARE_MISMATCH → "Licencia no valida para este equipo"
+  - NOT_FOUND → "Nexa POS no esta activado"
+  - INVALID → "Token de licencia invalido"
+  - NO_PUBLIC_KEY → "Error de configuracion"
+- Muestra el Machine ID con boton Copiar al portapapeles
+- Textarea monospace para pegar el token JWT
+- Boton "Activar Nexa POS" llama license:verify-and-save
+- Al activar exitosamente: llama onUnlock() para desbloquear la app
+
+**App.jsx — guardia global**
+- Verifica la licencia ANTES de cualquier otra accion al arrancar
+- Si isValid=false: renderiza SOLO LicenseLockScreen (bloqueo total)
+- Si isValid=true: continua con el flujo normal (wizard/login/dashboard)
+- handleLicenseUnlock(): refresca el estado y permite acceso inmediato
+- Pantalla de carga "Verificando licencia..." mientras se comprueba
+
+### Tests (9 nuevos — Total acumulado: 442)
+
+**should show lock screen if hardware ID does not match (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Renderiza con mensaje HARDWARE_MISMATCH | OK |
+| 2 | Muestra el Machine ID para copiar | OK |
+| 3 | Mensajes distintos para cada codigo de razon | OK |
+
+**should unlock the app instantly after saving a valid token (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 4 | Llama onUnlock tras verificar y guardar token valido | OK |
+| 5 | Muestra error si el token es invalido | OK |
+| 6 | Boton deshabilitado con textarea vacio | OK |
+
+**should persist the lifetime status across reboots (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 7 | checkLicenseStatus retorna lifetime:true para licencia vitalicia | OK |
+| 8 | Licencia vitalicia no muestra advertencia de expiracion | OK |
+| 9 | verifyAndSaveLicense persiste el token para futuros arranques | OK |
+
+---
+
+
 ## `feat(task-21)` — RSA Asymmetric Licensing with Hardware Lock
 
 ### Objetivo

@@ -68,9 +68,9 @@ export function registerLicenseHandlers() {
         .prepare('SELECT license_token FROM business_settings LIMIT 1')
         .get()
 
-      // Si no hay token guardado, la licencia no está activada
+      // Si no hay token guardado, retorna NOT_FOUND
       if (!row || !row.license_token) {
-        return { success: true, data: { isValid: false, reason: 'No license token found.' } }
+        return { success: true, data: { isValid: false, reason: 'NOT_FOUND', lifetime: false } }
       }
 
       // Verifica el token almacenado

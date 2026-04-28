@@ -4,38 +4,42 @@ import { join } from 'path'
 import { getHardwareFingerprint } from '../utils/hardware'
 
 /**
- * Razones de rechazo de licencia — constantes para evitar strings mágicos.
+ * Códigos de razón estructurados para la pantalla de bloqueo.
+ * El renderer los usa para mostrar mensajes dinámicos al usuario.
  */
-export const LICENSE_REASONS = {
-  VALID:              'License is valid.',
-  MISSING_TOKEN:      'No license token provided.',
-  INVALID_FORMAT:     'Token format is invalid.',
-  INVALID_SIGNATURE:  'Token signature is invalid or has been tampered with.',
-  MACHINE_MISMATCH:   'License is not valid for this machine.',
-  EXPIRED:            'License has expired.',
-  MISSING_PUBLIC_KEY: 'Public key file not found.',
-  UNKNOWN_ERROR:      'An unexpected error occurred during license verification.'
+export const LICENSE_REASON_CODES = {
+  VALID:            'VALID',
+  NOT_FOUND:        'NOT_FOUND',        // No hay token guardado en la DB
+  EXPIRED:          'EXPIRED',          // El token tiene exp y ya pasó
+  HARDWARE_MISMATCH:'HARDWARE_MISMATCH',// El machineId no coincide con este hardware
+  INVALID:          'INVALID',          // Firma manipulada, formato inválido, etc.
+  NO_PUBLIC_KEY:    'NO_PUBLIC_KEY'     // Falta la llave pública en resources/keys/
 }
 
 /**
  * LicenseService — Servicio de verificación de licencias RSA para Nexa POS.
  *
+ * IMPORTANTE: Este servicio es SOLO de verificación.
+ * La generación de licencias y llaves vive en nexa-admin-tool (proyecto separado).
+ *
  * Flujo de verificación:
- *   1. Carga la llave pública desde resources/keys/public.key
+ *   1. Lee la public.key desde resources/keys/ (NUNCA genera llaves)
  *   2. Verifica la firma RSA-SHA256 del token JWT
  *   3. Compara el machineId del token con el hardware actual
  *   4. Si el token tiene exp, verifica que no haya expirado
+ *   5. Si no tiene exp → licencia vitalicia (lifetime: true)
  */
 class LicenseService {
   constructor() {
-    // Ruta a la llave pública — se carga una sola vez al instanciar
+    // Ruta a la llave pública — única llave que debe existir en el cliente
     this._publicKeyPath = join(__dirname, '..', '..', '..', 'resources', 'keys', 'public.key')
-    this._publicKey     = null
+    // Cache de la llave pública para evitar lecturas repetidas de disco
+    this._publicKey = null
   }
 
   /**
    * Carga la llave pública desde disco.
-   * Lanza un error si el archivo no existe.
+   * Solo lee — NUNCA genera ni escribe llaves.
    * @returns {string} Contenido de la llave pública en formato PEM
    * @throws {Error} Si el archivo no existe
    */
@@ -43,7 +47,7 @@ class LicenseService {
     if (this._publicKey) return this._publicKey
 
     if (!existsSync(this._publicKeyPath)) {
-      throw new Error(`${LICENSE_REASONS.MISSING_PUBLIC_KEY} Path: ${this._publicKeyPath}`)
+      throw new Error(LICENSE_REASON_CODES.NO_PUBLIC_KEY)
     }
 
     this._publicKey = readFileSync(this._publicKeyPath, 'utf8')
@@ -53,22 +57,18 @@ class LicenseService {
   /**
    * Decodifica un JWT sin verificar la firma (solo parsea el payload).
    * @param {string} token - JWT en formato header.payload.signature
-   * @returns {{ header: object, payload: object, signature: string }}
+   * @returns {{ payload: object, raw: { header: string, body: string }, signature: string }}
    * @throws {Error} Si el formato es inválido
    */
   _decodeToken(token) {
     const parts = token.split('.')
-    if (parts.length !== 3) {
-      throw new Error(LICENSE_REASONS.INVALID_FORMAT)
-    }
+    if (parts.length !== 3) throw new Error(LICENSE_REASON_CODES.INVALID)
 
     try {
-      const header    = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'))
-      const payload   = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'))
-      const signature = parts[2]
-      return { header, payload, signature, raw: { header: parts[0], body: parts[1] } }
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'))
+      return { payload, signature: parts[2], raw: { header: parts[0], body: parts[1] } }
     } catch {
-      throw new Error(LICENSE_REASONS.INVALID_FORMAT)
+      throw new Error(LICENSE_REASON_CODES.INVALID)
     }
   }
 
@@ -91,22 +91,24 @@ class LicenseService {
 
   /**
    * Verifica una licencia JWT completa.
-   * Realiza tres comprobaciones en orden:
-   *   1. Firma RSA válida
-   *   2. machineId coincide con el hardware actual
-   *   3. Token no expirado (solo si tiene campo exp)
+   * Retorna un objeto con código de razón estructurado para la UI.
    *
-   * @param {string} token - JWT de licencia generado por license-gen.js
-   * @returns {Promise<{ isValid: boolean, reason: string, data: object|null }>}
+   * @param {string} token - JWT de licencia
+   * @returns {Promise<{
+   *   isValid: boolean,
+   *   reason: string,        // Código de LICENSE_REASON_CODES
+   *   lifetime: boolean,     // true si no tiene campo exp
+   *   data: object|null
+   * }>}
    */
   async verifyLicense(token) {
     // Valida que se haya proporcionado un token
     if (!token || typeof token !== 'string' || !token.trim()) {
-      return { isValid: false, reason: LICENSE_REASONS.MISSING_TOKEN, data: null }
+      return { isValid: false, reason: LICENSE_REASON_CODES.NOT_FOUND, lifetime: false, data: null }
     }
 
     try {
-      // Carga la llave pública (lanza si no existe)
+      // Carga la llave pública — lanza NOT_FOUND si no existe
       const publicKey = this._loadPublicKey()
 
       // Decodifica el token sin verificar la firma aún
@@ -116,38 +118,44 @@ class LicenseService {
       // 1. Verifica la firma RSA-SHA256
       const signatureValid = this._verifySignature(message, signature, publicKey)
       if (!signatureValid) {
-        return { isValid: false, reason: LICENSE_REASONS.INVALID_SIGNATURE, data: null }
+        return { isValid: false, reason: LICENSE_REASON_CODES.INVALID, lifetime: false, data: null }
       }
 
       // 2. Compara el machineId del token con el hardware actual
       const currentMachineId = await getHardwareFingerprint()
       if (payload.machineId !== currentMachineId) {
-        return { isValid: false, reason: LICENSE_REASONS.MACHINE_MISMATCH, data: null }
+        return { isValid: false, reason: LICENSE_REASON_CODES.HARDWARE_MISMATCH, lifetime: false, data: null }
       }
 
       // 3. Verifica la expiración solo si el token tiene campo exp
-      if (payload.exp !== undefined) {
+      const isLifetime = payload.exp === undefined
+      if (!isLifetime) {
         const nowSeconds = Math.floor(Date.now() / 1000)
         if (nowSeconds > payload.exp) {
-          return { isValid: false, reason: LICENSE_REASONS.EXPIRED, data: payload }
+          return { isValid: false, reason: LICENSE_REASON_CODES.EXPIRED, lifetime: false, data: payload }
         }
       }
 
-      // Licencia válida — retorna el payload completo para uso en la app
-      return { isValid: true, reason: LICENSE_REASONS.VALID, data: payload }
+      // Licencia válida — incluye flag lifetime para la UI
+      return {
+        isValid:  true,
+        reason:   LICENSE_REASON_CODES.VALID,
+        lifetime: isLifetime,
+        data:     payload
+      }
     } catch (error) {
-      // Captura errores de llave pública faltante o formato inválido
-      const reason = error.message.includes(LICENSE_REASONS.MISSING_PUBLIC_KEY)
-        ? LICENSE_REASONS.MISSING_PUBLIC_KEY
-        : error.message.includes(LICENSE_REASONS.INVALID_FORMAT)
-          ? LICENSE_REASONS.INVALID_FORMAT
-          : LICENSE_REASONS.UNKNOWN_ERROR
+      // Mapea el error al código de razón correspondiente
+      const reason = error.message === LICENSE_REASON_CODES.NO_PUBLIC_KEY
+        ? LICENSE_REASON_CODES.NO_PUBLIC_KEY
+        : error.message === LICENSE_REASON_CODES.INVALID
+          ? LICENSE_REASON_CODES.INVALID
+          : LICENSE_REASON_CODES.INVALID
 
       console.error('[LicenseService] Error al verificar licencia:', error.message)
-      return { isValid: false, reason, data: null }
+      return { isValid: false, reason, lifetime: false, data: null }
     }
   }
 }
 
-// Exporta una instancia singleton del servicio
+// Exporta el singleton — única instancia en todo el proceso principal
 export const licenseService = new LicenseService()
