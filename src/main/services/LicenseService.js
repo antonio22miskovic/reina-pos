@@ -20,6 +20,17 @@ export const LICENSE_REASON_CODES = {
 }
 
 /**
+ * Normaliza un RIF para comparación consistente.
+ * Elimina guiones y convierte a mayúsculas.
+ * @param {string} rif
+ * @returns {string} RIF normalizado
+ */
+function normalizeRif(rif) {
+  if (!rif) return ''
+  return rif.replace(/-/g, '').toUpperCase()
+}
+
+/**
  * LicenseService — Servicio de verificación de licencias RSA para Nexa POS.
  *
  * IMPORTANTE: Este servicio es SOLO de verificación.
@@ -137,7 +148,10 @@ class LicenseService {
       }
 
       // 2. Valida el businessId contra el RIF del negocio (si se proporciona)
-      if (expectedBusinessId && payload.businessId !== expectedBusinessId) {
+      // Normaliza ambos para comparación consistente (sin guiones, mayúsculas)
+      const normalizedExpected = normalizeRif(expectedBusinessId)
+      const normalizedPayload = normalizeRif(payload.businessId)
+      if (normalizedExpected && normalizedPayload !== normalizedExpected) {
         return { isValid: false, reason: LICENSE_REASON_CODES.BUSINESS_ID_MISMATCH, lifetime: false, data: null }
       }
 
