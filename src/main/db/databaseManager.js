@@ -264,6 +264,11 @@ class DatabaseManager {
         this._db.exec('ALTER TABLE business_settings ADD COLUMN license_token TEXT')
       }
 
+      // Task 22: Agrega last_clock_check para anti-rollback protection.
+      if (!bsNamesLic.includes('last_clock_check')) {
+        this._db.exec('ALTER TABLE business_settings ADD COLUMN last_clock_check TEXT')
+      }
+
       // Task 15: Migración de sincronización en la nube (Cloud Sync).
       // Agrega columnas de configuración cloud a business_settings.
       const bsColsCloud = this._db.pragma('table_info(business_settings)')
