@@ -130,7 +130,7 @@ function LicenseStatusIndicator() {
             : 'bg-indigo-900/30 border border-indigo-800/50 text-indigo-300'
         }`}
       >
-        <span>{expiringSoon ? '&#9888;' : '&#128197;'}</span>
+        <span>{expiringSoon ? '⚠️' : '⏱️'}</span>
         <span>Prueba: {remainingText}</span>
       </div>
     </div>
