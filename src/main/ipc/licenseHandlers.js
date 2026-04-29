@@ -44,8 +44,8 @@ export function registerLicenseHandlers() {
         return { success: false, error: 'El RIF del negocio es requerido.' }
       }
 
-      // Verifica el token con el servicio de licenciamiento (pasando el rif esperado)
-      const result = await licenseService.verifyLicense(payload.token.trim(), expectedBusinessId)
+      // Verifica el token con el servicio de licenciamiento (pasando el rif esperado y la DB)
+      const result = await licenseService.verifyLicense(payload.token.trim(), expectedBusinessId, db)
 
       if (!result.isValid) {
         return { success: false, error: result.reason }
@@ -82,8 +82,8 @@ export function registerLicenseHandlers() {
         return { success: true, data: { isValid: false, reason: 'NOT_FOUND', lifetime: false } }
       }
 
-      // Verifica el token almacenado (pasando el rif del negocio)
-      const result = await licenseService.verifyLicense(row.license_token, row.rif)
+      // Verifica el token almacenado (pasando el rif del negocio y la DB)
+      const result = await licenseService.verifyLicense(row.license_token, row.rif, db)
       return { success: true, data: result }
     } catch (error) {
       console.error('[license:check-status] Error:', error)

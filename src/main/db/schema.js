@@ -20,7 +20,8 @@ const CREATE_BUSINESS_SETTINGS = `
     license_mode        TEXT NOT NULL CHECK(license_mode IN ('FLAT', 'PER_NODE')),
     max_nodes           INTEGER NOT NULL DEFAULT 1,
     enable_credit_system INTEGER NOT NULL DEFAULT 0 CHECK(enable_credit_system IN (0, 1)),
-    enable_cloud_sync   INTEGER NOT NULL DEFAULT 0 CHECK(enable_cloud_sync IN (0, 1))
+    enable_cloud_sync   INTEGER NOT NULL DEFAULT 0 CHECK(enable_cloud_sync IN (0, 1)),
+    last_clock_check    TEXT               -- Anti-rollback: última verificación de reloj (ISO 8601)
   );
 `
 

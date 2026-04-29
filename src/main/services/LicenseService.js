@@ -9,13 +9,14 @@ import { getHardwareFingerprint } from '../utils/hardware'
  * El renderer los usa para mostrar mensajes dinámicos al usuario.
  */
 export const LICENSE_REASON_CODES = {
-  VALID:               'VALID',
-  NOT_FOUND:           'NOT_FOUND',           // No hay token guardado en la DB
-  EXPIRED:             'EXPIRED',             // El token tiene exp y ya pasó
-  HARDWARE_MISMATCH:   'HARDWARE_MISMATCH',   // El machineId no coincide con este hardware
-  BUSINESS_ID_MISMATCH:'BUSINESS_ID_MISMATCH',// El businessId no coincide con el rif del negocio
-  INVALID:             'INVALID',             // Firma manipulada, formato inválido, etc.
-  NO_PUBLIC_KEY:       'NO_PUBLIC_KEY'        // Falta la llave pública en resources/keys/
+  VALID:                 'VALID',
+  NOT_FOUND:             'NOT_FOUND',             // No hay token guardado en la DB
+  EXPIRED:               'EXPIRED',               // El token tiene exp y ya pasó
+  HARDWARE_MISMATCH:     'HARDWARE_MISMATCH',     // El hwId no coincide con este hardware
+  BUSINESS_ID_MISMATCH:  'BUSINESS_ID_MISMATCH',  // El businessId no coincide con el rif del negocio
+  CLOCK_MANIPULATION:    'CLOCK_MANIPULATION',    // Reloj del sistema manipulado hacia atrás
+  INVALID:               'INVALID',               // Firma manipulada, formato inválido, etc.
+  NO_PUBLIC_KEY:         'NO_PUBLIC_KEY'          // Falta la llave pública en resources/keys/
 }
 
 /**
@@ -27,9 +28,11 @@ export const LICENSE_REASON_CODES = {
  * Flujo de verificación:
  *   1. Lee la public.key desde resources/keys/ (NUNCA genera llaves)
  *   2. Verifica la firma RSA-SHA256 del token JWT
- *   3. Compara el machineId del token con el hardware actual
- *   4. Si el token tiene exp, verifica que no haya expirado
- *   5. Si no tiene exp → licencia vitalicia (lifetime: true)
+ *   3. Valida el businessId contra el RIF del negocio
+ *   4. Compara el hwId del token con el hardware actual
+ *   5. Verifica anti-rollback (reloj del sistema)
+ *   6. Si el token tiene exp, verifica que no haya expirado
+ *   7. Si no tiene exp → licencia vitalicia (lifetime: true)
  */
 class LicenseService {
   constructor() {
@@ -105,6 +108,7 @@ class LicenseService {
    *
    * @param {string} token               - JWT de licencia
    * @param {string} [expectedBusinessId] - RIF esperado del negocio (opcional, para validación multi-tenant)
+   * @param {object} [db]                - Instancia de la base de datos (inyectada para tests)
    * @returns {Promise<{
    *   isValid: boolean,
    *   reason: string,        // Código de LICENSE_REASON_CODES
@@ -112,7 +116,7 @@ class LicenseService {
    *   data: object|null
    * }>}
    */
-  async verifyLicense(token, expectedBusinessId = null) {
+  async verifyLicense(token, expectedBusinessId = null, db = null) {
     // Valida que se haya proporcionado un token
     if (!token || typeof token !== 'string' || !token.trim()) {
       return { isValid: false, reason: LICENSE_REASON_CODES.NOT_FOUND, lifetime: false, data: null }
@@ -143,13 +147,32 @@ class LicenseService {
         return { isValid: false, reason: LICENSE_REASON_CODES.HARDWARE_MISMATCH, lifetime: false, data: null }
       }
 
-      // 3. Verifica la expiración solo si el token tiene campo exp
+      // 4. Anti-rollback: verifica que el reloj del sistema no haya sido manipulado hacia atrás
+      // Si last_clock_check existe en la DB y es posterior a la hora actual, es manipulación
+      if (db) {
+        const clockRow = db.prepare('SELECT last_clock_check FROM business_settings LIMIT 1').get()
+        if (clockRow?.last_clock_check) {
+          const lastCheck = new Date(clockRow.last_clock_check).getTime()
+          const now = Date.now()
+          if (now < lastCheck) {
+            return { isValid: false, reason: LICENSE_REASON_CODES.CLOCK_MANIPULATION, lifetime: false, data: null }
+          }
+        }
+      }
+
+      // 5. Verifica la expiración solo si el token tiene campo exp
       const isLifetime = payload.exp === undefined
       if (!isLifetime) {
         const nowSeconds = Math.floor(Date.now() / 1000)
         if (nowSeconds > payload.exp) {
           return { isValid: false, reason: LICENSE_REASON_CODES.EXPIRED, lifetime: false, data: payload }
         }
+      }
+
+      // 6. Actualiza last_clock_check con la hora actual (si hay DB)
+      if (db) {
+        const nowISO = new Date().toISOString()
+        db.prepare('UPDATE business_settings SET last_clock_check = ? WHERE id = (SELECT id FROM business_settings LIMIT 1)').run(nowISO)
       }
 
       // Licencia válida — incluye flag lifetime para la UI

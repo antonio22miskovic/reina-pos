@@ -23,6 +23,12 @@ const LOCK_MESSAGES = {
     icon:     '🏢',
     color:    'text-orange-400'
   },
+  CLOCK_MANIPULATION: {
+    title:    'Reloj del sistema manipulado',
+    subtitle: 'Se detectó una manipulación del reloj. Restaura la hora correcta para continuar.',
+    icon:     '🕐',
+    color:    'text-red-400'
+  },
   NOT_FOUND: {
     title:    'Nexa POS no está activado',
     subtitle: 'No se encontró una licencia válida. Ingresa tu token de activación para continuar.',

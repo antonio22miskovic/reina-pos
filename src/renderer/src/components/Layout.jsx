@@ -1,6 +1,7 @@
 ﻿import PropTypes from 'prop-types'
 import { useState, useEffect } from 'react'
 import { useAppStore } from '../store/appStore'
+import { formatRemainingTime, isTrialLicense, isExpiringSoon } from '../utils/licenseTime'
 
 /**
  * Hook que carga y mantiene actualizado el estado de la red P2P.
@@ -73,6 +74,67 @@ function NetworkIndicator({ status }) {
 
 NetworkIndicator.propTypes = {
   status: PropTypes.object
+}
+
+/**
+ * Indicador de estado de licencia en la parte inferior del sidebar.
+ * Muestra tiempo restante para licencias de prueba o badge para vitalicias.
+ */
+function LicenseStatusIndicator() {
+  const [licenseStatus, setLicenseStatus] = useState(null)
+
+  useEffect(() => {
+    // Carga el estado de licencia al montar
+    window.api.checkLicenseStatus().then((res) => {
+      if (res.success) {
+        setLicenseStatus(res.data)
+      }
+    }).catch(() => {})
+
+    // Suscribe a cambios de estado de licencia (si el IPC lo emite)
+    const unsub = window.api.onLicenseStatusChange?.((status) => {
+      setLicenseStatus(status)
+    })
+
+    return () => unsub?.()
+  }, [])
+
+  if (!licenseStatus?.isValid) {
+    return null // La pantalla de bloqueo se muestra antes
+  }
+
+  // Licencia vitalicia: no mostrar nada o badge sutil
+  if (licenseStatus.lifetime) {
+    return (
+      <div className="mt-auto pt-4 border-t border-slate-700">
+        <div className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-900/30 border border-emerald-800/50">
+          <span className="text-emerald-400 text-xs">&#9733;</span>
+          <span className="text-emerald-300 text-xs font-medium">Versión Pro</span>
+        </div>
+      </div>
+    )
+  }
+
+  // Licencia de prueba: mostrar tiempo restante
+  const remainingText = formatRemainingTime(licenseStatus.data?.exp)
+  const expiringSoon = isExpiringSoon(licenseStatus.data?.exp)
+
+  if (!remainingText) return null
+
+  return (
+    <div className="mt-auto pt-4 border-t border-slate-700">
+      <div
+        className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ${
+          expiringSoon
+            ? 'bg-amber-900/30 border border-amber-800/50 text-amber-300'
+            : 'bg-indigo-900/30 border border-indigo-800/50 text-indigo-300'
+        }`}
+      >
+        <span>{expiringSoon ? '&#9888;' : '&#128197;'}</span>
+        <span>Prueba: {remainingText}</span>
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -156,6 +218,9 @@ export default function Layout({ children }) {
       </header>
 
       <main className="flex-1 p-6">{children}</main>
+
+      {/* Indicador de estado de licencia */}
+      <LicenseStatusIndicator />
     </div>
   )
 }
