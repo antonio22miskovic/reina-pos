@@ -1,5 +1,67 @@
 ﻿# NEXA POS
 
+## `fix(security)` — Anti-Rollback Protection & Trial Countdown UI
+
+### Objetivo
+Protección anti-rollback del reloj del sistema y feedback visual del período de prueba en el header.
+
+### Archivos nuevos
+- `src/renderer/src/utils/licenseTime.js` — Utilidad para calcular tiempo restante
+
+### Archivos modificados
+- `src/main/db/schema.js` — Columna `last_clock_check` en business_settings
+- `src/main/services/LicenseService.js` — Validación anti-rollback + normalización RIF
+- `src/main/ipc/licenseHandlers.js` — Pasa DB al servicio para anti-rollback
+- `src/renderer/src/components/auth/LicenseLockScreen.jsx` — Mensaje CLOCK_MANIPULATION
+- `src/renderer/src/components/Layout.jsx` — Indicador de licencia en header
+- `tests/main/services/License.test.js` — Tests de seguridad anti-rollback
+
+### Cambios
+
+**Protección Anti-Rollback (LicenseService.js)**
+- Nueva columna `last_clock_check` (DATETIME ISO 8601) en business_settings
+- Al verificar licencia: compara `now >= last_clock_check`
+- Si `now < last_clock_check` → `CLOCK_MANIPULATION` (bloqueo)
+- Si válido: actualiza `last_clock_check = now`
+
+**Normalización de RIF**
+- Nueva función `normalizeRif()` elimina guiones y mayúsculas
+- Comparación: `J-7237626382` === `J7237626382` (ambos normalizados a `J7237626382`)
+
+**Feedback Visual (Layout.jsx)**
+- Indicador en el header, al lado del logo
+- Licencia vitalicia: "★ Versión Pro" (badge verde)
+- Licencia trial > 24h: "⏱️ Prueba: X días restantes" (azul)
+- Licencia trial < 24h: "⚠️ Prueba: Expira hoy" (ámbar)
+
+**Utilidad licenseTime.js**
+- `calculateRemainingTime(exp)` → { days, hours, totalHours, isExpired }
+- `formatRemainingTime(exp)` → "5 días restantes" | "Expira hoy" | null
+- `isExpiringSoon(exp)` → boolean
+
+**Mensaje CLOCK_MANIPULATION**
+- Título: "Reloj del sistema manipulado"
+- Subtítulo: "Restaura la hora correcta para continuar"
+
+### Tests (7 nuevos — Total acumulado: 449)
+
+**Anti-Rollback Protection**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Rechaza verificación si now < last_clock_check | OK |
+| 2 | Permite verificación si now > last_clock_check | OK |
+
+**Remaining Time Calculation**
+| # | Caso | Estado |
+|---|---|---|
+| 3 | Retorna null para licencias vitalicias (sin exp) | OK |
+| 4 | Calcula días y horas restantes correctamente | OK |
+| 5 | Detecta licencia expirada | OK |
+| 6 | Detecta expiración próxima (< 24h) | OK |
+| 7 | Formatea tiempo restante para display | OK |
+
+---
+
 ## `fix(license)` — Add RIF Validation & Fix hwId Field Name
 
 ### Problema
