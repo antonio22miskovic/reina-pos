@@ -173,11 +173,14 @@ export default function Layout({ children }) {
         <span className="text-white font-bold text-lg tracking-tight">Nexa POS</span>
 
         <div className="flex items-center gap-5">
+          {/* Indicador de licencia (trial/pro) */}
+          <LicenseStatusIndicator />
+
           {/* Indicador de red P2P */}
           {netStatus && (
             <>
-              <NetworkIndicator status={netStatus} />
               <div className="w-px h-5 bg-slate-700" />
+              <NetworkIndicator status={netStatus} />
             </>
           )}
 
@@ -218,9 +221,6 @@ export default function Layout({ children }) {
       </header>
 
       <main className="flex-1 p-6">{children}</main>
-
-      {/* Indicador de estado de licencia */}
-      <LicenseStatusIndicator />
     </div>
   )
 }
