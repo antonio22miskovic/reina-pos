@@ -77,6 +77,10 @@ export function registerLicenseHandlers() {
         .prepare('SELECT license_token, rif FROM business_settings LIMIT 1')
         .get()
 
+      // DEBUG: Log del RIF en DB
+      console.log('[DEBUG] RIF en DB:', row?.rif)
+      console.log('[DEBUG] license_token existe:', !!row?.license_token)
+
       // Si no hay token guardado, retorna NOT_FOUND
       if (!row || !row.license_token) {
         return { success: true, data: { isValid: false, reason: 'NOT_FOUND', lifetime: false } }
