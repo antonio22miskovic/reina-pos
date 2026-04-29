@@ -1,6 +1,7 @@
 import { createVerify } from 'crypto'
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
+import { app } from 'electron'
 import { getHardwareFingerprint } from '../utils/hardware'
 
 /**
@@ -8,12 +9,13 @@ import { getHardwareFingerprint } from '../utils/hardware'
  * El renderer los usa para mostrar mensajes dinámicos al usuario.
  */
 export const LICENSE_REASON_CODES = {
-  VALID:            'VALID',
-  NOT_FOUND:        'NOT_FOUND',        // No hay token guardado en la DB
-  EXPIRED:          'EXPIRED',          // El token tiene exp y ya pasó
-  HARDWARE_MISMATCH:'HARDWARE_MISMATCH',// El machineId no coincide con este hardware
-  INVALID:          'INVALID',          // Firma manipulada, formato inválido, etc.
-  NO_PUBLIC_KEY:    'NO_PUBLIC_KEY'     // Falta la llave pública en resources/keys/
+  VALID:               'VALID',
+  NOT_FOUND:           'NOT_FOUND',           // No hay token guardado en la DB
+  EXPIRED:             'EXPIRED',             // El token tiene exp y ya pasó
+  HARDWARE_MISMATCH:   'HARDWARE_MISMATCH',   // El machineId no coincide con este hardware
+  BUSINESS_ID_MISMATCH:'BUSINESS_ID_MISMATCH',// El businessId no coincide con el rif del negocio
+  INVALID:             'INVALID',             // Firma manipulada, formato inválido, etc.
+  NO_PUBLIC_KEY:       'NO_PUBLIC_KEY'        // Falta la llave pública en resources/keys/
 }
 
 /**
@@ -31,8 +33,16 @@ export const LICENSE_REASON_CODES = {
  */
 class LicenseService {
   constructor() {
-    // Ruta a la llave pública — única llave que debe existir en el cliente
-    this._publicKeyPath = join(__dirname, '..', '..', '..', 'resources', 'keys', 'public.key')
+    /**
+     * Ruta a la llave pública.
+     * Maneja tanto desarrollo como producción (empaquetado en ASAR).
+     * - Desarrollo: app.getAppPath() + /resources/keys/public.key
+     * - Producción: process.resourcesPath + /keys/public.key
+     */
+    this._publicKeyPath = app.isPackaged
+      ? join(process.resourcesPath, 'keys', 'public.key')
+      : join(app.getAppPath(), 'resources', 'keys', 'public.key')
+
     // Cache de la llave pública para evitar lecturas repetidas de disco
     this._publicKey = null
   }
@@ -93,7 +103,8 @@ class LicenseService {
    * Verifica una licencia JWT completa.
    * Retorna un objeto con código de razón estructurado para la UI.
    *
-   * @param {string} token - JWT de licencia
+   * @param {string} token               - JWT de licencia
+   * @param {string} [expectedBusinessId] - RIF esperado del negocio (opcional, para validación multi-tenant)
    * @returns {Promise<{
    *   isValid: boolean,
    *   reason: string,        // Código de LICENSE_REASON_CODES
@@ -101,7 +112,7 @@ class LicenseService {
    *   data: object|null
    * }>}
    */
-  async verifyLicense(token) {
+  async verifyLicense(token, expectedBusinessId = null) {
     // Valida que se haya proporcionado un token
     if (!token || typeof token !== 'string' || !token.trim()) {
       return { isValid: false, reason: LICENSE_REASON_CODES.NOT_FOUND, lifetime: false, data: null }
@@ -121,9 +132,14 @@ class LicenseService {
         return { isValid: false, reason: LICENSE_REASON_CODES.INVALID, lifetime: false, data: null }
       }
 
-      // 2. Compara el machineId del token con el hardware actual
+      // 2. Valida el businessId contra el RIF del negocio (si se proporciona)
+      if (expectedBusinessId && payload.businessId !== expectedBusinessId) {
+        return { isValid: false, reason: LICENSE_REASON_CODES.BUSINESS_ID_MISMATCH, lifetime: false, data: null }
+      }
+
+      // 3. Compara el hwId del token con el hardware actual
       const currentMachineId = await getHardwareFingerprint()
-      if (payload.machineId !== currentMachineId) {
+      if (payload.hwId !== currentMachineId) {
         return { isValid: false, reason: LICENSE_REASON_CODES.HARDWARE_MISMATCH, lifetime: false, data: null }
       }
 

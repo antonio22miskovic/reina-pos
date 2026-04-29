@@ -17,6 +17,12 @@ const LOCK_MESSAGES = {
     icon:     '🔒',
     color:    'text-red-400'
   },
+  BUSINESS_ID_MISMATCH: {
+    title:    'Licencia para otro negocio',
+    subtitle: 'Esta licencia fue generada para otro RIF. Solicita una licencia con el RIF de este negocio.',
+    icon:     '🏢',
+    color:    'text-orange-400'
+  },
   NOT_FOUND: {
     title:    'Nexa POS no está activado',
     subtitle: 'No se encontró una licencia válida. Ingresa tu token de activación para continuar.',
@@ -47,6 +53,7 @@ const LOCK_MESSAGES = {
  */
 export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
   const [machineId, setMachineId]   = useState('')
+  const [rif, setRif]               = useState('')
   const [token, setToken]           = useState('')
   const [isActivating, setIsActivating] = useState(false)
   const [activateError, setActivateError] = useState(null)
@@ -79,12 +86,15 @@ export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
   // Activa la licencia con el token ingresado
   async function handleActivate(e) {
     e?.preventDefault()
-    if (!token.trim() || isActivating) return
+    if (!token.trim() || !rif.trim() || isActivating) return
 
     setIsActivating(true)
     setActivateError(null)
 
-    const res = await window.api.verifyAndSaveLicense({ token: token.trim() })
+    const res = await window.api.verifyAndSaveLicense({ 
+      token: token.trim(),
+      rif:   rif.trim().toUpperCase()
+    })
     setIsActivating(false)
 
     if (res.success) {
@@ -137,9 +147,29 @@ export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
 
         {/* Formulario de activación */}
         <form onSubmit={handleActivate} className="bg-slate-900 border border-slate-700 rounded-xl p-5 flex flex-col gap-4">
+          {/* Campo RIF */}
           <div>
             <label className="text-sm font-medium text-slate-300 block mb-1.5">
-              Token de Activación JWT
+              🏢 RIF del Negocio
+            </label>
+            <input
+              type="text"
+              value={rif}
+              onChange={(e) => { setRif(e.target.value); setActivateError(null) }}
+              placeholder="J-7237626382"
+              className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2.5
+                text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2
+                focus:ring-indigo-500 transition-colors uppercase"
+            />
+            <p className="text-xs text-slate-600 mt-1">
+              Ingresa el RIF de tu negocio (será validado contra la licencia)
+            </p>
+          </div>
+
+          {/* Campo Token JWT */}
+          <div>
+            <label className="text-sm font-medium text-slate-300 block mb-1.5">
+              🔐 Token de Activación JWT
             </label>
             <textarea
               value={token}
@@ -165,7 +195,7 @@ export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
           {/* Botón de activación */}
           <button
             type="submit"
-            disabled={!token.trim() || isActivating}
+            disabled={!token.trim() || !rif.trim() || isActivating}
             className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white
               font-bold text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed
               flex items-center justify-center gap-2"

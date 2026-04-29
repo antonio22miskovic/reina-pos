@@ -34,20 +34,29 @@ export function registerLicenseHandlers() {
     }
 
     try {
-      // Verifica el token con el servicio de licenciamiento
-      const result = await licenseService.verifyLicense(payload.token.trim())
+      const db = databaseManager.getDb()
+
+      // El RIF puede venir del payload (desde la pantalla de bloqueo)
+      // o de la DB si ya fue configurado previamente
+      const expectedBusinessId = payload.rif?.trim()?.toUpperCase() || null
+
+      if (!expectedBusinessId) {
+        return { success: false, error: 'El RIF del negocio es requerido.' }
+      }
+
+      // Verifica el token con el servicio de licenciamiento (pasando el rif esperado)
+      const result = await licenseService.verifyLicense(payload.token.trim(), expectedBusinessId)
 
       if (!result.isValid) {
         return { success: false, error: result.reason }
       }
 
-      // Guarda el token en la DB para persistir la activación
-      const db = databaseManager.getDb()
+      // Guarda el token Y el RIF en la DB para persistir la activación
       db.prepare(
         `UPDATE business_settings
-         SET license_token = ?
+         SET license_token = ?, rif = ?
          WHERE id = (SELECT id FROM business_settings LIMIT 1)`
-      ).run(payload.token.trim())
+      ).run(payload.token.trim(), expectedBusinessId)
 
       return { success: true, data: result.data }
     } catch (error) {
@@ -65,7 +74,7 @@ export function registerLicenseHandlers() {
     try {
       const db = databaseManager.getDb()
       const row = db
-        .prepare('SELECT license_token FROM business_settings LIMIT 1')
+        .prepare('SELECT license_token, rif FROM business_settings LIMIT 1')
         .get()
 
       // Si no hay token guardado, retorna NOT_FOUND
@@ -73,8 +82,8 @@ export function registerLicenseHandlers() {
         return { success: true, data: { isValid: false, reason: 'NOT_FOUND', lifetime: false } }
       }
 
-      // Verifica el token almacenado
-      const result = await licenseService.verifyLicense(row.license_token)
+      // Verifica el token almacenado (pasando el rif del negocio)
+      const result = await licenseService.verifyLicense(row.license_token, row.rif)
       return { success: true, data: result }
     } catch (error) {
       console.error('[license:check-status] Error:', error)

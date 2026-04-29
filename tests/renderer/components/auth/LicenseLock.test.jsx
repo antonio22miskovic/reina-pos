@@ -74,6 +74,10 @@ describe('should unlock the app instantly after saving a valid token', () => {
     const onUnlock = vi.fn()
     render(<LicenseLockScreen reason="NOT_FOUND" onUnlock={onUnlock} />)
 
+    // Escribe el RIF del negocio
+    const rifInput = screen.getByPlaceholderText(/J-7237626382/)
+    fireEvent.change(rifInput, { target: { value: 'J-7237626382' } })
+
     // Escribe un token en el textarea
     const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/)
     fireEvent.change(textarea, { target: { value: 'eyJhbGciOiJSUzI1NiJ9.test.signature' } })
@@ -84,9 +88,10 @@ describe('should unlock the app instantly after saving a valid token', () => {
       fireEvent.click(activateBtn)
     })
 
-    // Verifica que se llamó a verifyAndSaveLicense con el token
+    // Verifica que se llamó a verifyAndSaveLicense con el token Y el rif
     expect(window.api.verifyAndSaveLicense).toHaveBeenCalledWith({
-      token: 'eyJhbGciOiJSUzI1NiJ9.test.signature'
+      token: 'eyJhbGciOiJSUzI1NiJ9.test.signature',
+      rif:   'J-7237626382'
     })
 
     // Verifica que onUnlock fue llamado (desbloqueo inmediato)
@@ -104,6 +109,10 @@ describe('should unlock the app instantly after saving a valid token', () => {
 
     const onUnlock = vi.fn()
     render(<LicenseLockScreen reason="HARDWARE_MISMATCH" onUnlock={onUnlock} />)
+
+    // Escribe el RIF
+    const rifInput = screen.getByPlaceholderText(/J-7237626382/)
+    fireEvent.change(rifInput, { target: { value: 'J-7237626382' } })
 
     const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/)
     fireEvent.change(textarea, { target: { value: 'invalid.token.here' } })
@@ -161,6 +170,10 @@ describe('should persist the lifetime status across reboots', () => {
     const onUnlock = vi.fn()
     render(<LicenseLockScreen reason="NOT_FOUND" onUnlock={onUnlock} />)
 
+    // Escribe el RIF
+    const rifInput = screen.getByPlaceholderText(/J-7237626382/)
+    fireEvent.change(rifInput, { target: { value: 'J-7237626382' } })
+
     const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/)
     fireEvent.change(textarea, { target: { value: 'lifetime.token.jwt' } })
 
@@ -168,8 +181,11 @@ describe('should persist the lifetime status across reboots', () => {
       fireEvent.click(screen.getByRole('button', { name: /Activar Nexa POS/i }))
     })
 
-    // Verifica que se llamó a verifyAndSaveLicense (que guarda en la DB)
-    expect(window.api.verifyAndSaveLicense).toHaveBeenCalledWith({ token: 'lifetime.token.jwt' })
+    // Verifica que se llamó a verifyAndSaveLicense con token Y rif
+    expect(window.api.verifyAndSaveLicense).toHaveBeenCalledWith({ 
+      token: 'lifetime.token.jwt',
+      rif:   'J-7237626382'
+    })
 
     // En el siguiente arranque, checkLicenseStatus leerá el token de la DB
     const nextBootStatus = await window.api.checkLicenseStatus()
