@@ -1,5 +1,38 @@
 ﻿# NEXA POS
 
+## `fix(license)` — Add RIF Validation & Fix hwId Field Name
+
+### Problema
+El token generado por nexa-admin-tool incluye `businessId` y `hwId`, pero el LicenseService buscaba `machineId` y no validaba el RIF del negocio.
+
+### Archivos modificados
+- `src/main/services/LicenseService.js`
+- `src/main/ipc/licenseHandlers.js`
+- `src/renderer/src/components/auth/LicenseLockScreen.jsx`
+- `tests/renderer/components/auth/LicenseLock.test.jsx`
+
+### Cambios
+
+**LicenseService.js**
+- Nuevo reason code: `BUSINESS_ID_MISMATCH`
+- `verifyLicense()` ahora acepta `expectedBusinessId` como segundo parámetro
+- Validación: `payload.businessId === expectedBusinessId`
+- CORRECCIÓN: busca `payload.hwId` (no `machineId`) para coincidir con el generador
+
+**licenseHandlers.js**
+- `license:verify-and-save`: acepta `rif` desde el payload y lo guarda en la DB
+- `license:check-status`: pasa el `rif` de la DB al verificar el token
+
+**LicenseLockScreen.jsx**
+- Nuevo campo "RIF del Negocio" (obligatorio, mayúsculas)
+- El RIF se envía junto con el token al IPC
+- Nuevo mensaje para `BUSINESS_ID_MISMATCH`: "Licencia para otro negocio"
+
+**Tests actualizados**
+- Todos los tests ahora incluyen el campo `rif` en las llamadas a `verifyAndSaveLicense`
+
+---
+
 ## `fix(security)` — Remove Generator Tools & Implement Intelligent Lock Screen (Task 22)
 
 ### Objetivo
