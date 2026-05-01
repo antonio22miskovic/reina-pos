@@ -269,6 +269,14 @@ class DatabaseManager {
         this._db.exec('ALTER TABLE business_settings ADD COLUMN last_clock_check TEXT')
       }
 
+      // Task 23: Crea índices para optimizar la búsqueda de ofertas activas.
+      // El índice compuesto en (product_id, is_active) acelera la consulta
+      // de ofertas activas al escanear productos en el POS.
+      this._db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_product_offers_product_active
+        ON product_offers(product_id, is_active)
+      `)
+
       // Task 15: Migración de sincronización en la nube (Cloud Sync).
       // Agrega columnas de configuración cloud a business_settings.
       const bsColsCloud = this._db.pragma('table_info(business_settings)')

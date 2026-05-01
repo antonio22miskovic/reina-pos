@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import { v4 as uuidv4 } from 'uuid'
 import { databaseManager } from '../db/databaseManager'
+import { enrichProductsWithOffers } from '../services/ProductService'
 
 /**
  * Métodos de pago válidos para una venta.
@@ -614,7 +615,10 @@ export function registerSaleHandlers() {
         )
         .all(term, term)
 
-      return { success: true, data: products }
+      // Enrich products with active offers (Task 23)
+      const enrichedProducts = enrichProductsWithOffers(products)
+
+      return { success: true, data: enrichedProducts }
     } catch (error) {
       console.error('[sales:search-products] Error:', error)
       return { success: false, error: error.message }

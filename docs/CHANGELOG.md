@@ -1,5 +1,110 @@
 ﻿# NEXA POS
 
+## `feat(task-23)` — Scheduled Product Offers Engine & POS UI Feedback
+
+### Objetivo
+Sistema de ofertas programadas que aplica descuentos automáticamente al escanear productos en el POS. Soporta descuentos porcentuales y fijos con fecha de inicio y fin.
+
+### Archivos nuevos
+- `src/main/services/ProductService.js` — Lógica de cálculo de descuentos
+- `tests/main/ipc/productOffers.test.js` — 23 tests exhaustivos
+
+### Archivos modificados
+- `src/main/db/schema.js` — Tabla `product_offers` con FK a products
+- `src/main/db/databaseManager.js` — Índice compuesto para optimización de escaneo
+- `src/main/ipc/productHandlers.js` — 4 handlers CRUD de ofertas + enriquecimiento de productos
+- `src/renderer/src/components/pos/SalesTerminal.jsx` — UI de precios tachados y badges de oferta
+
+### Cambios
+
+**Base de Datos (schema.js)**
+```sql
+CREATE TABLE product_offers (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_id     TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  discount_type  TEXT NOT NULL CHECK(discount_type IN ('percentage', 'fixed')),
+  discount_value REAL NOT NULL,
+  start_date     TEXT NOT NULL,  -- ISO 8601
+  end_date       TEXT NOT NULL,  -- ISO 8601
+  is_active      INTEGER NOT NULL DEFAULT 1
+);
+```
+
+**ProductService.js — Lógica de negocio**
+- `calculateDiscount(price, offer)`: aplica descuento con redondeo a 2 decimales
+  - percentage: `price * (1 - value / 100)`
+  - fixed: `price - value` (no menor a 0)
+- `getOfferLabel(offer)`: retorna "-20%" o "-$5.50"
+- `findActiveOffer(productId)`: busca oferta donde `is_active=1` y `now` entre `start_date` y `end_date`
+- `enrichWithOffer(product)`: agrega campos `original_price`, `final_price`, `has_active_offer`, `offer_label`
+- Prioriza la oferta con `end_date` más cercana si hay múltiples
+
+**productHandlers.js — 4 handlers IPC nuevos**
+- `inventory:save-offer`: crea/actualiza oferta con validación de fechas
+- `inventory:get-offers-by-product`: lista todas las ofertas de un producto
+- `inventory:delete-offer`: elimina oferta por ID
+- `inventory:toggle-offer`: alterna `is_active` (0/1)
+- `inventory:get-product-by-barcode` y `inventory:get-products`: enriquecen con oferta activa
+
+**SalesTerminal.jsx — Feedback visual**
+- Resultados de búsqueda: precio original tachado (gris), precio final destacado (verde esmerada), badge de oferta
+
+### `fix(task-23)` — Ofertas no se aplicaban en el POS
+
+**Problema:** Las ofertas activas no se mostraban en el terminal POS ni se aplicaban al calcular totales.
+
+**Causa raíz:** 
+- `sales:search-products` no enriquecía productos con ofertas
+- Cálculos del carrito usaban `price_usd` en lugar de `final_price`
+
+**Archivos modificados:**
+- `src/main/ipc/saleHandlers.js` — Agregado `enrichProductsWithOffers` a resultados de búsqueda
+- `src/renderer/src/store/cartStore.js` — `subtotalUsd` y `subtotalVes` ahora usan `final_price` si hay oferta activa
+- `src/renderer/src/components/pos/SalesTerminal.jsx` — Cálculos de totales consideran ofertas
+- `src/renderer/src/components/pos/PaymentModal.jsx` — Guarda precio con descuento en la venta
+- Carrito: muestra precio tachado + precio final, badge de oferta junto al nombre
+- Subtotales usan `final_price` para el cálculo correcto
+
+### Tests (23 nuevos — Total acumulado: 472)
+
+**Cálculo de Descuentos (9)**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Precio original cuando offer es null | OK |
+| 2 | Descuento porcentual correcto | OK |
+| 3 | Descuento fijo correcto | OK |
+| 4 | No precio negativo si descuento > precio | OK |
+| 5 | Redondeo a 2 decimales | OK |
+| 6 | 100% de descuento → precio 0 | OK |
+| 7 | 0% de descuento → precio original | OK |
+| 8 | Etiqueta porcentual formateada | OK |
+| 9 | Etiqueta fija formateada | OK |
+
+**Ofertas Activas (9)**
+| # | Caso | Estado |
+|---|---|---|
+| 10 | Null cuando producto no tiene ofertas | OK |
+| 11 | Null cuando is_active=0 | OK |
+| 12 | Null si fecha actual < start_date | OK |
+| 13 | Null si fecha actual > end_date | OK |
+| 14 | Retorna oferta si fecha dentro del rango | OK |
+| 15 | Prioriza end_date más cercana | OK |
+| 16 | Enriquecimiento sin oferta | OK |
+| 17 | Enriquecimiento con oferta activa | OK |
+| 18 | Enriquecimiento de múltiples productos | OK |
+
+**Casos Especiales (5)**
+| # | Caso | Estado |
+|---|---|---|
+| 19 | Input null en enrichProductsWithOffers | OK |
+| 20 | Oferta con 20.7% → etiqueta "-21%" | OK |
+| 21 | Oferta fija con decimales | OK |
+| 22 | Producto null → retorna null | OK |
+| 23 | Múltiples ofertas: selecciona la correcta | OK |
+
+---
+
+
 ## `fix(security)` — Anti-Rollback Protection & Trial Countdown UI
 
 ### Objetivo

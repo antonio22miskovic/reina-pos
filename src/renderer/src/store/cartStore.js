@@ -69,22 +69,30 @@ export const useCartStore = create((set, get) => ({
 
   /**
    * Calcula el subtotal en USD sumando price_usd × quantity de cada ítem.
+   * Si el producto tiene oferta activa, usa final_price.
    * @returns {number} Subtotal redondeado a 2 decimales.
    */
   get subtotalUsd() {
     const cart = get().cart
-    const total = cart.reduce((sum, item) => sum + item.price_usd * item.quantity, 0)
+    const total = cart.reduce((sum, item) => {
+      const price = item.has_active_offer && item.final_price ? item.final_price : item.price_usd
+      return sum + price * item.quantity
+    }, 0)
     return Math.round(total * 100) / 100
   },
 
   /**
    * Calcula el subtotal en Bs usando la tasa de cambio provista.
+   * Si el producto tiene oferta activa, usa final_price.
    * @param {number} exchangeRate - Tasa BCV activa.
    * @returns {number} Subtotal en Bs redondeado a 2 decimales.
    */
   subtotalVes: (exchangeRate) => {
     const cart = get().cart
-    const totalUsd = cart.reduce((sum, item) => sum + item.price_usd * item.quantity, 0)
+    const totalUsd = cart.reduce((sum, item) => {
+      const price = item.has_active_offer && item.final_price ? item.final_price : item.price_usd
+      return sum + price * item.quantity
+    }, 0)
     return Math.round(totalUsd * exchangeRate * 100) / 100
   },
 

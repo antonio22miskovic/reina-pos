@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import { v4 as uuidv4 } from 'uuid'
 import { databaseManager } from '../db/databaseManager'
+import { enrichWithOffer, enrichProductsWithOffers, calculateDiscount, getOfferLabel } from '../services/ProductService'
 
 const VALID_UNIT_TYPES = ['unit', 'kg', 'lt']
 const VALID_STATUSES = ['active', 'inactive']
@@ -140,9 +141,11 @@ export function registerProductHandlers() {
       } else {
         rows = db.prepare(dataQuery).all(...params)
       }
+      // Task 23: Enrich products with active offers
+      const enrichedRows = enrichProductsWithOffers(rows)
       return {
         success: true,
-        data: rows,
+        data: enrichedRows,
         meta: {
           totalCount,
           page,
@@ -174,7 +177,9 @@ export function registerProductHandlers() {
           )
           .all(product.id)
       }
-      return { success: true, data: product }
+      // Task 23: Enrich product with active offer information
+      const enrichedProduct = enrichWithOffer(product)
+      return { success: true, data: enrichedProduct }
     } catch (error) {
       console.error('[inventory:get-product-by-barcode] Error:', error)
       return { success: false, error: error.message }
@@ -326,6 +331,187 @@ export function registerProductHandlers() {
       return { success: true, data: results }
     } catch (error) {
       console.error('[inventory:import-excel] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // ────────────────────────────────────────────────────────────────────────
+  // Task 23: CRUD de ofertas programadas de productos
+  // ────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Valida los datos de una oferta antes de guardarla.
+   * @param {object} payload - Datos de la oferta
+   * @returns {string|null} Error de validación o null si es válido
+   */
+  function validateOfferPayload(payload) {
+    if (!payload || typeof payload !== 'object') return 'El payload de la oferta es inválido.'
+
+    const { product_id, discount_type, discount_value, start_date, end_date } = payload
+
+    if (typeof product_id !== 'string' || !product_id.trim())
+      return 'El product_id es requerido.'
+
+    if (!['percentage', 'fixed'].includes(discount_type))
+      return 'El discount_type debe ser "percentage" o "fixed".'
+
+    if (typeof discount_value !== 'number' || !isFinite(discount_value) || discount_value <= 0)
+      return 'El discount_value debe ser un número mayor a cero.'
+
+    if (discount_type === 'percentage' && discount_value > 100)
+      return 'El descuento porcentual no puede ser mayor a 100%.'
+
+    if (discount_type === 'fixed' && discount_value <= 0)
+      return 'El descuento fijo debe ser mayor a cero.'
+
+    // Valida formato ISO 8601 para fechas
+    const dateRegex = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z$/
+    if (!dateRegex.test(start_date))
+      return 'El start_date debe ser un string ISO 8601 válido.'
+
+    if (!dateRegex.test(end_date))
+      return 'El end_date debe ser un string ISO 8601 válido.'
+
+    if (new Date(start_date) > new Date(end_date))
+      return 'La fecha de inicio no puede ser posterior a la fecha de fin.'
+
+    return null
+  }
+
+  /**
+   * Crea o actualiza una oferta programada.
+   * Si se proporciona id, actualiza la oferta existente; si no, crea una nueva.
+   */
+  ipcMain.handle('inventory:save-offer', (_event, payload) => {
+    const validationError = validateOfferPayload(payload)
+    if (validationError) return { success: false, error: validationError }
+
+    try {
+      const db = databaseManager.getDb()
+
+      // Verifica que el producto exista
+      const product = db.prepare('SELECT id FROM products WHERE id = ?').get(payload.product_id)
+      if (!product) return { success: false, error: 'El producto no existe.' }
+
+      const isUpdate = Boolean(payload.id)
+
+      if (isUpdate) {
+        // Verifica que la oferta exista
+        const existing = db.prepare('SELECT id FROM product_offers WHERE id = ?').get(payload.id)
+        if (!existing) return { success: false, error: 'La oferta no existe.' }
+
+        db.prepare(
+          `UPDATE product_offers
+           SET product_id = @product_id,
+               discount_type = @discount_type,
+               discount_value = @discount_value,
+               start_date = @start_date,
+               end_date = @end_date,
+               is_active = @is_active
+           WHERE id = @id`
+        ).run({
+          id: payload.id,
+          product_id: payload.product_id,
+          discount_type: payload.discount_type,
+          discount_value: payload.discount_value,
+          start_date: payload.start_date,
+          end_date: payload.end_date,
+          is_active: payload.is_active !== undefined ? payload.is_active : 1
+        })
+
+        return { success: true, data: { id: payload.id } }
+      }
+
+      // Crea nueva oferta
+      const result = db.prepare(
+        `INSERT INTO product_offers
+         (product_id, discount_type, discount_value, start_date, end_date, is_active)
+         VALUES (@product_id, @discount_type, @discount_value, @start_date, @end_date, @is_active)`
+      ).run({
+        product_id: payload.product_id,
+        discount_type: payload.discount_type,
+        discount_value: payload.discount_value,
+        start_date: payload.start_date,
+        end_date: payload.end_date,
+        is_active: payload.is_active !== undefined ? payload.is_active : 1
+      })
+
+      return { success: true, data: { id: result.lastInsertRowid } }
+    } catch (error) {
+      console.error('[inventory:save-offer] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  /**
+   * Lista todas las ofertas de un producto específico.
+   */
+  ipcMain.handle('inventory:get-offers-by-product', (_event, payload) => {
+    if (!payload || typeof payload.product_id !== 'string' || !payload.product_id.trim())
+      return { success: false, error: 'El product_id es requerido.' }
+
+    try {
+      const db = databaseManager.getDb()
+      const offers = db
+        .prepare(
+          `SELECT po.*, p.name AS product_name
+           FROM product_offers po
+           JOIN products p ON p.id = po.product_id
+           WHERE po.product_id = ?
+           ORDER BY po.start_date DESC`
+        )
+        .all(payload.product_id)
+
+      return { success: true, data: offers }
+    } catch (error) {
+      console.error('[inventory:get-offers-by-product] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  /**
+   * Elimina una oferta por su ID.
+   */
+  ipcMain.handle('inventory:delete-offer', (_event, payload) => {
+    if (!payload || typeof payload.id !== 'number' || payload.id <= 0)
+      return { success: false, error: 'El id de la oferta es requerido.' }
+
+    try {
+      const db = databaseManager.getDb()
+      const result = db.prepare('DELETE FROM product_offers WHERE id = ?').run(payload.id)
+
+      if (result.changes === 0)
+        return { success: false, error: 'La oferta no existe.' }
+
+      return { success: true }
+    } catch (error) {
+      console.error('[inventory:delete-offer] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  /**
+   * Alterna el estado is_active de una oferta.
+   */
+  ipcMain.handle('inventory:toggle-offer', (_event, payload) => {
+    if (!payload || typeof payload.id !== 'number' || payload.id <= 0)
+      return { success: false, error: 'El id de la oferta es requerido.' }
+
+    if (typeof payload.is_active !== 'number' || ![0, 1].includes(payload.is_active))
+      return { success: false, error: 'El is_active debe ser 0 o 1.' }
+
+    try {
+      const db = databaseManager.getDb()
+      const result = db
+        .prepare('UPDATE product_offers SET is_active = ? WHERE id = ?')
+        .run(payload.is_active, payload.id)
+
+      if (result.changes === 0)
+        return { success: false, error: 'La oferta no existe.' }
+
+      return { success: true }
+    } catch (error) {
+      console.error('[inventory:toggle-offer] Error:', error)
       return { success: false, error: error.message }
     }
   })

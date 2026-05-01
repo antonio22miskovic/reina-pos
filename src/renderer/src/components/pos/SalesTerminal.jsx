@@ -45,8 +45,11 @@ export default function SalesTerminal() {
   const searchRef = useRef(null)
   const searchDebounceRef = useRef(null)
 
-  // Calcula totales en tiempo real
-  const subtotalUsd = cart.reduce((sum, item) => sum + item.price_usd * item.quantity, 0)
+  // Calcula totales en tiempo real (usa final_price si hay oferta activa)
+  const subtotalUsd = cart.reduce((sum, item) => {
+    const price = item.has_active_offer && item.final_price ? item.final_price : item.price_usd
+    return sum + price * item.quantity
+  }, 0)
   const subtotalUsdRounded = Math.round(subtotalUsd * 100) / 100
   const subtotalVes = Math.round(subtotalUsdRounded * currentRate.rate * 100) / 100
 
@@ -314,14 +317,34 @@ export default function SalesTerminal() {
                   ) : (
                     <span className="text-slate-500 text-xs">Stock: {product.stock}</span>
                   )}
+                  {/* Task 23: Muestra badge de oferta activa */}
+                  {product.has_active_offer && product.offer_label && (
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-amber-900/50 text-amber-300 border border-amber-700 font-medium">
+                      {product.offer_label}
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="text-right flex-shrink-0 ml-4">
-                <p className="text-white font-mono font-semibold">{formatUSD(product.price_usd)}</p>
-                {currentRate.rate > 0 && (
-                  <p className="text-slate-400 text-xs font-mono">
-                    {formatVES(Math.round(product.price_usd * currentRate.rate * 100) / 100)}
-                  </p>
+                {product.has_active_offer ? (
+                  <>
+                    {/* Task 23: Muestra precio original tachado y precio final destacado */}
+                    <p className="text-slate-500 text-xs font-mono line-through">
+                      {formatUSD(product.original_price)}
+                    </p>
+                    <p className="text-emerald-400 font-mono font-bold">
+                      {formatUSD(product.final_price)}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-white font-mono font-semibold">{formatUSD(product.price_usd)}</p>
+                    {currentRate.rate > 0 && (
+                      <p className="text-slate-400 text-xs font-mono">
+                        {formatVES(Math.round(product.price_usd * currentRate.rate * 100) / 100)}
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
             </button>
@@ -364,8 +387,29 @@ export default function SalesTerminal() {
                 <div className="flex-1 min-w-0">
                   <p className="text-white text-sm font-medium truncate">{item.name}</p>
                   <p className="text-slate-400 text-xs font-mono">
-                    {formatUSD(item.price_usd)} {item.is_weighable ? '/kg' : 'c/u'}
+                    {item.has_active_offer ? (
+                      <>
+                        {/* Task 23: Muestra precio original tachado y precio final destacado */}
+                        <span className="line-through text-slate-500 mr-1">
+                          {formatUSD(item.original_price)}
+                        </span>
+                        <span className="text-emerald-400 font-semibold">
+                          {formatUSD(item.final_price)}
+                        </span>
+                        {' '}({item.is_weighable ? '/kg' : 'c/u'})
+                      </>
+                    ) : (
+                      <>
+                        {formatUSD(item.price_usd)} {item.is_weighable ? '/kg' : 'c/u'}
+                      </>
+                    )}
                   </p>
+                  {/* Task 23: Muestra badge de oferta si está activa */}
+                  {item.has_active_offer && item.offer_label && (
+                    <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-xs font-medium bg-amber-900/50 text-amber-300 border border-amber-700">
+                      {item.offer_label}
+                    </span>
+                  )}
                 </div>
 
                 {/* Controles de cantidad — para pesables muestra el peso en kg */}
@@ -398,10 +442,10 @@ export default function SalesTerminal() {
                   )}
                 </div>
 
-                {/* Subtotal del ítem */}
+                {/* Subtotal del ítem — usa final_price si hay oferta activa */}
                 <div className="text-right flex-shrink-0 w-20">
                   <p className="text-white font-mono font-semibold text-sm">
-                    {formatUSD(Math.round(item.price_usd * item.quantity * 100) / 100)}
+                    {formatUSD(Math.round((item.has_active_offer && item.final_price ? item.final_price : item.price_usd) * item.quantity * 100) / 100)}
                   </p>
                 </div>
 

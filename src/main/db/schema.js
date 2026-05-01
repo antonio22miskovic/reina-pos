@@ -173,6 +173,20 @@ const CREATE_INVENTORY_MOVEMENTS = `
   );
 `
 
+// --- Task 23: Ofertas programadas de productos ---
+// Permite definir descuentos con fecha de inicio y fin para campañas促销.
+const CREATE_PRODUCT_OFFERS = `
+  CREATE TABLE IF NOT EXISTS product_offers (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id     TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    discount_type  TEXT NOT NULL CHECK(discount_type IN ('percentage', 'fixed')),
+    discount_value REAL NOT NULL,
+    start_date     TEXT NOT NULL,
+    end_date       TEXT NOT NULL,
+    is_active      INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1))
+  );
+`
+
 /**
  * Lista ordenada de todas las sentencias de migración.
  */
@@ -189,7 +203,8 @@ export const MIGRATION_STATEMENTS = [
   CREATE_CUSTOMER_LEDGER,
   CREATE_EXCHANGE_RATES_HISTORY,
   CREATE_PRODUCT_BUNDLES,
-  CREATE_INVENTORY_MOVEMENTS
+  CREATE_INVENTORY_MOVEMENTS,
+  CREATE_PRODUCT_OFFERS
 ]
 
 /**
@@ -209,5 +224,6 @@ export const ALL_TABLE_NAMES = [
   'customer_ledger',
   'exchange_rates_history',
   'product_bundles',
-  'inventory_movements'
+  'inventory_movements',
+  'product_offers'
 ]
