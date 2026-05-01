@@ -122,6 +122,20 @@ export function registerProductHandlers() {
       if (filters.low_stock) {
         conditions.push('(p.is_combo = 0 AND p.stock <= p.min_stock)')
       }
+      if (filters.has_offer) {
+        // Filter products with active offers (is_active=1 and current date within range)
+        const now = new Date().toISOString()
+        conditions.push(`
+          EXISTS (
+            SELECT 1 FROM product_offers po 
+            WHERE po.product_id = p.id 
+              AND po.is_active = 1 
+              AND po.start_date <= ? 
+              AND po.end_date >= ?
+          )
+        `)
+        params.push(now, now)
+      }
       if (filters.status) {
         conditions.push('p.status = ?')
         params.push(filters.status)

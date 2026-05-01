@@ -24,7 +24,7 @@ const EMPTY_FORM = {
 
 const EMPTY_FILTERS = {
   name: "", category_id: "", price_min: "", price_max: "",
-  low_stock: false, status: ""
+  low_stock: false, has_offer: false, status: ""
 }
 
 function flattenCategoryTree(nodes, depth = 0) {
@@ -66,6 +66,9 @@ BundleComponentSelector.propTypes = { components: PropTypes.array.isRequired, al
 export default function ProductManager() {
   const currentRate = useAppStore(s => s.currentRate)
   const currentUser = useAppStore(s => s.currentUser)
+  const setOfferProduct = useAppStore(s => s.setOfferProduct)
+  const setDashboardSection = useAppStore(s => s.setDashboardSection)
+
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
   const [meta, setMeta] = useState({ totalCount: 0, page: 1, pageSize: PAGE_SIZE, totalPages: 1 })
@@ -102,6 +105,7 @@ export default function ProductManager() {
         price_min: filtersToApply.price_min !== "" ? parseFloat(filtersToApply.price_min) : undefined,
         price_max: filtersToApply.price_max !== "" ? parseFloat(filtersToApply.price_max) : undefined,
         low_stock: filtersToApply.low_stock || undefined,
+        has_offer: filtersToApply.has_offer || undefined,
         status: filtersToApply.status || undefined
       }
     }
@@ -193,6 +197,12 @@ export default function ProductManager() {
     if (res.success) { setQuickStockId(null); setQuickStockValue(""); await loadData(meta.page) } else { setDeleteError(res.error) }
   }
 
+  // Navega a la sección de ofertas con el producto seleccionado
+  function navigateToOffers(product) {
+    setOfferProduct(product)
+    setDashboardSection('offers')
+  }
+
   const priceUsdNum = parseFloat(form.price_usd) || 0
   const priceBs = toVES(priceUsdNum, currentRate.rate)
   const lowStockCount = products.filter(p => p.is_low_stock).length
@@ -229,7 +239,11 @@ export default function ProductManager() {
           <input type="number" value={filters.price_max} onChange={e => handleFilterChange("price_max", e.target.value)} placeholder="Precio max $" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={filters.low_stock} onChange={e => handleFilterChange("low_stock", e.target.checked)} className="accent-amber-500 w-4 h-4" />
-            <span className="text-slate-300 text-xs">Solo stock bajo</span>
+            <span className="text-slate-300 text-xs">Stock bajo</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" checked={filters.has_offer} onChange={e => handleFilterChange("has_offer", e.target.checked)} className="accent-emerald-500 w-4 h-4" />
+            <span className="text-slate-300 text-xs">Con oferta</span>
           </label>
           <div className="flex gap-2">
             <button type="submit" className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors">Filtrar</button>
@@ -246,7 +260,7 @@ export default function ProductManager() {
             <>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead><tr className="text-slate-400 text-xs uppercase tracking-wider border-b border-slate-700"><th className="px-4 py-3 text-left">Producto</th><th className="px-4 py-3 text-left">Categoria</th><th className="px-4 py-3 text-right">Precio USD</th><th className="px-4 py-3 text-right">Precio Bs</th><th className="px-4 py-3 text-right">Stock</th><th className="px-4 py-3 text-center">Estado</th><th className="px-4 py-3" /></tr></thead>
+                  <thead><tr className="text-slate-400 text-xs uppercase tracking-wider border-b border-slate-700"><th className="px-4 py-3 text-left">Producto</th><th className="px-4 py-3 text-left">Categoria</th><th className="px-4 py-3 text-right">Precio USD</th><th className="px-4 py-3 text-right">Precio Bs</th><th className="px-4 py-3 text-right">Stock</th><th className="px-4 py-3 text-center">Oferta</th><th className="px-4 py-3 text-center">Estado</th><th className="px-4 py-3" /></tr></thead>
                   <tbody>
                     {products.map(p => (
                       <tr key={p.id} className="border-t border-slate-700/50 hover:bg-slate-700/20 transition-colors">
@@ -269,6 +283,22 @@ export default function ProductManager() {
                                 <button onClick={() => { setQuickStockId(p.id); setQuickStockValue("") }} className="opacity-0 group-hover:opacity-100 text-indigo-400 hover:text-indigo-300 text-xs ml-1 transition-opacity" title="Editar stock rapido">✏️</button>
                               )}
                             </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          {p.has_active_offer ? (
+                            <div className="flex flex-col items-center gap-0.5">
+                              <span className="text-xs font-bold text-amber-400">{p.offer_label}</span>
+                              <span className="text-[10px] text-slate-500">${p.final_price?.toFixed(2)}</span>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => navigateToOffers(p)}
+                              className="text-slate-500 hover:text-amber-400 text-xs transition-colors"
+                              title="Crear oferta"
+                            >
+                              + Oferta
+                            </button>
                           )}
                         </td>
                         <td className="px-4 py-3 text-center"><span className={"text-xs px-2 py-0.5 rounded-full font-medium " + (p.status === "active" ? "bg-emerald-900/40 text-emerald-400" : "bg-slate-700 text-slate-400")}>{p.status === "active" ? "Activo" : "Inactivo"}</span></td>

@@ -65,6 +65,15 @@ CREATE TABLE product_offers (
 - Carrito: muestra precio tachado + precio final, badge de oferta junto al nombre
 - Subtotales usan `final_price` para el cálculo correcto
 
+### `feat(task-23)` — Mejoras al módulo de ofertas
+
+**Nuevas funcionalidades:**
+- **OfferManager.jsx**: Agregada paginación (10 por página), búsqueda por nombre/barcode y filtro por categoría
+- **ProductManager.jsx**: Nuevo filtro "Con oferta" para buscar productos con ofertas activas
+
+**Mejoras en el backend:**
+- `productHandlers.js`: Filtro `has_offer` que busca productos con ofertas activas (is_active=1 y fecha actual dentro del rango)
+
 ### Tests (23 nuevos — Total acumulado: 472)
 
 **Cálculo de Descuentos (9)**

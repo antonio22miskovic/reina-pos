@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { useAppStore } from '../../store/appStore'
+
+const PAGE_SIZE = 10
 
 /**
  * Gestor de ofertas programadas de productos.
@@ -12,11 +14,18 @@ export default function OfferManager() {
   const setOfferProduct = useAppStore(s => s.setOfferProduct)
 
   const [products, setProducts] = useState([])
+  const [totalCount, setTotalCount] = useState(0)
   const [selectedProduct, setSelectedProduct] = useState(null)
   const [offers, setOffers] = useState([])
   const [loading, setLoading] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [editingOffer, setEditingOffer] = useState(null)
+
+  // Filtros y paginación
+  const [searchTerm, setSearchTerm] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [categoryFilter, setCategoryFilter] = useState('')
+  const [categories, setCategories] = useState([])
 
   // Form state
   const [formData, setFormData] = useState({
@@ -29,6 +38,7 @@ export default function OfferManager() {
 
   useEffect(() => {
     loadProducts()
+    loadCategories()
   }, [])
 
   // Auto-seleccionar producto si viene de ProductManager
@@ -45,13 +55,58 @@ export default function OfferManager() {
     }
   }, [selectedProduct])
 
+  // Recargar productos cuando cambian filtros o página
+  useEffect(() => {
+    loadProducts()
+  }, [currentPage, categoryFilter])
+
+  async function loadCategories() {
+    const res = await window.api.getCategories()
+    if (res.success) {
+      setCategories(res.data)
+    }
+  }
+
   async function loadProducts() {
     setLoading(true)
-    const res = await window.api.getProducts({ pageSize: 500 })
+    const filters = {}
+    if (searchTerm) filters.name = searchTerm
+    if (categoryFilter) filters.category_id = categoryFilter
+    
+    const res = await window.api.getProducts({ 
+      page: currentPage, 
+      pageSize: PAGE_SIZE,
+      filters
+    })
     if (res.success) {
       setProducts(res.data)
+      setTotalCount(res.meta?.totalCount || 0)
     }
     setLoading(false)
+  }
+
+  // Productos filtrados localmente por búsqueda (para cuando el servidor no filtra)
+  const filteredProducts = useMemo(() => {
+    if (!searchTerm) return products
+    const term = searchTerm.toLowerCase()
+    return products.filter(p => 
+      p.name.toLowerCase().includes(term) || 
+      (p.barcode && p.barcode.toLowerCase().includes(term))
+    )
+  }, [products, searchTerm])
+
+  const totalPages = Math.ceil(totalCount / PAGE_SIZE)
+
+  function handleSearch(e) {
+    e.preventDefault()
+    setCurrentPage(1)
+    loadProducts()
+  }
+
+  function handlePageChange(newPage) {
+    if (newPage >= 1 && newPage <= totalPages) {
+      setCurrentPage(newPage)
+    }
   }
 
   async function loadOffers(productId) {
@@ -147,13 +202,68 @@ export default function OfferManager() {
       {/* Panel izquierdo: selección de producto */}
       <div className="w-1/2 flex flex-col min-h-0">
         <h3 className="text-white font-semibold mb-3">Seleccionar Producto</h3>
+        
+        {/* Filtros de búsqueda */}
+        <form onSubmit={handleSearch} className="flex gap-2 mb-3">
+          <div className="flex-1 relative">
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Buscar por nombre o barcode..."
+              className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2
+                text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2
+                focus:ring-indigo-500 transition-colors"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => { setSearchTerm(''); setCurrentPage(1); loadProducts() }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+          <select
+            value={categoryFilter}
+            onChange={(e) => { setCategoryFilter(e.target.value); setCurrentPage(1) }}
+            className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2
+              text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="">Todas</option>
+            {categories.map(cat => (
+              <option key={cat.id} value={cat.id}>{cat.name}</option>
+            ))}
+          </select>
+        </form>
+
+        {/* Contador de resultados */}
+        <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
+          <span>{totalCount} productos</span>
+          <span>Página {currentPage} de {totalPages || 1}</span>
+        </div>
+
+        {/* Lista de productos */}
         <div className="flex-1 bg-slate-800/50 border border-slate-700 rounded-xl overflow-y-auto">
           {loading ? (
             <div className="flex items-center justify-center h-32 text-slate-400">
               Cargando productos...
             </div>
+          ) : filteredProducts.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-32 text-slate-400">
+              <p>No se encontraron productos</p>
+              {searchTerm && (
+                <button
+                  onClick={() => { setSearchTerm(''); setCategoryFilter(''); setCurrentPage(1); loadProducts() }}
+                  className="text-indigo-400 hover:text-indigo-300 text-sm mt-2"
+                >
+                  Limpiar filtros
+                </button>
+              )}
+            </div>
           ) : (
-            products.map((product) => (
+            filteredProducts.map((product) => (
               <button
                 key={product.id}
                 onClick={() => setSelectedProduct(product)}
@@ -175,6 +285,43 @@ export default function OfferManager() {
             ))
           )}
         </div>
+
+        {/* Paginación */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-center gap-2 mt-3">
+            <button
+              onClick={() => handlePageChange(1)}
+              disabled={currentPage === 1}
+              className="px-2 py-1 rounded bg-slate-700 text-slate-300 text-xs hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              ««
+            </button>
+            <button
+              onClick={() => handlePageChange(currentPage - 1)}
+              disabled={currentPage === 1}
+              className="px-3 py-1 rounded bg-slate-700 text-slate-300 text-xs hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              « Anterior
+            </button>
+            <span className="text-slate-400 text-xs px-2">
+              {currentPage} / {totalPages}
+            </span>
+            <button
+              onClick={() => handlePageChange(currentPage + 1)}
+              disabled={currentPage === totalPages}
+              className="px-3 py-1 rounded bg-slate-700 text-slate-300 text-xs hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              Siguiente »
+            </button>
+            <button
+              onClick={() => handlePageChange(totalPages)}
+              disabled={currentPage === totalPages}
+              className="px-2 py-1 rounded bg-slate-700 text-slate-300 text-xs hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              »»
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Panel derecho: gestión de ofertas */}
