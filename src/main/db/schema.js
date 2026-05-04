@@ -70,7 +70,8 @@ const CREATE_PRODUCTS = `
     name        TEXT NOT NULL,
     unit_type   TEXT NOT NULL CHECK(unit_type IN ('unit', 'kg')),
     price_usd   REAL NOT NULL DEFAULT 0,
-    stock       REAL NOT NULL DEFAULT 0
+    stock       REAL NOT NULL DEFAULT 0,
+    tax_type    TEXT NOT NULL DEFAULT 'G' CHECK(tax_type IN ('G', 'R', 'E', 'A'))
   );
 `
 
@@ -110,6 +111,7 @@ const CREATE_SALE_PAYMENTS = `
     amount_bs      REAL NOT NULL DEFAULT 0,
     exchange_rate  REAL NOT NULL DEFAULT 1,
     reference_code TEXT,
+    igtf_amount    REAL NOT NULL DEFAULT 0,
     created_at     TEXT NOT NULL
   );
 `

@@ -1,12 +1,23 @@
 import { create } from 'zustand'
 
+// Task 24: Constantes de impuestos
+const TAX_TYPES = {
+  G: { name: 'General', percent: 16 },
+  R: { name: 'Reducida', percent: 8 },
+  E: { name: 'Exento', percent: 0 },
+  A: { name: 'Adicional', percent: 31 }
+}
+
+const IGTF_RATE = 0.03 // 3%
+
 /**
  * Store del carrito de ventas del POS.
  * Gestiona los ítems del carrito y calcula los totales en tiempo real.
+ * Task 24: Incluye cálculo de IVA y IGTF.
  */
 export const useCartStore = create((set, get) => ({
   // Array de ítems en el carrito
-  // Cada ítem: { id, name, price_usd, quantity, is_combo, barcode, unit_type }
+  // Cada ítem: { id, name, price_usd, quantity, is_combo, barcode, unit_type, tax_type, tax_amount, etc }
   cart: [],
 
   /**
@@ -82,6 +93,29 @@ export const useCartStore = create((set, get) => ({
   },
 
   /**
+   * Task 24: Calcula el IVA total del carrito.
+   * @returns {number} Monto total de IVA en USD.
+   */
+  get totalTaxUsd() {
+    const cart = get().cart
+    const total = cart.reduce((sum, item) => {
+      const price = item.has_active_offer && item.final_price ? item.final_price : item.price_usd
+      const taxPercent = item.tax_percent ?? TAX_TYPES[item.tax_type || 'G']?.percent ?? 16
+      const taxAmount = price * (taxPercent / 100)
+      return sum + taxAmount * item.quantity
+    }, 0)
+    return Math.round(total * 100) / 100
+  },
+
+  /**
+   * Task 24: Calcula el total con IVA (subtotal + IVA).
+   * @returns {number} Total con impuestos en USD.
+   */
+  get totalWithTaxUsd() {
+    return Math.round((get().subtotalUsd + get().totalTaxUsd) * 100) / 100
+  },
+
+  /**
    * Calcula el subtotal en Bs usando la tasa de cambio provista.
    * Si el producto tiene oferta activa, usa final_price.
    * @param {number} exchangeRate - Tasa BCV activa.
@@ -102,5 +136,11 @@ export const useCartStore = create((set, get) => ({
    */
   get itemCount() {
     return get().cart.reduce((sum, item) => sum + item.quantity, 0)
+  },
+
+  // Task 24: Utilidades de impuestos exportadas para uso en PaymentModal
+  calculateIGTF: (amount) => {
+    if (!amount || amount <= 0) return 0
+    return Math.round(amount * IGTF_RATE * 100) / 100
   }
 }))

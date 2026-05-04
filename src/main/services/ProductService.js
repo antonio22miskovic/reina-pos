@@ -5,6 +5,48 @@ import { databaseManager } from '../db/databaseManager'
  * Maneja el cálculo de descuentos y la búsqueda de ofertas activas.
  */
 
+// Task 24: Alícuotas de IVA según tipo de producto
+export const TAX_TYPES = {
+  G: { name: 'General', percent: 16 },      // 16%
+  R: { name: 'Reducida', percent: 8 },      // 8%
+  E: { name: 'Exento', percent: 0 },        // 0%
+  A: { name: 'Adicional', percent: 31 }     // 31%
+}
+
+// Task 24: IGTF (Impuesto sobre Grandes Transacciones Financieras)
+// Aplica solo en pagos en efectivo USD o criptomonedas
+export const IGTF_RATE = 0.03 // 3%
+
+/**
+ * Calcula el monto de IVA para un producto.
+ * 
+ * @param {number} price - Precio base del producto (sin IVA)
+ * @param {string} taxType - Tipo de IVA ('G', 'R', 'E', 'A')
+ * @returns {object} Objeto con base, tax_percent y tax_amount
+ */
+export function calculateTax(price, taxType) {
+  const taxConfig = TAX_TYPES[taxType] || TAX_TYPES.G
+  const taxPercent = taxConfig.percent
+  const taxAmount = Math.round(price * (taxPercent / 100) * 100) / 100
+  
+  return {
+    base: price,
+    tax_percent: taxPercent,
+    tax_amount: taxAmount
+  }
+}
+
+/**
+ * Calcula el monto de IGTF sobre un pago en efectivo USD o crypto.
+ * 
+ * @param {number} amount - Monto del pago en USD
+ * @returns {number} Monto de IGTF calculado (redondeado a 2 decimales)
+ */
+export function calculateIGTF(amount) {
+  if (!amount || amount <= 0) return 0
+  return Math.round(amount * IGTF_RATE * 100) / 100
+}
+
 /**
  * Calcula el precio final aplicando una oferta programada.
  * Usa redondeo a 2 decimales para evitar errores de punto flotante de JS.
@@ -93,37 +135,59 @@ export function findActiveOffer(productId) {
 }
 
 /**
- * Enriches a product with its active offer information.
- * Adds original_price, final_price, has_active_offer, and offer_label.
+ * Enriches a product with its active offer information and tax data.
+ * Adds original_price, final_price, has_active_offer, offer_label, and tax info.
  *
  * @param {object} product - Product object from database
- * @returns {object} Product with offer information enriched
+ * @returns {object} Product with offer and tax information enriched
  */
 export function enrichWithOffer(product) {
   if (!product) return null
 
+  // Task 24: Calcular información de impuestos
+  const taxType = product.tax_type || 'G'
+  const basePrice = product.price_usd
+  const taxInfo = calculateTax(basePrice, taxType)
+
+  // Buscar oferta activa
   const offer = findActiveOffer(product.id)
 
   if (!offer) {
     return {
       ...product,
-      original_price: product.price_usd,
-      final_price: product.price_usd,
+      original_price: basePrice,
+      final_price: basePrice,
       has_active_offer: false,
-      offer_label: null
+      offer_label: null,
+      // Task 24: Información de impuestos
+      tax_type: taxType,
+      tax_name: TAX_TYPES[taxType]?.name || 'General',
+      tax_percent: taxInfo.tax_percent,
+      tax_amount: taxInfo.tax_amount,
+      price_with_tax: Math.round((basePrice + taxInfo.tax_amount) * 100) / 100
     }
   }
 
-  const originalPrice = product.price_usd
+  // Aplicar descuento de oferta
+  const originalPrice = basePrice
   const finalPrice = calculateDiscount(originalPrice, offer)
   const offerLabel = getOfferLabel(offer)
+
+  // Recalcular impuestos sobre el precio con descuento
+  const taxAfterDiscount = calculateTax(finalPrice, taxType)
 
   return {
     ...product,
     original_price: originalPrice,
     final_price: finalPrice,
     has_active_offer: true,
-    offer_label: offerLabel
+    offer_label: offerLabel,
+    // Task 24: Información de impuestos
+    tax_type: taxType,
+    tax_name: TAX_TYPES[taxType]?.name || 'General',
+    tax_percent: taxAfterDiscount.tax_percent,
+    tax_amount: taxAfterDiscount.tax_amount,
+    price_with_tax: Math.round((finalPrice + taxAfterDiscount.tax_amount) * 100) / 100
   }
 }
 
@@ -144,7 +208,11 @@ export const ProductService = {
   getOfferLabel,
   findActiveOffer,
   enrichWithOffer,
-  enrichProductsWithOffers
+  enrichProductsWithOffers,
+  calculateTax,
+  calculateIGTF,
+  TAX_TYPES,
+  IGTF_RATE
 }
 
 export default ProductService

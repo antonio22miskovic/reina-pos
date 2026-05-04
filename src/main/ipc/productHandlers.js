@@ -32,7 +32,7 @@ export function registerProductHandlers() {
         }
         const updateProduct = db.transaction(() => {
           db.prepare(
-            'UPDATE products SET category_id=@category_id, barcode=@barcode, name=@name, description=@description, unit_type=@unit_type, price_usd=@price_usd, stock=@stock, min_stock=@min_stock, status=@status, is_combo=@is_combo, is_weighable=@is_weighable WHERE id=@id'
+            'UPDATE products SET category_id=@category_id, barcode=@barcode, name=@name, description=@description, unit_type=@unit_type, price_usd=@price_usd, stock=@stock, min_stock=@min_stock, status=@status, is_combo=@is_combo, is_weighable=@is_weighable, tax_type=@tax_type WHERE id=@id'
           ).run({
             id: payload.id,
             category_id: payload.category_id,
@@ -46,7 +46,9 @@ export function registerProductHandlers() {
             status: payload.status ?? 'active',
             is_combo: isCombo,
             // is_weighable: 1 si el producto se pesa en balanza, 0 si no
-            is_weighable: payload.is_weighable ? 1 : 0
+            is_weighable: payload.is_weighable ? 1 : 0,
+            // Task 24: Tipo de IVA
+            tax_type: payload.tax_type || 'G'
           })
           if (isCombo) {
             db.prepare('DELETE FROM product_bundles WHERE combo_id = ?').run(payload.id)
@@ -65,7 +67,7 @@ export function registerProductHandlers() {
       const id = uuidv4()
       const insertProduct = db.transaction(() => {
         db.prepare(
-          'INSERT INTO products (id, category_id, barcode, name, description, unit_type, price_usd, stock, min_stock, status, is_combo, is_weighable) VALUES (@id, @category_id, @barcode, @name, @description, @unit_type, @price_usd, @stock, @min_stock, @status, @is_combo, @is_weighable)'
+          'INSERT INTO products (id, category_id, barcode, name, description, unit_type, price_usd, stock, min_stock, status, is_combo, is_weighable, tax_type) VALUES (@id, @category_id, @barcode, @name, @description, @unit_type, @price_usd, @stock, @min_stock, @status, @is_combo, @is_weighable, @tax_type)'
         ).run({
           id,
           category_id: payload.category_id,
@@ -79,7 +81,9 @@ export function registerProductHandlers() {
           status: payload.status ?? 'active',
           is_combo: isCombo,
           // is_weighable: 1 si el producto se pesa en balanza, 0 si no
-          is_weighable: payload.is_weighable ? 1 : 0
+          is_weighable: payload.is_weighable ? 1 : 0,
+          // Task 24: Tipo de IVA (G=General 16%, R=Reducida 8%, E=Exento 0%, A=Adicional 31%)
+          tax_type: payload.tax_type || 'G'
         })
         if (isCombo) saveBundleComponents(db, id, payload.components)
       })

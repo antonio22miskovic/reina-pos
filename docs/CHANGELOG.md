@@ -74,6 +74,58 @@ CREATE TABLE product_offers (
 **Mejoras en el backend:**
 - `productHandlers.js`: Filtro `has_offer` que busca productos con ofertas activas (is_active=1 y fecha actual dentro del rango)
 
+### `feat(task-24)` — Fiscal Tax Core (IVA + IGTF)
+
+**Objetivo:** Sistema de impuestos con alícuotas de IVA por producto y cálculo automático de IGTF.
+
+**Cambios en Base de Datos:**
+- `products`: nueva columna `tax_type` (G=General 16%, R=Reducida 8%, E=Exento 0%, A=Adicional 31%)
+- `sale_payments`: nueva columna `igtf_amount` para almacenar el Impuesto sobre Grandes Transacciones Financieras
+
+**ProductService.js:**
+- `TAX_TYPES`: constantes con porcentajes de IVA
+- `IGTF_RATE`: 3% para pagos en efectivo USD
+- `calculateTax(price, taxType)`: retorna { base, tax_percent, tax_amount }
+- `calculateIGTF(amount)`: calcula 3% sobre el monto
+- `enrichWithOffer()`: ahora incluye información de impuestos
+
+**cartStore.js:**
+- `totalTaxUsd`: cálculo automático de IVA total del carrito
+- `totalWithTaxUsd`: subtotal + IVA
+
+**Interfaz de Producto:**
+- Selector de "Alícuota de IVA" en el formulario de producto
+
+**Procesamiento de Ventas:**
+- IGTF se calcula automáticamente para pagos en efectivo USD
+- Se guarda en `sale_payments.igtf_amount`
+
+**Tests (20 nuevos — Total acumulado: 492)**
+
+**Cálculo de Impuestos (6)**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Producto exento: 0% IVA | OK |
+| 2 | Tasa general: 16% | OK |
+| 3 | Tasa reducida: 8% | OK |
+| 4 | Tasa adicional: 31% | OK |
+| 5 | Redondeo a 2 decimales | OK |
+
+**IGTF (4)**
+| # | Caso | Estado |
+|---|---|---|
+| 6 | 3% sobre monto USD | OK |
+| 7 | Retorna 0 para monto inválido | OK |
+| 8 | Redondeo correcto | OK |
+| 9 | Tasa es 3% | OK |
+
+**Integridad Carrito (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 10 | Subtotal: suma de precios × cantidad | OK |
+| 11 | IVA total: suma de impuestos | OK |
+| 12 | Total = Subtotal + IVA | OK |
+
 ### Tests (23 nuevos — Total acumulado: 472)
 
 **Cálculo de Descuentos (9)**

@@ -1,12 +1,15 @@
 import { ipcMain } from 'electron'
 import { v4 as uuidv4 } from 'uuid'
 import { databaseManager } from '../db/databaseManager'
-import { enrichProductsWithOffers } from '../services/ProductService'
+import { enrichProductsWithOffers, calculateIGTF } from '../services/ProductService'
 
 /**
  * Métodos de pago válidos para una venta.
  */
 const VALID_PAYMENT_METHODS = ['CASH_USD', 'CASH_BS', 'PAGO_MOVIL', 'ZELLE', 'CARD', 'CASHEA']
+
+// Task 24: Métodos que generan IGTF (efectivo USD o cripto)
+const IGTF_APPLICABLE_METHODS = ['CASH_USD']
 
 /**
  * Registra todos los handlers IPC para el motor de ventas.
@@ -74,12 +77,17 @@ export function registerSaleHandlers() {
           ).run(creditRounded, payload.customerId)
         }
 
-        // 2. Inserta los pagos (soporta pagos mixtos)
+        // 2. Inserta los pagos (soporta pagos mixtos) y calcula IGTF si aplica
         for (const payment of payload.payments) {
+          // Task 24: Calcular IGTF (3%) para pagos en efectivo USD
+          const igtfAmount = IGTF_APPLICABLE_METHODS.includes(payment.method)
+            ? calculateIGTF(payment.amountUsd || 0)
+            : 0
+          
           db.prepare(
             `
-            INSERT INTO sale_payments (id, sale_id, method, amount_usd, amount_bs, exchange_rate, reference_code, created_at)
-            VALUES (@id, @sale_id, @method, @amount_usd, @amount_bs, @exchange_rate, @reference_code, @created_at)
+            INSERT INTO sale_payments (id, sale_id, method, amount_usd, amount_bs, exchange_rate, reference_code, igtf_amount, created_at)
+            VALUES (@id, @sale_id, @method, @amount_usd, @amount_bs, @exchange_rate, @reference_code, @igtf_amount, @created_at)
           `
           ).run({
             id: uuidv4(),
@@ -89,6 +97,7 @@ export function registerSaleHandlers() {
             amount_bs: payment.amountVes ?? 0,
             exchange_rate: payload.exchangeRate,
             reference_code: payment.referenceCode ?? null,
+            igtf_amount: igtfAmount,
             created_at: now
           })
         }
