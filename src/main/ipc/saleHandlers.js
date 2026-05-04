@@ -686,3 +686,84 @@ export function validateSalePayload(payload) {
 
   return null
 }
+// -------------------------------------------------------------------------
+  // sales:print-fiscal
+  // Task 25: Genera comandos fiscales para impresoras The Factory HKA.
+  // 1. Obtiene los detalles completos de la venta desde la DB
+  // 2. Genera la cadena de comandos para el spooler
+  // 3. Guarda el archivo .txt en C:/HKA/IntSpooler/pnd/
+  // 4. Retorna éxito solo si el archivo se escribió correctamente
+  // -------------------------------------------------------------------------
+  ipcMain.handle('sales:print-fiscal', async (_event, payload) => {
+    if (!payload || typeof payload.saleId !== 'string' || !payload.saleId.trim()) {
+      return { success: false, error: 'El saleId es requerido.' }
+    }
+
+    try {
+      // Obtiene los detalles de la venta
+      const db = databaseManager.getDb()
+
+      // Cabecera de la venta
+      const sale = db
+        .prepare(
+          `SELECT id, total_usd, exchange_rate, total_bs, created_at, status
+           FROM sales WHERE id = ?`
+        )
+        .get(payload.saleId)
+
+      if (!sale) return { success: false, error: 'Venta no encontrada.' }
+
+      // Ítems de la venta
+      const items = db
+        .prepare(
+          `SELECT si.product_id, si.quantity, si.price_usd, si.total_usd,
+                  p.name AS product_name
+           FROM sale_items si
+           JOIN products p ON p.id = si.product_id
+           WHERE si.sale_id = ?
+           ORDER BY p.name ASC`
+        )
+        .all(payload.saleId)
+
+      // Pagos de la venta
+      const payments = db
+        .prepare(
+          `SELECT method, amount_usd, amount_bs, reference_code, igtf_amount
+           FROM sale_payments
+           WHERE sale_id = ?
+           ORDER BY method ASC`
+        )
+        .all(payload.saleId)
+
+      const saleDetails = { sale, items, payments }
+
+      // Importa dinámicamente para evitar dependencias circulares
+      const { processFiscalPrint } = await import('../services/FiscalPrinterService.js')
+
+      // Procesa la impresión fiscal
+      const result = await processFiscalPrint(saleDetails, {
+        spoolerPath: payload.spoolerPath
+      })
+
+      if (!result.success) {
+        return {
+          success: false,
+          error: result.error,
+          // Código de error para "Falta de Papel" simulado
+          errorCode: result.error?.includes('no encontrada') ? 'SPOOLER_NOT_FOUND' : 'WRITE_ERROR'
+        }
+      }
+
+      return {
+        success: true,
+        data: {
+          filePath: result.filePath,
+          fileName: result.fileName
+        }
+      }
+    } catch (error) {
+      console.error('[sales:print-fiscal] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+}
