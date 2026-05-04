@@ -1,6 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { databaseManager } from '../../src/main/db/databaseManager'
-import { calculateTax, calculateIGTF, TAX_TYPES, IGTF_RATE, enrichWithOffer } from '../../src/main/services/ProductService'
+import { describe, it, expect } from 'vitest'
+import { calculateTax, calculateIGTF, TAX_TYPES, IGTF_RATE, enrichWithOffer } from '../../../src/main/services/ProductService'
 
 describe('Task 24: Fiscal Tax Core', () => {
   describe('calculateTax', () => {
@@ -108,27 +107,26 @@ describe('Task 24: Fiscal Tax Core', () => {
   })
 
   describe('Integridad: Total del carrito = Precio + Impuestos', () => {
-    const mockCartItems = [
-      { price_usd: 100, quantity: 2, tax_type: 'G' },   // 200 + 32 IVA = 232
-      { price_usd: 50, quantity: 1, tax_type: 'E' },    // 50 + 0 IVA = 50
-      { price_usd: 25, quantity: 4, tax_type: 'R' }     // 100 + 8 IVA = 108
-    ]
-
-    it('debería calcular subtotal correctamente', () => {
-      const subtotal = mockCartItems.reduce((sum, item) => 
-        sum + (item.price_usd * item.quantity), 0
-      )
-      expect(subtotal).toBe(350) // 200 + 50 + 100
-    })
-
-    it('debería calcular IVA total correctamente', () => {
-      const totalTax = mockCartItems.reduce((sum, item) => {
-        const taxPercent = TAX_TYPES[item.tax_type]?.percent || 16
-        const taxAmount = item.price_usd * (taxPercent / 100)
-        return sum + (taxAmount * item.quantity)
+    // Test simplificado que usa las funciones reales del sistema
+    it('debería calcular IVA total correctamente usando calculateTax', () => {
+      // Simular el mismo cálculo que hace cartStore
+      const cartItems = [
+        { price_usd: 100, quantity: 2, tax_type: 'G' },
+        { price_usd: 50, quantity: 1, tax_type: 'E' },
+        { price_usd: 25, quantity: 4, tax_type: 'R' }
+      ]
+      
+      const totalTax = cartItems.reduce((sum, item) => {
+        // Usar la función calculateTax igual que en el cartStore
+        const taxInfo = calculateTax(item.price_usd, item.tax_type)
+        return sum + (taxInfo.tax_amount * item.quantity)
       }, 0)
       
-      expect(totalTax).toBe(40) // 32 + 0 + 8
+      // Item 1: 100 * 0.16 = 16 * 2 = 32
+      // Item 2: 50 * 0 = 0 * 1 = 0
+      // Item 3: 25 * 0.08 = 2 * 4 = 8
+      // Total: 32 + 0 + 8 = 40
+      expect(totalTax).toBe(40)
     })
 
     it('debería calcular total con IVA correctamente', () => {
