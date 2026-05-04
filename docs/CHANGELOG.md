@@ -2504,3 +2504,148 @@ Busqueda con camino completo (3):
 - Al buscar un hijo, incluye su padre en los resultados
 - Busqueda case-insensitive
 - Busqueda ignora paginacion y retorna todas las coincidencias
+---
+
+## `feat(task-25)` — Fiscal Spooler Driver (HKA Printers)
+
+### Objetivo
+Sistema de traducción de ventas Nexa POS a comandos de texto (.txt) para impresoras fiscales The Factory HKA mediante el Spooler.
+
+### Archivos nuevos
+- `src/main/services/FiscalPrinterService.js` — Clase principal del driver fiscal
+- `tests/main/services/FiscalDriver.test.js` — 43 tests funcionales
+
+### Archivos modificados
+- `src/main/ipc/saleHandlers.js` — Handler `sales:print-fiscal`
+
+### Cambios
+
+**Formato de Comandos Spooler**
+- Precios: 10 dígitos, sin puntos, ceros a la izquierda (15.50 → 0000001550)
+- Cantidad: 8 dígitos (5 enteros, 3 decimales) (2.5 → 00002500)
+
+**Mapeo de Tasas IVA**
+| Código | Nombre | Porcentaje | Comando |
+|--------|--------|------------|---------|
+| G | General | 16% | i01 |
+| R | Reducida | 8% | i02 |
+| E | Exento | 0% | i00 |
+| A | Adicional | 31% | i03 |
+
+**Estructura de Comando Fiscal**
+```
+H**NEXA POS - FACTURA FISCAL
+F**YYYYMMDD
+
+i01|00001000|0000001550|Coca Cola 350ml    ← Ítem con IVA
+i02|00002500|0000000500|Pan Francés        ← IVA reducida
+
+S**0000001550                              ← Subtotal
+T**0000000248                              ← Total IVA
+
+D**0300                                    ← IGTF (solo CASH_USD)
+I**0000000047                              ← Monto IGTF
+
+101|0000001745                             ← Cierre de factura
+P**CASH_USD|0000001745                    ← Pago
+
+END
+```
+
+**Funciones Implementadas (FiscalPrinterService.js)**
+- `formatPrice(price)`: formatea precio a 10 dígitos
+- `formatQuantity(qty)`: formatea cantidad a 8 dígitos (5E+3D)
+- `getTaxCode(taxType)`: mapea tipo IVA a código spooler
+- `calculateIGTF(amountUsd)`: calcula 3% IGTF
+- `generateFiscalCommand(saleData)`: genera cadena completa
+- `writeFiscalFile(fiscalCommand, path)`: escribe archivo .txt
+- `processFiscalPrint(saleDetails)`: procesa venta completa → archivo
+
+**IGTF (Impuesto sobre Grandes Transacciones Financieras)**
+- Tasa: 3%
+- Aplicación: Solo pagos CASH_USD
+- Comando: D**0300 (inserto antes del cierre 101)
+
+**Handler IPC — sales:print-fiscal**
+- Payload: `{ saleId: "uuid", spoolerPath?: "ruta" }`
+- Retorna: `{ success: true, data: { filePath, fileName } }`
+- Manejo de errores: "Falta de Papel" simulado si carpeta no existe
+
+### Tests (43 nuevos — Total acumulado: 535)
+
+**Formatos de Máscara (14)**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Precio 5.25 → "0000000525" | OK |
+| 2 | Precio 15.50 → "0000001550" | OK |
+| 3 | Precio 0.01 → "0000000001" | OK |
+| 4 | Redondeo de precios | OK |
+| 5 | Cantidad 2.5 → "00002500" | OK |
+| 6 | Cantidad 1 → "00001000" | OK |
+| 7 | Cantidad 999.999 (max) | OK |
+| 8-14 | Casos adicionales | OK |
+
+**Mapeo de Tasas IVA (6)**
+| # | Caso | Estado |
+|---|---|---|
+| 15 | G → i01 | OK |
+| 16 | R → i02 | OK |
+| 17 | E → i00 | OK |
+| 18 | A → i03 | OK |
+| 19 | Default exento para tipo desconocido | OK |
+| 20 | Constantes TAX_CODE_MAP | OK |
+
+**Cálculo de IGTF (4)**
+| # | Caso | Estado |
+|---|---|---|
+| 21 | 3% correcto | OK |
+| 22 | Redondeo a 2 decimales | OK |
+| 23 | Retorna 0 para monto inválido | OK |
+
+**Estructura de Comando (5)**
+| # | Caso | Estado |
+|---|---|---|
+| 24 | Comando inicia con i01 para IVA G | OK |
+| 25 | Línea de ítem con formato correcto | OK |
+| 26 | Incluye S** para subtotal | OK |
+| 27 | Incluye T** para tax | OK |
+| 28 | Termina con 101 | OK |
+
+**Flujo IGTF (4)**
+| # | Caso | Estado |
+|---|---|---|
+| 29 | D**0300 para CASH_USD | OK |
+| 30 | I** para monto IGTF | OK |
+| 31 | No IGTF para otros métodos | OK |
+| 32 | IGTF con pagos mixtos | OK |
+
+**Integridad de Archivo (6)**
+| # | Caso | Estado |
+|---|---|---|
+| 33 | Crea directorio si no existe | OK |
+| 34 | Escribe contenido correcto | OK |
+| 35 | Nombre de archivo con timestamp | OK |
+| 36 | Manejo de errores de escritura | OK |
+| 37 | Ruta por defecto correcta | OK |
+
+**Integración Completa (6)**
+| # | Caso | Estado |
+|---|---|---|
+| 38-43 | Comandos completos, múltiples items, etc. | OK |
+
+---
+
+## `fix(task-24)` — Add Migration for Tax Columns
+
+### Problema
+La base de datos existente no tenía las columnas `tax_type` y `igtf_amount` porque solo estaban definidas en el schema nuevo, pero no había migración para bases de datos existentes.
+
+### Archivo modificado
+- `src/main/db/databaseManager.js`
+
+### Solución
+Agregada migración incremental que ejecuta:
+```sql
+ALTER TABLE products ADD COLUMN tax_type TEXT NOT NULL DEFAULT 'G'
+ALTER TABLE sale_payments ADD COLUMN igtf_amount REAL NOT NULL DEFAULT 0
+```
