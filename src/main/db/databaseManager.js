@@ -277,6 +277,21 @@ class DatabaseManager {
         ON product_offers(product_id, is_active)
       `)
 
+      // Task 24: Migración de impuestos (IVA + IGTF).
+      // Agrega tax_type a products si no existe.
+      const prodColsTax = this._db.pragma('table_info(products)')
+      const prodNamesTax = prodColsTax.map((c) => c.name)
+      if (!prodNamesTax.includes('tax_type')) {
+        this._db.exec("ALTER TABLE products ADD COLUMN tax_type TEXT NOT NULL DEFAULT 'G'")
+      }
+
+      // Agrega igtf_amount a sale_payments si no existe.
+      const payCols = this._db.pragma('table_info(sale_payments)')
+      const payNames = payCols.map((c) => c.name)
+      if (!payNames.includes('igtf_amount')) {
+        this._db.exec('ALTER TABLE sale_payments ADD COLUMN igtf_amount REAL NOT NULL DEFAULT 0')
+      }
+
       // Task 15: Migración de sincronización en la nube (Cloud Sync).
       // Agrega columnas de configuración cloud a business_settings.
       const bsColsCloud = this._db.pragma('table_info(business_settings)')
