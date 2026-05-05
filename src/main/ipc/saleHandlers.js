@@ -766,4 +766,3 @@ export function validateSalePayload(payload) {
       return { success: false, error: error.message }
     }
   })
-}
