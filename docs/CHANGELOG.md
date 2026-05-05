@@ -2649,3 +2649,139 @@ Agregada migración incremental que ejecuta:
 ALTER TABLE products ADD COLUMN tax_type TEXT NOT NULL DEFAULT 'G'
 ALTER TABLE sale_payments ADD COLUMN igtf_amount REAL NOT NULL DEFAULT 0
 ```
+---
+
+## `feat(task-26)` — Unified Fiscal Audit & Reporting
+
+### Objetivo
+Conectar el Cierre de Turno administrativo con la Impresora Fiscal HKA y generar los reportes legales para el SENIAT.
+
+### Archivos nuevos
+- `src/main/services/ReportsService.js` — Generador de Libro de Ventas SENIAT
+- `tests/main/services/FiscalAudit.test.js` — 22 tests de auditoría
+
+### Archivos modificados
+- `src/main/services/FiscalPrinterService.js` — Comandos I0X e I0Z para Reportes Z/X
+- `src/main/ipc/shiftHandlers.js` — Cierre de dos pasos, handlers de reportes
+- `src/main/db/databaseManager.js` — Migración z_report_number, x_report_number, fiscal_closure_status
+- `src/preload/index.js` — Exposición de nuevos métodos al renderer
+- `src/main/ipc/saleHandlers.js` — Fix de sintaxis (llave extra)
+
+### Cambios
+
+**Proceso de Cierre de Dos Pasos**
+
+```
+PASO A (Administrativo)
+├── 1. Verifica turno activo y usuario
+├── 2. Calcula total de ventas
+├── 3. Obtiene siguiente número Z secuencial
+├── 4. Ejecuta UPDATE cash_shifts (status='closed')
+└── 5. Genera z_report_number
+
+PASO B (Fiscal - Reporte Z)
+├── 1. Genera comando I0Z
+├── 2. Escribe archivo en spooler
+├── 3. Si éxito → fiscal_closure_status = 'completed'
+└── 4. Si error → fiscal_closure_status = 'failed'
+    (NO revierte el cierre administrativo)
+```
+
+**Comandos Fiscales HKA**
+
+| Comando | Descripción | Uso |
+|---------|-------------|-----|
+| I0X | Reporte X (lectura sin cierre) | Consulta diaria |
+| I0Z | Reporte Z (cierre definitivo) | Fin de jornada |
+
+**Libro de Ventas (SENIAT) - Columnas CSV**
+
+| # | Campo | Descripción |
+|---|-------|-------------|
+| 1 | Fecha | dd/mm/aaaa |
+| 2 | RIF Cliente | J-XXXXXXXX-X |
+| 3 | Nombre Cliente | Razón social |
+| 4 | Número de Factura | 8 primeros caracteres del UUID |
+| 5 | Número de Reporte Z | Secuencial del cierre |
+| 6 | Base Imponible | Monto sin IVA |
+| 7 | IVA Tasa General | 16% |
+| 8 | IVA Tasa Reducida | 8% |
+| 9 | IVA Tasa Adicional | 31% |
+| 10 | Monto Exento | 0% IVA |
+| 11 | IGTF | 3% sobre pagos CASH_USD |
+| 12 | Total Factura | Subtotal + IVA + IGTF |
+| 13 | Método de Pago | Principal |
+
+**Migración de Base de Datos**
+```sql
+ALTER TABLE cash_shifts ADD COLUMN z_report_number INTEGER
+ALTER TABLE cash_shifts ADD COLUMN x_report_number INTEGER
+ALTER TABLE cash_shifts ADD COLUMN fiscal_closure_status TEXT DEFAULT 'pending'
+```
+
+**Handlers IPC Nuevos**
+- `shifts:emit-x-report` — Emite Reporte X (I0X)
+- `reports:get-sales-book` — Genera Libro de Ventas CSV
+- `reports:get-sales-summary` — Resumen de ventas por período
+
+**Preload APIs Expuestas**
+- `emitXReport(payload)` — Reporte X
+- `getSalesBook(payload)` — Libro de Ventas
+- `getSalesSummary(payload)` — Resumen de ventas
+
+### Tests (22 nuevos — Total acumulado: 557)
+
+**Integridad de Fondos (4)**
+| # | Caso | Estado |
+|---|---|---|
+| 1 | expected_balance = Initial Cash + Cash Sales | OK |
+| 2 | Múltiples ventas en efectivo | OK |
+| 3 | Solo CASH_USD cuenta para expected_balance | OK |
+| 4 | Cero ventas | OK |
+
+**IGTF (4)**
+| # | Caso | Estado |
+|---|---|---|
+| 5 | IGTF = 3% de CASH_USD | OK |
+| 6 | Suma IGTF de múltiples pagos | OK |
+| 7 | Sin CASH_USD = IGTF 0 | OK |
+| 8 | Redondeo IGTF a 2 decimales | OK |
+
+**Manejo de Errores (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 9 | Estado fiscal independiente del administrativo | OK |
+| 10 | z_report_number se genera aunque fiscal falle | OK |
+| 11 | Manejo de errores mixtos | OK |
+
+**Comandos Z (4)**
+| # | Caso | Estado |
+|---|---|---|
+| 12 | Comando I0Z contiene Z** | OK |
+| 13 | Formato Z con 4 dígitos | OK |
+| 14 | Incluye desglose de pagos en Z | OK |
+
+**Comandos X (3)**
+| # | Caso | Estado |
+|---|---|---|
+| 15 | Comando I0X contiene I0X | OK |
+| 16 | X report no incluye Z** | OK |
+| 17 | Conteo de transacciones en X | OK |
+
+**Formatos (5)**
+| # | Caso | Estado |
+|---|---|---|
+| 18-22 | Formato de precios | OK |
+
+---
+
+## `fix` — Syntax Error in saleHandlers.js
+
+### Problema
+Error de sintaxis: "Failed to parse source for import analysis because the content contains invalid JS syntax" en línea 769.
+
+### Causa
+Llave de cierre extra `}` que cerraba prematuramente la función `registerSaleHandlers()`.
+
+### Solución
+Eliminada la llave de cierre extra. Ahora el archivo tiene 162 llaves de apertura y 162 de cierre (balanceado).
