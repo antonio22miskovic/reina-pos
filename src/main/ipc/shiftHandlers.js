@@ -188,15 +188,20 @@ export function registerShiftHandlers() {
 
   // -------------------------------------------------------------------------
   // shifts:close
-  // Cierra el turno activo del usuario.
-  // Calcula el monto esperado sumando las ventas del turno.
+  // Cierre de turno con proceso de dos pasos:
+  // Paso A (Administrativo): Ejecuta la lógica de cierre en SQLite
+  // Paso B (Fiscal): Dispara automáticamente el comando 'I0Z' para emitir Reporte Z
   // -------------------------------------------------------------------------
-  ipcMain.handle('shifts:close', (_event, payload) => {
+  ipcMain.handle('shifts:close', async (_event, payload) => {
     const validationError = validateClosePayload(payload)
     if (validationError) return { success: false, error: validationError }
 
+    let db
     try {
-      const db = databaseManager.getDb()
+      db = databaseManager.getDb()
+      const now = new Date().toISOString()
+
+      // ========== PASO A: CIERRE ADMINISTRATIVO ==========
 
       // Verifica que el turno exista y pertenezca al usuario
       const shift = db
@@ -217,18 +222,26 @@ export function registerShiftHandlers() {
         .get(payload.shiftId)
 
       const totalSalesUsd = salesResult.total
-      const now = new Date().toISOString()
 
+      // Obtiene el número secuencial del próximo Reporte Z
+      const zReportResult = db
+        .prepare('SELECT MAX(z_report_number) AS lastZ FROM cash_shifts WHERE z_report_number IS NOT NULL')
+        .get()
+      const nextZNumber = (zReportResult?.lastZ || 0) + 1
+
+      // Ejecuta el cierre administrativo en la DB
       db.prepare(
         `
         UPDATE cash_shifts
-        SET closing_time   = @closing_time,
-            final_cash_usd = @final_cash_usd,
-            final_cash_ves = @final_cash_ves,
-            actual_balance = @actual_balance,
-            expected_balance = @expected_balance,
-            notes          = @notes,
-            status         = 'closed'
+        SET closing_time        = @closing_time,
+            final_cash_usd      = @final_cash_usd,
+            final_cash_ves      = @final_cash_ves,
+            actual_balance      = @actual_balance,
+            expected_balance    = @expected_balance,
+            notes               = @notes,
+            z_report_number     = @z_report_number,
+            fiscal_closure_status = @fiscal_status,
+            status              = 'closed'
         WHERE id = @id
       `
       ).run({
@@ -236,22 +249,72 @@ export function registerShiftHandlers() {
         closing_time: now,
         final_cash_usd: payload.finalCashUsd ?? 0,
         final_cash_ves: payload.finalCashVes ?? 0,
-        // actual_balance = efectivo final declarado por el cajero
         actual_balance: payload.finalCashUsd ?? 0,
-        // expected_balance = efectivo inicial + ventas en efectivo USD
         expected_balance: totalSalesUsd,
-        notes: payload.notes?.trim() ?? null
+        notes: payload.notes?.trim() ?? null,
+        z_report_number: nextZNumber,
+        fiscal_status: 'pending' // Se actualiza después del cierre fiscal
       })
+
+      // ========== PASO B: CIERRE FISCAL (REPORTE Z) ==========
+      
+      let fiscalResult = { success: true, zReportNumber: nextZNumber }
+      
+      // Solo intenta cerrar fiscal si no se solicitó solo administrativo
+      if (payload.emitFiscalZ !== false) {
+        try {
+          // Import dinámico para evitar dependencias circulares
+          const { processFiscalClosure, getNextZReportNumber } = await import('../services/FiscalPrinterService.js')
+          
+          // Obtiene datos para el Reporte Z
+          const summaryData = {
+            totalSalesUsd: totalSalesUsd,
+            totalTaxUsd: 0, // Se calcula en el servicio
+            totalTransactions: salesResult.count || 0,
+            paymentsByMethod: []
+          }
+
+          // Intenta generar el Reporte Z
+          fiscalResult = await processFiscalClosure(summaryData, nextZNumber, payload.spoolerPath)
+          
+          // Actualiza el estado del cierre fiscal
+          if (fiscalResult.success) {
+            db.prepare(
+              `UPDATE cash_shifts SET fiscal_closure_status = 'completed' WHERE id = ?`
+            ).run(payload.shiftId)
+          } else {
+            // Registra el error pero NO revierte el cierre administrativo
+            db.prepare(
+              `UPDATE cash_shifts SET fiscal_closure_status = 'failed', notes = CONCAT(COALESCE(notes, ''), ' | FISCAL_ERROR: ${fiscalResult.error}') WHERE id = ?`
+            ).run(payload.shiftId)
+            console.error('[shifts:close] Error fiscal:', fiscalResult.error)
+          }
+        } catch (fiscalError) {
+          // Error en el proceso fiscal: registra pero NO revierte el cierre administrativo
+          console.error('[shifts:close] Error al generar Reporte Z:', fiscalError.message)
+          db.prepare(
+            `UPDATE cash_shifts SET fiscal_closure_status = 'failed', notes = CONCAT(COALESCE(notes, ''), ' | FISCAL_ERROR: ${fiscalError.message}') WHERE id = ?`
+          ).run(payload.shiftId)
+          
+          fiscalResult = {
+            success: false,
+            error: fiscalError.message,
+            zReportNumber: nextZNumber
+          }
+        }
+      }
 
       // Encola el resumen del turno para sincronización cloud (Task 15)
       // Se hace fuera de la transacción principal para no bloquearla
       try {
+        const { enqueueCloudSync } = await import('../network/cloudWorker.js')
         const summaryForCloud = {
           shiftId: payload.shiftId,
           closingTime: now,
           totalSalesUsd,
           finalCashUsd: payload.finalCashUsd ?? 0,
           finalCashVes: payload.finalCashVes ?? 0,
+          zReportNumber: nextZNumber,
           notes: payload.notes?.trim() ?? null
         }
         enqueueCloudSync('shift_summary', summaryForCloud)
@@ -260,6 +323,7 @@ export function registerShiftHandlers() {
         console.warn('[shifts:close] No se pudo encolar para cloud sync:', enqueueErr.message)
       }
 
+      // Retorna el resultado incluyendo información del cierre fiscal
       return {
         success: true,
         data: {
@@ -267,11 +331,182 @@ export function registerShiftHandlers() {
           closingTime: now,
           totalSalesUsd,
           finalCashUsd: payload.finalCashUsd ?? 0,
-          finalCashVes: payload.finalCashVes ?? 0
+          finalCashVes: payload.finalCashVes ?? 0,
+          zReportNumber: nextZNumber,
+          fiscalClosure: {
+            attempted: payload.emitFiscalZ !== false,
+            success: fiscalResult.success,
+            error: fiscalResult.error || null,
+            filePath: fiscalResult.filePath || null
+          }
         }
       }
     } catch (error) {
       console.error('[shifts:close] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // shifts:emit-x-report
+  // Emite Reporte X (lectura sin cierre) - Comando I0X
+  // No cierra el turno, solo genera el reporte de ventas del día
+  // -------------------------------------------------------------------------
+  ipcMain.handle('shifts:emit-x-report', async (_event, payload) => {
+    if (!payload || typeof payload.shiftId !== 'string' || !payload.shiftId.trim()) {
+      return { success: false, error: 'El shiftId es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+
+      // Obtiene el resumen del turno
+      const shift = db
+        .prepare(
+          `SELECT cs.id, cs.opening_time, cs.initial_cash_usd, cs.initial_cash_ves,
+                  cs.status, u.username AS cashier_name
+           FROM cash_shifts cs
+           JOIN users u ON u.id = cs.user_id
+           WHERE cs.id = ?`
+        )
+        .get(payload.shiftId)
+
+      if (!shift) {
+        return { success: false, error: 'El turno no existe.' }
+      }
+
+      // Obtiene totales de ventas
+      const totals = db
+        .prepare(
+          `SELECT
+             ROUND(COALESCE(SUM(total_usd), 0), 2) AS total_sales_usd,
+             ROUND(COALESCE(SUM(total_bs), 0), 2) AS total_sales_ves,
+             COUNT(*) AS total_transactions
+           FROM sales
+           WHERE shift_id = ? AND status = 'completed'`
+        )
+        .get(payload.shiftId)
+
+      // Obtiene pagos por método
+      const paymentsByMethod = db
+        .prepare(
+          `SELECT
+             sp.method,
+             ROUND(COALESCE(SUM(sp.amount_usd), 0), 2) AS totalUsd,
+             ROUND(COALESCE(SUM(sp.amount_bs), 0), 2) AS totalBs
+           FROM sale_payments sp
+           JOIN sales s ON s.id = sp.sale_id
+           WHERE s.shift_id = ? AND s.status = 'completed'
+           GROUP BY sp.method`
+        )
+        .all(payload.shiftId)
+
+      // Obtiene número secuencial de Reporte X
+      const xReportResult = db
+        .prepare('SELECT MAX(x_report_number) AS lastX FROM cash_shifts WHERE x_report_number IS NOT NULL')
+        .get()
+      const nextXNumber = (xReportResult?.lastX || 0) + 1
+
+      // Importa el servicio fiscal
+      const { processFiscalXReport } = await import('../services/FiscalPrinterService.js')
+
+      const summaryData = {
+        totalSalesUsd: totals.total_sales_usd,
+        totalTaxUsd: 0,
+        totalTransactions: totals.total_transactions,
+        paymentsByMethod
+      }
+
+      // Genera el Reporte X
+      const result = await processFiscalXReport(summaryData, payload.spoolerPath)
+
+      if (result.success) {
+        // Actualiza el número de Reporte X en el turno
+        db.prepare(
+          `UPDATE cash_shifts SET x_report_number = ? WHERE id = ?`
+        ).run(nextXNumber, payload.shiftId)
+
+        return {
+          success: true,
+          data: {
+            xReportNumber: nextXNumber,
+            totalSalesUsd: totals.total_sales_usd,
+            totalTransactions: totals.total_transactions,
+            filePath: result.filePath,
+            fileName: result.fileName
+          }
+        }
+      }
+
+      return {
+        success: false,
+        error: result.error || 'Error al generar Reporte X'
+      }
+    } catch (error) {
+      console.error('[shifts:emit-x-report] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // reports:get-sales-book
+  // Genera el Libro de Ventas en formato CSV para auditoría SENIAT
+  // -------------------------------------------------------------------------
+  ipcMain.handle('reports:get-sales-book', async (_event, payload) => {
+    if (!payload || !payload.dateFrom || !payload.dateTo) {
+      return { success: false, error: 'dateFrom y dateTo son requeridos.' }
+    }
+
+    try {
+      const { getSalesBook, generateSalesBookCSV } = await import('../services/ReportsService.js')
+
+      // Obtiene los datos del libro de ventas
+      const result = await getSalesBook({
+        dateFrom: payload.dateFrom,
+        dateTo: payload.dateTo
+      })
+
+      if (!result.success) {
+        return { success: false, error: result.error }
+      }
+
+      // Genera el CSV
+      const csvContent = generateSalesBookCSV(result.data)
+
+      return {
+        success: true,
+        data: {
+          csv: csvContent,
+          rows: result.data,
+          totalRecords: result.data.length
+        }
+      }
+    } catch (error) {
+      console.error('[reports:get-sales-book] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // reports:get-sales-summary
+  // Obtiene resumen de ventas por período para auditoría
+  // -------------------------------------------------------------------------
+  ipcMain.handle('reports:get-sales-summary', async (_event, payload) => {
+    if (!payload || !payload.dateFrom || !payload.dateTo) {
+      return { success: false, error: 'dateFrom y dateTo son requeridos.' }
+    }
+
+    try {
+      const { getSalesSummary } = await import('../services/ReportsService.js')
+
+      const result = await getSalesSummary({
+        dateFrom: payload.dateFrom,
+        dateTo: payload.dateTo
+      })
+
+      return result
+    } catch (error) {
+      console.error('[reports:get-sales-summary] Error:', error)
       return { success: false, error: error.message }
     }
   })

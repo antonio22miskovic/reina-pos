@@ -298,12 +298,130 @@ function getTaxRate(taxType) {
   return rates[taxType] || 0.16
 }
 
+/**
+ * Genera comando de Reporte X (lectura sin cierre).
+ * Comando HKA: I0X - Imprime reporte de ventas del día sin cerrar el turno.
+ * @param {Object} summaryData - Datos del resumen del turno
+ * @returns {string} Comando fiscal para Reporte X
+ */
+export function generateXReportCommand(summaryData) {
+  const lines = []
+  const now = new Date()
+  const dateStr = now.toISOString().split('T')[0].replace(/-/g, '')
+  const timeStr = now.toTimeString().substring(0, 5).replace(':', '')
+
+  lines.push('I0X') // Comando de Reporte X
+  lines.push(`H**NEXA POS - REPORTE X (LECTURA)`)
+  lines.push(`F**${dateStr}`)
+  lines.push(`T**${timeStr}`)
+
+  // Resumen de ventas
+  if (summaryData.totalSalesUsd) {
+    const totalFormatted = formatPrice(summaryData.totalSalesUsd)
+    lines.push(`S**${totalFormatted}`) // Subtotal
+    lines.push(`T**${formatPrice(summaryData.totalTaxUsd || 0)}`) // IVA
+    lines.push(`101|${formatPrice(summaryData.totalSalesUsd)}`) // Total
+  }
+
+  // Conteo de transacciones
+  lines.push(`N**${String(summaryData.totalTransactions || 0).padStart(6, '0')}`)
+
+  lines.push('END')
+
+  return lines.join('\n')
+}
+
+/**
+ * Genera comando de Reporte Z (cierre definitivo de jornada).
+ * Comando HKA: I0Z - Cierra el día fiscal y emite reporte Z.
+ * @param {Object} summaryData - Datos del resumen del turno
+ * @param {number} zReportNumber - Número secuencial del Reporte Z
+ * @returns {string} Comando fiscal para Reporte Z
+ */
+export function generateZReportCommand(summaryData, zReportNumber) {
+  const lines = []
+  const now = new Date()
+  const dateStr = now.toISOString().split('T')[0].replace(/-/g, '')
+  const timeStr = now.toTimeString().substring(0, 5).replace(':', '')
+
+  lines.push('I0Z') // Comando de Reporte Z (CIERRE DEFINITIVO)
+  lines.push(`H**NEXA POS - REPORTE Z (CIERRE)`)
+  lines.push(`F**${dateStr}`)
+  lines.push(`T**${timeStr}`)
+  lines.push(`Z**${String(zReportNumber).padStart(4, '0')}`) // Número de Z
+
+  // Resumen de ventas
+  if (summaryData.totalSalesUsd) {
+    const totalFormatted = formatPrice(summaryData.totalSalesUsd)
+    lines.push(`S**${totalFormatted}`) // Subtotal
+    lines.push(`T**${formatPrice(summaryData.totalTaxUsd || 0)}`) // IVA
+    lines.push(`101|${formatPrice(summaryData.totalSalesUsd)}`) // Total
+  }
+
+  // Conteo de transacciones
+  lines.push(`N**${String(summaryData.totalTransactions || 0).padStart(6, '0')}`)
+
+  // Desglose por método de pago
+  if (summaryData.paymentsByMethod) {
+    for (const pm of summaryData.paymentsByMethod) {
+      const methodCode = pm.method || 'CASH_BS'
+      const amountFormatted = formatPrice(pm.totalUsd || 0)
+      lines.push(`P**${methodCode}|${amountFormatted}`)
+    }
+  }
+
+  lines.push('END')
+
+  return lines.join('\n')
+}
+
+/**
+ * Procesa el cierre fiscal (Report Z).
+ * @param {Object} summaryData - Datos del resumen del turno
+ * @param {number} zReportNumber - Número secuencial del Reporte Z
+ * @param {string} spoolerPath - Ruta del spooler (opcional)
+ * @returns {Promise<{success: boolean, filePath?: string, fileName?: string, error?: string, zReportNumber?: number}>}
+ */
+export async function processFiscalClosure(summaryData, zReportNumber, spoolerPath = DEFAULT_SPOOLER_PATH) {
+  const fiscalCommand = generateZReportCommand(summaryData, zReportNumber)
+  const result = await writeFiscalFile(fiscalCommand, spoolerPath)
+
+  if (result.success) {
+    return {
+      ...result,
+      zReportNumber,
+      command: fiscalCommand
+    }
+  }
+
+  return {
+    success: false,
+    error: result.error || 'Error al generar Reporte Z',
+    zReportNumber
+  }
+}
+
+/**
+ * Procesa el Reporte X (lectura sin cierre).
+ * @param {Object} summaryData - Datos del resumen del turno
+ * @param {string} spoolerPath - Ruta del spooler (opcional)
+ * @returns {Promise<{success: boolean, filePath?: string, fileName?: string, error?: string}>}
+ */
+export async function processFiscalXReport(summaryData, spoolerPath = DEFAULT_SPOOLER_PATH) {
+  const fiscalCommand = generateXReportCommand(summaryData)
+  return writeFiscalFile(fiscalCommand, spoolerPath)
+}
+
 export default {
   formatPrice,
   formatQuantity,
   getTaxCode,
   calculateIGTF,
   generateFiscalCommand,
+  generateXReportCommand,
+  generateZReportCommand,
+  processFiscalClosure,
+  processFiscalXReport,
   writeFiscalFile,
   processFiscalPrint,
   TAX_CODE_MAP,

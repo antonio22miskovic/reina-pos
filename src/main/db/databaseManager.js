@@ -292,6 +292,19 @@ class DatabaseManager {
         this._db.exec('ALTER TABLE sale_payments ADD COLUMN igtf_amount REAL NOT NULL DEFAULT 0')
       }
 
+      // Task 26: Agrega z_report_number a cash_shifts para auditoría fiscal.
+      const shiftColsZ = this._db.pragma('table_info(cash_shifts)')
+      const shiftNamesZ = shiftColsZ.map((c) => c.name)
+      if (!shiftNamesZ.includes('z_report_number')) {
+        this._db.exec('ALTER TABLE cash_shifts ADD COLUMN z_report_number INTEGER')
+      }
+      if (!shiftNamesZ.includes('x_report_number')) {
+        this._db.exec('ALTER TABLE cash_shifts ADD COLUMN x_report_number INTEGER')
+      }
+      if (!shiftNamesZ.includes('fiscal_closure_status')) {
+        this._db.exec("ALTER TABLE cash_shifts ADD COLUMN fiscal_closure_status TEXT DEFAULT 'pending'")
+      }
+
       // Task 15: Migración de sincronización en la nube (Cloud Sync).
       // Agrega columnas de configuración cloud a business_settings.
       const bsColsCloud = this._db.pragma('table_info(business_settings)')

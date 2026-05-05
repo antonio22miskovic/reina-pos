@@ -167,6 +167,26 @@ const api = {
    */
   getShiftSummary: (payload) => ipcRenderer.invoke('shifts:get-summary', payload),
 
+  /**
+   * Task 26: Emite Reporte X (lectura sin cierre) - Comando I0X
+   * @param {{ shiftId: string, spoolerPath?: string }} payload
+   */
+  emitXReport: (payload) => ipcRenderer.invoke('shifts:emit-x-report', payload),
+
+  // ── Reportes de Auditoría (Task 26) ───────────────────────────────────────
+
+  /**
+   * Genera el Libro de Ventas en formato CSV para auditoría SENIAT
+   * @param {{ dateFrom: string, dateTo: string }} payload
+   */
+  getSalesBook: (payload) => ipcRenderer.invoke('reports:get-sales-book', payload),
+
+  /**
+   * Obtiene resumen de ventas por período para auditoría
+   * @param {{ dateFrom: string, dateTo: string }} payload
+   */
+  getSalesSummary: (payload) => ipcRenderer.invoke('reports:get-sales-summary', payload),
+
   // ── Tarea 5F: Ajustes de inventario (mermas) ─────────────────────────────
 
   /**
@@ -421,7 +441,35 @@ const api = {
    * Elimina una venta pausada sin retomar el carrito.
    * @param {{ id: string }} payload
    */
-  deleteHeldSale: (payload) => ipcRenderer.invoke('sales:delete-held', payload)
+  deleteHeldSale: (payload) => ipcRenderer.invoke('sales:delete-held', payload),
+
+  // ── Task 23: Ofertas programadas de productos ─────────────────────────────
+
+  /**
+   * Crea o actualiza una oferta programada.
+   * @param {{ id?, product_id, discount_type: 'percentage'|'fixed',
+   *           discount_value: number, start_date: string, end_date: string,
+   *           is_active?: 0|1 }} payload
+   */
+  saveOffer: (payload) => ipcRenderer.invoke('inventory:save-offer', payload),
+
+  /**
+   * Retorna todas las ofertas de un producto específico.
+   * @param {{ product_id: string }} payload
+   */
+  getOffersByProduct: (payload) => ipcRenderer.invoke('inventory:get-offers-by-product', payload),
+
+  /**
+   * Elimina una oferta por su ID.
+   * @param {{ id: number }} payload
+   */
+  deleteOffer: (payload) => ipcRenderer.invoke('inventory:delete-offer', payload),
+
+  /**
+   * Activa o desactiva una oferta.
+   * @param {{ id: number, is_active: 0|1 }} payload
+   */
+  toggleOffer: (payload) => ipcRenderer.invoke('inventory:toggle-offer', payload)
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.
