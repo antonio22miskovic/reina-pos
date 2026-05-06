@@ -173,6 +173,18 @@ const api = {
    */
   emitXReport: (payload) => ipcRenderer.invoke('shifts:emit-x-report', payload),
 
+  /**
+   * Task 27: Obtiene el historial de turnos por rango de fecha
+   * @param {{ dateFrom: string, dateTo: string }} payload
+   */
+  getShiftHistory: (payload) => ipcRenderer.invoke('shifts:get-history', payload),
+
+  /**
+   * Task 27: Obtiene datos diarios de ventas para gráficos
+   * @param {{ dateFrom: string, dateTo: string }} payload
+   */
+  getDailySalesData: (payload) => ipcRenderer.invoke('reports:get-daily-sales-data', payload),
+
   // ── Reportes de Auditoría (Task 26) ───────────────────────────────────────
 
   /**

@@ -488,6 +488,48 @@ export function registerShiftHandlers() {
   })
 
   // -------------------------------------------------------------------------
+  // shifts:get-history
+  // Obtiene el historial de turnos por rango de fecha
+  // -------------------------------------------------------------------------
+  ipcMain.handle('shifts:get-history', (_event, payload) => {
+    if (!payload || !payload.dateFrom || !payload.dateTo) {
+      return { success: false, error: 'dateFrom y dateTo son requeridos.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+
+      const shifts = db
+        .prepare(
+          `
+          SELECT 
+            cs.id,
+            cs.user_id,
+            u.username AS cashier_name,
+            cs.opening_time,
+            cs.closing_time,
+            cs.z_report_number,
+            cs.total_sales_usd,
+            cs.total_sales_ves,
+            cs.fiscal_closure_status,
+            cs.status
+          FROM cash_shifts cs
+          JOIN users u ON u.id = cs.user_id
+          WHERE cs.closing_time >= ? AND cs.closing_time < ?
+            AND cs.status = 'closed'
+          ORDER BY cs.closing_time DESC
+          `
+        )
+        .all(payload.dateFrom, payload.dateTo + ' 23:59:59')
+
+      return { success: true, data: shifts }
+    } catch (error) {
+      console.error('[shifts:get-history] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
   // reports:get-sales-summary
   // Obtiene resumen de ventas por período para auditoría
   // -------------------------------------------------------------------------
@@ -507,6 +549,30 @@ export function registerShiftHandlers() {
       return result
     } catch (error) {
       console.error('[reports:get-sales-summary] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // reports:get-daily-sales-data
+  // Obtiene datos diarios de ventas para gráficos de tendencia
+  // -------------------------------------------------------------------------
+  ipcMain.handle('reports:get-daily-sales-data', async (_event, payload) => {
+    if (!payload || !payload.dateFrom || !payload.dateTo) {
+      return { success: false, error: 'dateFrom y dateTo son requeridos.' }
+    }
+
+    try {
+      const { getDailySalesData } = await import('../services/ReportsService.js')
+
+      const result = await getDailySalesData({
+        dateFrom: payload.dateFrom,
+        dateTo: payload.dateTo
+      })
+
+      return result
+    } catch (error) {
+      console.error('[reports:get-daily-sales-data] Error:', error)
       return { success: false, error: error.message }
     }
   })

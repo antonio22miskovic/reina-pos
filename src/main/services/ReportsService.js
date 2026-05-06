@@ -420,6 +420,57 @@ export async function getSalesSummary({ dateFrom, dateTo }) {
 }
 
 /**
+ * Obtiene datos diarios de ventas para gráficos de tendencia.
+ * @param {string} dateFrom - Fecha inicio
+ * @param {string} dateTo - Fecha fin
+ * @returns {Promise<{success: boolean, data?: Array, error?: string}>}
+ */
+export async function getDailySalesData({ dateFrom, dateTo }) {
+  if (!dateFrom || !dateTo) {
+    return { success: false, error: 'dateFrom y dateTo son requeridos.' }
+  }
+
+  try {
+    const db = databaseManager.getDb()
+
+    // Obtener datos diarios de IVA e IGTF
+    const dailyData = db
+      .prepare(
+        `
+        SELECT 
+          DATE(s.created_at) AS date,
+          ROUND(COALESCE(SUM(
+            CASE p.tax_type 
+              WHEN 'G' THEN si.total_usd * 0.16
+              WHEN 'R' THEN si.total_usd * 0.08
+              WHEN 'A' THEN si.total_usd * 0.31
+              ELSE 0
+            END
+          ), 0), 2) AS iva,
+          ROUND(COALESCE(SUM(sp.igtf_amount), 0), 2) AS igtf
+        FROM sales s
+        JOIN sale_items si ON si.sale_id = s.id
+        JOIN products p ON p.id = si.product_id
+        LEFT JOIN sale_payments sp ON sp.sale_id = s.id
+        WHERE s.created_at >= ? AND s.created_at < ?
+          AND s.status = 'completed'
+        GROUP BY DATE(s.created_at)
+        ORDER BY date ASC
+        `
+      )
+      .all(dateFrom, dateTo)
+
+    return {
+      success: true,
+      data: dailyData
+    }
+  } catch (error) {
+    console.error('[getDailySalesData] Error:', error)
+    return { success: false, error: error.message }
+  }
+}
+
+/**
  * Obtiene el número secuencial del próximo Reporte Z.
  * @returns {Promise<number>} Número de Z secuencial
  */
@@ -446,6 +497,7 @@ export default {
   getSalesBook,
   generateSalesBookCSV,
   getSalesSummary,
+  getDailySalesData,
   getNextZReportNumber,
   IVA_RATES,
   IGTF_RATE
