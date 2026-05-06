@@ -137,8 +137,9 @@ const FiscalDashboard = () => {
       });
 
       if (result.success && result.data && result.data.csv) {
-        // Create and download CSV file
-        const blob = new Blob([result.data.csv], { type: 'text/csv;charset=utf-8;' });
+        // Create and download CSV file with UTF-8 BOM for proper character encoding
+        const BOM = '\uFEFF';
+        const blob = new Blob([BOM + result.data.csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;

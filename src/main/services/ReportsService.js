@@ -240,17 +240,33 @@ function getPaymentLabel(method) {
 }
 
 /**
+ * Escapa un valor para CSV (maneja comas, comillas y caracteres especiales)
+ * @param {string|number} value
+ * @returns {string}
+ */
+function escapeCSVField(value) {
+  if (value === null || value === undefined) return ''
+  const str = String(value)
+  // Si contiene coma, comilla o salto de línea, envolver en comillas y escapar comillas
+  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+    return '"' + str.replace(/"/g, '""') + '"'
+  }
+  return str
+}
+
+/**
  * Genera el contenido CSV del Libro de Ventas.
+ * Usa UTF-8 con BOM para compatibilidad con Excel y caracteres especiales.
  * @param {Array} data - Datos formateados
- * @returns {string} Contenido CSV
+ * @returns {string} Contenido CSV con UTF-8 BOM
  */
 export function generateSalesBookCSV(data) {
   const headers = [
     'Fecha',
     'RIF Cliente',
     'Nombre Cliente',
-    'Número de Factura',
-    'Número de Reporte Z',
+    'Numero de Factura',
+    'Numero de Reporte Z',
     'Base Imponible',
     'IVA Tasa General (16%)',
     'IVA Tasa Reducida (8%)',
@@ -258,15 +274,15 @@ export function generateSalesBookCSV(data) {
     'Monto Exento',
     'IGTF (3%)',
     'Total Factura',
-    'Método de Pago Principal'
+    'Metodo de Pago Principal'
   ]
 
   const rows = data.map(row => [
-    row.fecha,
-    row.rifCliente,
-    row.nombreCliente,
-    row.numeroFactura,
-    row.numeroReporteZ,
+    escapeCSVField(row.fecha),
+    escapeCSVField(row.rifCliente),
+    escapeCSVField(row.nombreCliente),
+    escapeCSVField(row.numeroFactura),
+    escapeCSVField(row.numeroReporteZ),
     row.baseImponible.toFixed(2),
     row.ivaG.toFixed(2),
     row.ivaR.toFixed(2),
@@ -274,7 +290,7 @@ export function generateSalesBookCSV(data) {
     row.montoExento.toFixed(2),
     row.igtf.toFixed(2),
     row.totalFactura.toFixed(2),
-    row.metodoPago
+    escapeCSVField(row.metodoPago)
   ])
 
   // Calcular totales
