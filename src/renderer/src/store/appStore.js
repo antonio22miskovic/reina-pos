@@ -27,6 +27,12 @@ export const useAppStore = create((set, get) => ({
   // Cliente identificado en el POS actualmente; null si no hay cliente seleccionado
   activeCustomer: null,
 
+  // Producto seleccionado para gestionar ofertas desde ProductManager
+  offerProduct: null,
+
+  // Sección actual del dashboard (products, offers, home, etc.)
+  dashboardSection: null,
+
   // Cambia la vista activa
   setView: (view) => set({ view }),
 
@@ -44,6 +50,12 @@ export const useAppStore = create((set, get) => ({
 
   // Establece o limpia el cliente activo en el POS
   setActiveCustomer: (customer) => set({ activeCustomer: customer }),
+
+  // Establece el producto seleccionado para gestionar ofertas
+  setOfferProduct: (product) => set({ offerProduct: product }),
+
+  // Establece la sección del dashboard
+  setDashboardSection: (section) => set({ dashboardSection: section }),
 
   /**
    * Carga la tasa de cambio actual desde el proceso principal via IPC.

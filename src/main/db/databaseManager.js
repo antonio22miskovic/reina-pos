@@ -304,6 +304,12 @@ class DatabaseManager {
       if (!shiftNamesZ.includes('fiscal_closure_status')) {
         this._db.exec("ALTER TABLE cash_shifts ADD COLUMN fiscal_closure_status TEXT DEFAULT 'pending'")
       }
+      if (!shiftNamesZ.includes('total_sales_usd')) {
+        this._db.exec('ALTER TABLE cash_shifts ADD COLUMN total_sales_usd REAL NOT NULL DEFAULT 0')
+      }
+      if (!shiftNamesZ.includes('total_sales_ves')) {
+        this._db.exec('ALTER TABLE cash_shifts ADD COLUMN total_sales_ves REAL NOT NULL DEFAULT 0')
+      }
 
       // Task 15: Migración de sincronización en la nube (Cloud Sync).
       // Agrega columnas de configuración cloud a business_settings.

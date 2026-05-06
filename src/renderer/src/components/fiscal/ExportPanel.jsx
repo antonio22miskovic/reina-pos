@@ -34,12 +34,12 @@ const ExportPanel = ({ onExport, loading = false }) => {
   };
 
   return (
-    <div className="rounded-lg border bg-white p-4 shadow-sm">
-      <h3 className="mb-4 text-lg font-semibold text-gray-800">Generar Libro de Ventas</h3>
+    <div className="rounded-xl border border-slate-700 bg-slate-800/50 p-4">
+      <h3 className="mb-4 text-lg font-semibold text-white">Generar Libro de Ventas</h3>
       
       <div className="flex flex-col gap-4 md:flex-row md:items-end">
         <div className="flex-1">
-          <label htmlFor="start-date" className="mb-1 block text-sm font-medium text-gray-700">
+          <label htmlFor="start-date" className="mb-1 block text-sm font-medium text-slate-300">
             Fecha Inicio
           </label>
           <input
@@ -47,12 +47,12 @@ const ExportPanel = ({ onExport, loading = false }) => {
             type="date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
           />
         </div>
 
         <div className="flex-1">
-          <label htmlFor="end-date" className="mb-1 block text-sm font-medium text-gray-700">
+          <label htmlFor="end-date" className="mb-1 block text-sm font-medium text-slate-300">
             Fecha Fin
           </label>
           <input
@@ -60,7 +60,7 @@ const ExportPanel = ({ onExport, loading = false }) => {
             type="date"
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
           />
         </div>
 
@@ -68,10 +68,10 @@ const ExportPanel = ({ onExport, loading = false }) => {
           <button
             onClick={handleExport}
             disabled={!isValidRange || loading}
-            className={`flex w-full items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium text-white transition-colors ${
+            className={`flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-white transition-colors ${
               isValidRange && !loading
-                ? 'bg-blue-600 hover:bg-blue-700'
-                : 'cursor-not-allowed bg-gray-400'
+                ? 'bg-indigo-600 hover:bg-indigo-700'
+                : 'cursor-not-allowed bg-slate-600'
             }`}
           >
             {loading ? (
@@ -112,13 +112,13 @@ const ExportPanel = ({ onExport, loading = false }) => {
       </div>
 
       {error && (
-        <div className="mt-3 rounded-md bg-red-50 p-2 text-sm text-red-600">
+        <div className="mt-3 rounded-lg bg-red-950/30 border border-red-800/50 p-2 text-sm text-red-400">
           {error}
         </div>
       )}
 
       {!isValidRange && startDate && endDate && (
-        <div className="mt-3 rounded-md bg-yellow-50 p-2 text-sm text-yellow-700">
+        <div className="mt-3 rounded-lg bg-amber-950/30 border border-amber-800/50 p-2 text-sm text-amber-400">
           La fecha de inicio debe ser anterior o igual a la fecha fin
         </div>
       )}

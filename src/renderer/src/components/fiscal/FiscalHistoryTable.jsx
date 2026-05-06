@@ -10,7 +10,7 @@ const StatusBadge = ({ status }) => {
   return (
     <span
       className={`inline-flex items-center rounded px-2 py-1 text-xs font-bold uppercase ${
-        isCompleted ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
+        isCompleted ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/50' : 'bg-red-500/20 text-red-400 border border-red-500/50'
       }`}
     >
       {isCompleted ? '✓ Completed' : '✕ Failed'}
@@ -19,7 +19,7 @@ const StatusBadge = ({ status }) => {
 };
 
 const EmptyState = () => (
-  <div className="flex flex-col items-center justify-center py-12 text-gray-500">
+  <div className="flex flex-col items-center justify-center py-12 text-slate-500">
     <svg
       className="mb-2 h-10 w-10 opacity-50"
       fill="none"
@@ -67,36 +67,36 @@ const FiscalHistoryTable = ({ shifts = [], loading = false }) => {
 
   if (loading) {
     return (
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="min-w-full divide-y divide-gray-200">
-          <thead className="bg-gray-50">
+      <div className="overflow-x-auto rounded-xl border border-slate-700">
+        <table className="min-w-full divide-y divide-slate-700">
+          <thead className="bg-slate-800/50">
             <tr>
-              <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+              <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
                 ID Turno
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+              <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
                 Cajero
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+              <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
                 Fecha Cierre
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+              <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
                 # Reporte Z
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+              <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
                 Total Ventas
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+              <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
                 Estado Fiscal
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-200 bg-white">
+          <tbody className="divide-y divide-slate-700 bg-slate-800/30">
             {[...Array(5)].map((_, i) => (
               <tr key={i}>
                 {[...Array(6)].map((_, j) => (
                   <td key={j} className="whitespace-nowrap px-4 py-4">
-                    <div className="animate-pulse h-4 w-full rounded bg-gray-200"></div>
+                    <div className="animate-pulse h-4 w-full rounded bg-slate-700"></div>
                   </td>
                 ))}
               </tr>
@@ -112,49 +112,49 @@ const FiscalHistoryTable = ({ shifts = [], loading = false }) => {
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border">
-      <table className="min-w-full divide-y divide-gray-200">
-        <thead className="bg-gray-50">
+    <div className="overflow-x-auto rounded-xl border border-slate-700">
+      <table className="min-w-full divide-y divide-slate-700">
+        <thead className="bg-slate-800/50">
           <tr>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
               ID Turno
             </th>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
               Cajero
             </th>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
               Fecha Cierre
             </th>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
               # Reporte Z
             </th>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
               Total Ventas (USD/Bs)
             </th>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
               Estado Fiscal
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-gray-200 bg-white">
+        <tbody className="divide-y divide-slate-700 bg-slate-800/30">
           {shifts.map((shift) => (
-            <tr key={shift.id} className="hover:bg-gray-50">
-              <td className="whitespace-nowrap px-4 py-4 text-sm font-medium text-gray-900">
+            <tr key={shift.id} className="hover:bg-slate-700/30">
+              <td className="whitespace-nowrap px-4 py-4 text-sm font-medium text-white">
                 #{shift.id}
               </td>
-              <td className="whitespace-nowrap px-4 py-4 text-sm text-gray-700">
+              <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-300">
                 {shift.cashierName || shift.user_name || 'N/A'}
               </td>
-              <td className="whitespace-nowrap px-4 py-4 text-sm text-gray-700">
+              <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-300">
                 {formatDate(shift.closeDate || shift.close_time)}
               </td>
-              <td className="whitespace-nowrap px-4 py-4 text-sm text-gray-700">
+              <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-300">
                 {shift.zReportNumber || shift.z_report_number || '-'}
               </td>
-              <td className="whitespace-nowrap px-4 py-4 text-sm text-gray-700">
+              <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-300">
                 <div className="flex flex-col">
                   <span>{formatCurrency(shift.totalSales || shift.total_sales)}</span>
-                  <span className="text-xs text-gray-500">
+                  <span className="text-xs text-slate-500">
                     {formatCurrency(shift.totalSalesBs || shift.total_sales_bs, 'VES')}
                   </span>
                 </div>

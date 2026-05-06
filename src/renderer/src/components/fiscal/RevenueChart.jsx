@@ -16,7 +16,7 @@ import {
 } from 'recharts';
 
 const EmptyState = () => (
-  <div className="flex h-64 flex-col items-center justify-center rounded-lg border bg-white p-4 text-gray-500">
+  <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-slate-700 bg-slate-800/50 p-4 text-slate-500">
     <svg
       className="mb-2 h-10 w-10 opacity-50"
       fill="none"
@@ -35,9 +35,9 @@ const EmptyState = () => (
 );
 
 const LoadingState = () => (
-  <div className="h-64 animate-pulse rounded-lg bg-gray-100">
+  <div className="h-64 animate-pulse rounded-xl border border-slate-700 bg-slate-800/50">
     <div className="flex h-full items-center justify-center">
-      <svg className="h-8 w-8 animate-spin text-gray-400" viewBox="0 0 24 24">
+      <svg className="h-8 w-8 animate-spin text-indigo-400" viewBox="0 0 24 24">
         <circle
           className="opacity-25"
           cx="12"
@@ -94,7 +94,7 @@ const RevenueChart = ({ data = [], loading = false }) => {
   }
 
   return (
-    <div className="rounded-lg border bg-white p-4 shadow-sm">
+    <div className="rounded-xl border border-slate-700 bg-slate-800/50 p-4">
       <ResponsiveContainer width="100%" height={300}>
         <LineChart
           data={processedData}

@@ -7,11 +7,11 @@ import React from 'react';
 
 const TaxCard = ({ label, value, color = 'blue' }) => {
   const colorClasses = {
-    blue: 'bg-blue-50 border-blue-200 text-blue-800',
-    yellow: 'bg-yellow-50 border-yellow-200 text-yellow-800',
-    purple: 'bg-purple-50 border-purple-200 text-purple-800',
-    gray: 'bg-gray-50 border-gray-200 text-gray-800',
-    green: 'bg-green-50 border-green-200 text-green-800'
+    blue: 'bg-blue-950/30 border-blue-800/50 text-blue-400',
+    yellow: 'bg-yellow-950/30 border-yellow-800/50 text-yellow-400',
+    purple: 'bg-purple-950/30 border-purple-800/50 text-purple-400',
+    gray: 'bg-slate-800/50 border-slate-700 text-slate-300',
+    green: 'bg-emerald-950/30 border-emerald-800/50 text-emerald-400'
   };
 
   const formatCurrency = (amount) => {
@@ -23,15 +23,15 @@ const TaxCard = ({ label, value, color = 'blue' }) => {
   };
 
   return (
-    <div className={`rounded-lg border p-4 shadow-sm ${colorClasses[color] || colorClasses.blue}`}>
-      <div className="text-sm font-medium opacity-80">{label}</div>
-      <div className="mt-1 text-2xl font-bold">{formatCurrency(value)}</div>
+    <div className={`rounded-xl border p-4 ${colorClasses[color] || colorClasses.blue}`}>
+      <div className="text-xs font-medium opacity-80">{label}</div>
+      <div className="mt-1 text-xl font-bold font-mono">{formatCurrency(value)}</div>
     </div>
   );
 };
 
 const EmptyState = () => (
-  <div className="flex flex-col items-center justify-center rounded-lg border bg-white py-12 text-gray-500">
+  <div className="flex flex-col items-center justify-center rounded-xl border border-slate-700 bg-slate-800/50 py-12 text-slate-500">
     <svg
       className="mb-2 h-10 w-10 opacity-50"
       fill="none"
@@ -54,9 +54,9 @@ const TaxSummaryCards = ({ data, loading = false }) => {
     return (
       <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
         {[...Array(5)].map((_, i) => (
-          <div key={i} className="animate-pulse rounded-lg border bg-gray-50 p-4">
-            <div className="h-4 w-24 rounded bg-gray-200"></div>
-            <div className="mt-2 h-8 w-32 rounded bg-gray-200"></div>
+          <div key={i} className="animate-pulse rounded-xl border border-slate-700 bg-slate-800/50 p-4">
+            <div className="h-4 w-24 rounded bg-slate-700"></div>
+            <div className="mt-2 h-8 w-32 rounded bg-slate-700"></div>
           </div>
         ))}
       </div>

@@ -159,52 +159,56 @@ const FiscalDashboard = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 md:p-6">
-      <div className="mx-auto max-w-7xl">
-        {/* Header */}
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold text-gray-900">Dashboard Fiscal</h1>
-          <p className="text-gray-600">Resumen de impuestos y turnos de caja</p>
-        </div>
-
-        {/* Error Message */}
-        {error && (
-          <div className="mb-4 rounded-md bg-red-50 border border-red-200 p-4 text-red-700">
-            {error}
-          </div>
-        )}
-
-        {/* Date Range Selector */}
-        <div className="mb-6">
-          <ExportPanel 
-            onExport={handleExport} 
-            loading={exporting}
-          />
-        </div>
-
-        {/* Tax Summary Cards */}
-        <div className="mb-6">
-          <h2 className="mb-3 text-lg font-semibold text-gray-800">Resumen de Impuestos</h2>
-          <TaxSummaryCards data={taxData} loading={loading} />
-        </div>
-
-        {/* Revenue Chart */}
-        <div className="mb-6">
-          <h2 className="mb-3 text-lg font-semibold text-gray-800">Tendencia de Recaudación (Últimos 7 días)</h2>
-          <RevenueChart 
-            data={chartData} 
-            loading={loading}
-          />
-        </div>
-
-        {/* Shift History Table */}
+    <div className="flex flex-col gap-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
         <div>
-          <h2 className="mb-3 text-lg font-semibold text-gray-800">Historial de Turnos</h2>
-          <FiscalHistoryTable 
-            shifts={shifts} 
-            loading={loading}
-          />
+          <h2 className="text-xl font-bold text-white">Dashboard Fiscal</h2>
+          <p className="text-slate-400 text-sm mt-0.5">Resumen de impuestos y turnos de caja</p>
         </div>
+      </div>
+
+      {/* Error Message */}
+      {error && (
+        <div className="rounded-lg bg-red-950/30 border border-red-800/50 p-4 text-red-400">
+          {error}
+        </div>
+      )}
+
+      {/* Date Range Selector */}
+      <ExportPanel 
+        onExport={handleExport} 
+        loading={exporting}
+      />
+
+      {/* Tax Summary Cards */}
+      <div>
+        <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-3">
+          Resumen de Impuestos
+        </h3>
+        <TaxSummaryCards data={taxData} loading={loading} />
+      </div>
+
+      {/* Revenue Chart */}
+      <div>
+        <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-3">
+          Tendencia de Recaudación (Últimos 7 días)
+        </h3>
+        <RevenueChart 
+          data={chartData} 
+          loading={loading}
+        />
+      </div>
+
+      {/* Shift History Table */}
+      <div>
+        <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-3">
+          Historial de Turnos
+        </h3>
+        <FiscalHistoryTable 
+          shifts={shifts} 
+          loading={loading}
+        />
       </div>
     </div>
   );
