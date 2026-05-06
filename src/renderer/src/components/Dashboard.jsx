@@ -4,6 +4,7 @@ import Layout from './Layout'
 import CurrencySettings from './CurrencySettings'
 import CategoryManager from './inventory/CategoryManager'
 import ProductManager from './inventory/ProductManager'
+import OfferManager from './inventory/OfferManager'
 import OpenShiftScreen from './shifts/OpenShiftScreen'
 import CloseShiftView from './shifts/CloseShiftView'
 import ShiftSummary from './shifts/ShiftSummary'
@@ -13,6 +14,7 @@ import CustomerManagement from './admin/CustomerManagement'
 import SettingsView from './admin/SettingsView'
 import UserManagement from './admin/UserManagement'
 import SalesTerminal from './pos/SalesTerminal'
+import FiscalDashboard from './fiscal/FiscalDashboard'
 import { useAppStore } from '../store/appStore'
 
 /**
@@ -25,11 +27,23 @@ export default function Dashboard() {
   const activeShift = useAppStore((s) => s.activeShift)
   const fetchCurrentRate = useAppStore((s) => s.fetchCurrentRate)
   const fetchActiveShift = useAppStore((s) => s.fetchActiveShift)
+  const dashboardSection = useAppStore((s) => s.dashboardSection)
+  const setDashboardSection = useAppStore((s) => s.setDashboardSection)
 
   // Secciones exclusivas de admin — si un cajero intenta acceder, se redirige al POS
-  const ADMIN_SECTIONS = ['home', 'currency', 'inventory', 'products', 'history', 'customers', 'settings', 'users']
+  const ADMIN_SECTIONS = ['home', 'currency', 'inventory', 'products', 'offers', 'history', 'customers', 'settings', 'users', 'fiscal']
 
-  const [section, setSection] = useState(currentUser?.role === 'admin' ? 'home' : 'pos')
+  // Determina la sección inicial
+  const initialSection = dashboardSection || (currentUser?.role === 'admin' ? 'home' : 'pos')
+  const [section, setSection] = useState(initialSection)
+
+  // Sincroniza con el store cuando cambia dashboardSection
+  useEffect(() => {
+    if (dashboardSection) {
+      setSection(dashboardSection)
+      setDashboardSection(null) // Limpiar después de usar
+    }
+  }, [dashboardSection, setDashboardSection])
 
   // Función de navegación con protección RBAC
   function navigateTo(newSection) {
@@ -82,6 +96,11 @@ export default function Dashboard() {
           </NavButton>
         )}
         {currentUser?.role === 'admin' && (
+          <NavButton active={section === 'fiscal'} onClick={() => navigateTo('fiscal')}>
+            📊 Fiscal
+          </NavButton>
+        )}
+        {currentUser?.role === 'admin' && (
           <NavButton active={section === 'inventory'} onClick={() => navigateTo('inventory')}>
             Categorias
           </NavButton>
@@ -89,6 +108,11 @@ export default function Dashboard() {
         {currentUser?.role === 'admin' && (
           <NavButton active={section === 'products'} onClick={() => navigateTo('products')}>
             Productos
+          </NavButton>
+        )}
+        {currentUser?.role === 'admin' && (
+          <NavButton active={section === 'offers'} onClick={() => navigateTo('offers')}>
+            Ofertas
           </NavButton>
         )}
         {currentUser?.role === 'admin' && (
@@ -122,8 +146,10 @@ export default function Dashboard() {
       )}
       {section === 'shift' && <ShiftSummary />}
       {section === 'currency' && <CurrencySettings />}
+      {section === 'fiscal' && <FiscalDashboard />}
       {section === 'inventory' && <CategoryManager />}
       {section === 'products' && <ProductManager />}
+      {section === 'offers' && <OfferManager />}
       {section === 'history' && <SalesHistory />}
       {section === 'customers' && <CustomerManagement />}
       {section === 'settings' && <SettingsView />}
