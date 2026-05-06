@@ -1,5 +1,55 @@
 ﻿# NEXA POS
 
+## `feat(visual-fiscal-dashboard)` — Visual Fiscal Dashboard & Audit Reports
+
+### Objetivo
+Módulo de auditoría fiscal visual que consume datos de impuestos y cierres de caja, mostrando totales de IVA/IGTF, historial de turnos fiscales, y exportación de libros de ventas en CSV.
+
+### Archivos nuevos
+- `src/renderer/src/components/fiscal/TaxSummaryCards.jsx` — Tarjetas visuales con IVA G (16%), R (12%), A (8%), Exento e IGTF (3%)
+- `src/renderer/src/components/fiscal/FiscalHistoryTable.jsx` — Tabla de historial de turnos con badges de estado fiscal
+- `src/renderer/src/components/fiscal/ExportPanel.jsx` — Selector de rango de fechas y exportación CSV
+- `src/renderer/src/components/fiscal/RevenueChart.jsx` — Gráfica de tendencia de 7 días usando Recharts
+- `src/renderer/src/components/fiscal/FiscalDashboard.jsx` — Contenedor principal
+- `tests/renderer/components/fiscal/VisualDashboard.test.jsx` — 20 tests de validación (VRT-001 a VRT-004)
+
+### Archivos modificados
+- `src/renderer/src/components/Dashboard.jsx` — Agregada opción "📊 Fiscal" al menú de navegación
+- `src/main/ipc/shiftHandlers.js` — Handler `shifts:get-history` para historial de turnos
+- `src/main/services/ReportsService.js` — Métodos `getSalesBook`, `generateSalesBookCSV`, `getSalesSummary`, `getDailySalesData`
+- `src/main/db/databaseManager.js` — Migración para columnas `total_sales_usd`, `total_sales_ves` en cash_shifts
+- `src/preload/index.js` — Expuestas APIs: getShiftHistory, getDailySalesData, getSalesBook, getSalesSummary
+
+### Cambios
+
+**Componentes del Dashboard Fiscal (diseño escuro)**
+- TaxSummaryCards: 5 tarjetas con totales de IVA/IGTF, estados de loading y empty state
+- FiscalHistoryTable: columnas ID Turno, Cajero, Fecha Cierre, # Reporte Z, Total Ventas (USD/Bs), Estado Fiscal con badges
+- ExportPanel: campos de fecha inicio/fin, validación de rango, botón de exportación
+- RevenueChart: gráfica de línea con tendencias de IVA e IGTF, últimos 7 días
+- Diseño matching con el resto del sistema (tema oscuro slate)
+
+**Libro de Ventas (CSV)**
+- Encabezados: Fecha, RIF Cliente, Nombre Cliente, Numero de Factura, Numero de Reporte Z, Base Imponible, IVA Tasas, IGTF, Total
+- Totales al final del archivo
+- UTF-8 con BOM para compatibilidad con Excel
+- Escape de campos con comas y comillas
+
+**Tests de Validación (VRT)**
+| Test | Descripción | Resultado |
+|------|-------------|-----------|
+| VRT-001 | Badge Rendering: 3 verdes (completed), 2 rojos (failed) | ✅ |
+| VRT-002 | Tax Calculation: $16 IVA, $150 base imponible | ✅ |
+| VRT-003 | CSV Export: encabezados correctos | ✅ |
+| VRT-004 | Empty States: mensaje cuando no hay datos | ✅ |
+
+### Fixes posteriores
+- Agregadas columnas faltantes `total_sales_usd` y `total_sales_ves` a la tabla `cash_shifts`
+- Actualizado diseño de todos los componentes fiscales para usar el tema oscuro del sistema
+- Corregida codificación UTF-8 del CSV: agregado BOM y escape de campos especiales
+
+---
+
 ## `feat(task-23)` — Scheduled Product Offers Engine & POS UI Feedback
 
 ### Objetivo
