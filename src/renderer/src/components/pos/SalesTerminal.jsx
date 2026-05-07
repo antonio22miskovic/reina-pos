@@ -212,28 +212,73 @@ export default function SalesTerminal() {
 
   /**
    * Al presionar Enter en el buscador:
+   * - Ejecuta búsqueda inmediata si no hay resultados (para escáner de barcode)
    * - Si hay coincidencia exacta de barcode → agrega al carrito y limpia
    * - Si hay un solo resultado → agrega al carrito y limpia
    * - Si hay múltiples → deja los resultados visibles para que el cajero elija
+   * - Mantiene el foco en el input para siguiente producto
    */
   function handleSearchKeyDown(e) {
     if (e.key !== 'Enter') return
     e.preventDefault()
 
-    if (results.length === 0) return
+    // Lee el valor directamente del input (el escáner es muy rápido y el estado puede no estar actualizado)
+    const searchTerm = e.target.value.trim()
+    if (!searchTerm) return
 
-    // Busca coincidencia exacta de barcode primero
-    const exactBarcode = results.find(
-      (p) => p.barcode && p.barcode.toLowerCase() === query.toLowerCase()
-    )
-    const toAdd = exactBarcode ?? (results.length === 1 ? results[0] : null)
+    // Ejecuta búsqueda inmediata (sin esperar debounce) para escáner de barcode
+    setIsSearching(true)
+    setSearchError(null)
+    
+    window.api.searchProducts({ query: searchTerm }).then((res) => {
+      setIsSearching(false)
 
-    if (toAdd) {
-      addToCart(toAdd)
-      setQuery('')
-      setResults([])
-      searchRef.current?.focus()
-    }
+      if (!res.success) {
+        setSearchError(res.error)
+        return
+      }
+
+      const searchResults = res.data
+      
+      if (searchResults.length === 0) {
+        // Producto no encontrado - muestra error y mantiene foco para reintentar
+        setSearchError('Producto no encontrado')
+        e.target.focus()
+        e.target.select()
+        return
+      }
+
+      // Busca coincidencia exacta de barcode primero en los resultados frescos
+      const exactBarcode = searchResults.find(
+        (p) => p.barcode && p.barcode.toLowerCase() === searchTerm.toLowerCase()
+      )
+      const toAdd = exactBarcode ?? (searchResults.length === 1 ? searchResults[0] : null)
+
+      if (toAdd) {
+        // Si el producto es pesable, abre modal de peso
+        if (toAdd.is_weighable) {
+          window.api.getScaleStatus().then((res) => {
+            setScaleConnected(res.success && res.data.connected)
+            setWeighingProduct(toAdd)
+          }).catch(() => {
+            setScaleConnected(false)
+            setWeighingProduct(toAdd)
+          })
+        } else {
+          addToCart(toAdd)
+        }
+        // Limpia el input directamente del DOM y actualiza el estado
+        e.target.value = ''
+        setQuery('')
+        setResults([])
+        setSearchError(null)
+        // Mantiene el foco para el siguiente producto
+        e.target.focus()
+      } else {
+        // Múltiples resultados - los muestra para selección manual
+        setResults(searchResults)
+      }
+    })
   }
 
   function handleAddProduct(product) {
