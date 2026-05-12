@@ -1,35 +1,91 @@
 ﻿# NEXA POS
 
-## `fix(task-28): Bug Fixes — Módulo de Identificación Visual de Productos`
+## `feat(task-28): Módulo de Identificación Visual y Ubicación de Depósito`
 
 ### Objetivo
-Corrección de bugs críticos en el módulo de identificación visual y ubicación de depósito (Task 28).
+Permitir associating imágenes, casos de uso, ubicaciones físicas y etiquetas de búsqueda con productos del inventario para facilitar su localización en el depósito y mejorar la experiencia en el punto de venta.
 
-### Problemas corregidos
+---
 
-1. **Preview de imagen no aparecía al editar producto existente**
+### Funcionalidades Implementadas
+
+#### 1. Extensión de la Base de Datos
+- Nuevas columnas en tabla `products`: `image_path`, `use_case`, `warehouse_location`, `search_tags`
+- Migración automática en `databaseManager.js`
+- Schema actualizado en `schema.js`
+
+#### 2. Procesamiento de Imágenes
+- Handler IPC `inventory:upload-image` para subir imágenes
+- Redimensión automática a máximo 1200px en el lado más largo
+- Compresión 80% de calidad
+- Guardado en formato WebP (fallback a JPEG)
+- Directorio: `appData/product-images/`
+
+#### 3. Búsqueda Fuzzy en POS
+- Búsqueda en campos: name, barcode, use_case, warehouse_location, search_tags
+- Lógica OR para combinar todos los campos
+- Mejora en la experiencia del cajero para encontrar productos
+
+#### 4. Componente ProductHelperCard
+- Muestra imagen del producto o fallback (📦)
+- Ubicación en depósito con ícono 📍
+- Caso de uso con ícono 💡
+- Precio destacado
+
+#### 5. Integración en SalesTerminal
+- Panel dividido: buscador y resultados arriba, preview abajo
+- Zona fija de 192px para mostrar imagen y detalles del producto
+- Layout horizontal (imagen + información lado a lado)
+
+---
+
+### Archivos Nuevos
+- `src/renderer/src/components/pos/ProductHelperCard.jsx` — Componente de visualización de imagen y detalles
+- `scripts/check-images.js` — Script de verificación de imágenes en BD
+- `scripts/fix-images.js` — Script de corrección de rutas de imágenes temporales
+- `tests/main/ipc/inventoryTask28.test.js` — Suite de tests
+- `.kiro/specs/task-28-visual-identification-warehouse/` — Documentación de specs
+
+---
+
+### Archivos Modificados
+- `src/main/db/databaseManager.js` — Migración MIGRATION_28_VISUAL_WAREHOUSE
+- `src/main/db/schema.js` — Nuevas columnas en CREATE TABLE products
+- `src/main/ipc/productHandlers.js` — handlers de imagen y búsqueda fuzzy
+- `src/main/ipc/saleHandlers.js` — Búsqueda en nuevos campos
+- `src/preload/index.js` — Métodos: uploadProductImage, getProductImage
+- `src/renderer/src/components/inventory/ProductManager.jsx` — Formulario con campos de imagen y ubicación
+- `src/renderer/src/components/pos/SalesTerminal.jsx` — Integración de ProductHelperCard
+
+---
+
+### Bugs Corregidos Post-Lanzamiento
+
+1. **Preview de imagen no aparecía al editar producto**
    - Electron bloquea `file://` por seguridad
-   - Solución: nuevo handler IPC `getProductImage` que retorna la imagen como base64 data URL
+   - Solución: nuevo handler IPC `getProductImage` que retorna base64 data URL
 
-2. **Imágenes temporales no se renombraban con ID real del producto**
-   - Las imágenes se guardaban con `temp_1234567890.webp` pero el producto recibía un UUID diferente
-   - Solución: hacer handler `save-product` async para esperar el renombrado del archivo
+2. **Imágenes temporales no se renombraban**
+   - Las imágenes se guardaban con `temp_1234567890.webp` pero el producto recibía UUID diferente
+   - Solución: handler `save-product` ahora es async para esperar renombrado
 
 3. **getAppPath retornaba objeto pero se usaba como string**
-   - El handler retorna `{ success: true, data: "ruta" }` pero el frontend usaba directamente el resultado
+   - El handler retorna `{ success: true, data: "ruta" }`
+   - Solución: extraer correctamente el campo `data`
 
 4. **Normalización de rutas para Windows**
-   - Las rutas en Windows usan backslashes que no funcionan en URLs
+   - Las rutas Windows usan backslashes que no funcionan en URLs
+   - Solución: conversión de `\` a `/` en rutas
 
-### Archivos modificados
-- `src/main/ipc/productHandlers.js` — Nuevo handler `getProductImage`, handler `save-product` ahora async
-- `src/preload/index.js` — Nuevo método `getProductImage`
-- `src/renderer/src/components/inventory/ProductManager.jsx` — Carga de preview usando getProductImage
-- `src/renderer/src/components/pos/ProductHelperCard.jsx` — Carga de imagen usando getProductImage
+5. **ProductHelperCard como modal flotante**
+   - Usaba `position: absolute` causando comportamiento de modal
+   - Solución: layout horizontal fijo en zona inferior del panel izquierdo
 
-### Scripts de utilidad
-- `scripts/check-images.js` — Verifica imágenes de productos en BD
-- `scripts/fix-images.js` — Corrige rutas de imágenes temporales
+---
+
+### Dependencias Agregadas
+- `sharp` — Procesamiento de imágenes (redimensión y compresión)
+- `sql.js` — Scripts de verificación de BD (dev)
 
 ---
 
