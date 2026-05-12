@@ -57,19 +57,22 @@ export default function ProductHelperCard({ product }) {
   // Determinar si mostrar el fallback (📦)
   const showFallback = !imageDataUrl || imageError
   
+  // Usamos flexbox para mostrar la información horizontalmente cuando está en la zona fija
+  const isFixedMode = true // Always use horizontal layout for POS
+  
   return (
-    <div className="absolute z-50 bg-slate-800 border border-slate-600 rounded-lg shadow-xl p-3 min-w-[200px]">
+    <div className={`flex items-center gap-4 w-full h-full ${isFixedMode ? 'flex-row' : ''}`}>
       {/* Imagen del producto o fallback 📦 */}
-      <div className="flex justify-center mb-3">
+      <div className="flex-shrink-0">
         {showFallback ? (
-          <div className="w-24 h-24 bg-slate-700 rounded-lg flex items-center justify-center text-4xl">
+          <div className="w-20 h-20 bg-slate-700 rounded-lg flex items-center justify-center text-3xl">
             📦
           </div>
         ) : (
           <img
             src={imageDataUrl}
             alt={product.name}
-            className="w-24 h-24 object-cover rounded-lg"
+            className="w-20 h-20 object-cover rounded-lg"
             onLoad={() => setImageLoading(false)}
             onError={() => {
               setImageError(true)
@@ -79,32 +82,35 @@ export default function ProductHelperCard({ product }) {
         )}
       </div>
       
-      {/* Nombre del producto */}
-      <h3 className="text-white font-semibold text-sm text-center mb-2">
-        {product.name}
-      </h3>
-      
-      {/* Ubicación en depósito con ícono 📍 */}
-      {product.warehouse_location && product.warehouse_location.trim() !== '' && (
-        <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
-          <span>📍</span>
-          <span>{product.warehouse_location}</span>
+      {/* Información del producto */}
+      <div className="flex-1 min-w-0">
+        {/* Nombre del producto */}
+        <h3 className="text-white font-semibold text-base truncate">
+          {product.name}
+        </h3>
+        
+        {/* Ubicación en depósito con ícono 📍 */}
+        {product.warehouse_location && product.warehouse_location.trim() !== '' && (
+          <div className="flex items-center gap-2 text-slate-400 text-xs mt-1">
+            <span>📍</span>
+            <span>{product.warehouse_location}</span>
+          </div>
+        )}
+        
+        {/* Caso de uso con ícono 💡 */}
+        {product.use_case && product.use_case.trim() !== '' && (
+          <div className="flex items-center gap-2 text-slate-400 text-xs mt-1">
+            <span>💡</span>
+            <span>{product.use_case}</span>
+          </div>
+        )}
+        
+        {/* Precio en formato USD */}
+        <div className="mt-2">
+          <span className="text-emerald-400 font-bold text-lg">
+            {formatUSD(product.price_usd)}
+          </span>
         </div>
-      )}
-      
-      {/* Caso de uso con ícono 💡 */}
-      {product.use_case && product.use_case.trim() !== '' && (
-        <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
-          <span>💡</span>
-          <span>{product.use_case}</span>
-        </div>
-      )}
-      
-      {/* Precio en formato USD */}
-      <div className="text-center mt-2 pt-2 border-t border-slate-700">
-        <span className="text-emerald-400 font-bold">
-          {formatUSD(product.price_usd)}
-        </span>
       </div>
     </div>
   )

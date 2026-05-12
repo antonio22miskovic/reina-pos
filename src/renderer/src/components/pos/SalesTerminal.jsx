@@ -43,18 +43,11 @@ export default function SalesTerminal() {
   // Contador de ventas pausadas para el badge del botón
   const [heldCount, setHeldCount] = useState(0)
 
-  // Task 28: Estados para el ProductHelperCard
+  // Task 28: Estados para el ProductHelperCard (mostrado en panel izquierdo fijo)
   const [hoveredProduct, setHoveredProduct] = useState(null)
-  const [helperPosition, setHelperPosition] = useState({ x: 0, y: 0 })
 
   // Task 28: Manejador para mostrar ProductHelperCard al pasar el mouse sobre un producto
-  function handleProductMouseEnter(product, e) {
-    const rect = e.currentTarget.getBoundingClientRect()
-    // Posicionar a la derecha del producto (20px de offset)
-    setHelperPosition({
-      x: rect.right + 20,
-      y: rect.top
-    })
+  function handleProductMouseEnter(product) {
     setHoveredProduct(product)
   }
 
@@ -326,9 +319,9 @@ export default function SalesTerminal() {
 
   return (
     <div className="flex h-full gap-4 min-h-0">
-      {/* ── Panel izquierdo: buscador y resultados ── */}
+      {/* ── Panel izquierdo: buscador, resultados y preview de producto ── */}
       <div className="flex flex-col gap-3 w-1/2 min-h-0">
-        {/* Buscador con autoFocus */}
+        {/* Buscador */}
         <div className="relative">
           <input
             ref={searchRef}
@@ -349,7 +342,7 @@ export default function SalesTerminal() {
           )}
         </div>
 
-        {/* Resultados de búsqueda */}
+        {/* Resultados de búsqueda (parte superior del panel) */}
         <div className="flex-1 bg-slate-800/50 border border-slate-700 rounded-xl overflow-y-auto">
           {searchError && <p className="text-red-400 text-sm p-4">{searchError}</p>}
           {!query && results.length === 0 && (
@@ -364,7 +357,7 @@ export default function SalesTerminal() {
               key={product.id}
               onClick={() => handleAddProduct(product)}
               // Task 28: Event handlers para mostrar ProductHelperCard
-              onMouseEnter={(e) => handleProductMouseEnter(product, e)}
+              onMouseEnter={() => handleProductMouseEnter(product)}
               onMouseLeave={handleProductMouseLeave}
               className="w-full flex items-center justify-between px-4 py-3 border-b
                 border-slate-700/50 hover:bg-slate-700/40 transition-colors text-left"
@@ -420,15 +413,16 @@ export default function SalesTerminal() {
           ))}
         </div>
 
-        {/* Task 28: ProductHelperCard - se muestra al lado del producto seleccionado */}
-        {hoveredProduct && (
-          <div 
-            className="fixed z-50"
-            style={{ left: helperPosition.x, top: helperPosition.y }}
-          >
+        {/* Task 28: ProductHelperCard - zona fija inferior izquierda */}
+        <div className="h-48 flex-shrink-0 bg-slate-800/50 border border-slate-700 rounded-xl p-4">
+          {hoveredProduct ? (
             <ProductHelperCard product={hoveredProduct} />
-          </div>
-        )}
+          ) : (
+            <div className="flex items-center justify-center h-full text-slate-500 text-sm">
+              Pasa el mouse sobre un producto para ver detalles
+            </div>
+          )}
+        </div>
       </div>
 
       {/* ── Panel derecho: carrito y totales ── */}
