@@ -598,6 +598,8 @@ export function registerSaleHandlers() {
   // sales:search-products
   // Busca productos por nombre o barcode para el buscador del POS.
   // Retorna solo productos activos y no combos (los combos se buscan por barcode).
+  // Task 28: Búsqueda fuzzy en múltiples campos: name, barcode, use_case,
+  // warehouse_location, search_tags
   // -------------------------------------------------------------------------
   ipcMain.handle('sales:search-products', (_event, payload) => {
     if (!payload || typeof payload.query !== 'string' || !payload.query.trim()) {
@@ -608,21 +610,29 @@ export function registerSaleHandlers() {
       const db = databaseManager.getDb()
       const term = `%${payload.query.trim()}%`
 
+      // Task 28: Búsqueda fuzzy en múltiples campos
       const products = db
         .prepare(
           `
         SELECT p.id, p.name, p.barcode, p.price_usd, p.stock, p.unit_type,
                p.is_combo, p.is_weighable,
+               p.image_path, p.use_case, p.warehouse_location, p.search_tags,
                c.name AS category_name
         FROM products p
         LEFT JOIN categories c ON c.id = p.category_id
         WHERE p.status = 'active'
-          AND (p.name LIKE ? COLLATE NOCASE OR p.barcode LIKE ?)
+          AND (
+            p.name LIKE ? COLLATE NOCASE 
+            OR p.barcode LIKE ?
+            OR p.use_case LIKE ? COLLATE NOCASE
+            OR p.warehouse_location LIKE ? COLLATE NOCASE
+            OR p.search_tags LIKE ? COLLATE NOCASE
+          )
         ORDER BY p.name ASC
         LIMIT 20
       `
         )
-        .all(term, term)
+        .all(term, term, term, term, term)
 
       // Enrich products with active offers (Task 23)
       const enrichedProducts = enrichProductsWithOffers(products)

@@ -24,6 +24,35 @@ function getDefaultDbPath() {
  * Se garantiza una única instancia activa durante el ciclo de vida de la app.
  */
 class DatabaseManager {
+  /**
+   * Verifica si las columnas de identificación visual y almacén ya existen en la tabla products.
+   * @returns {boolean} true si las columnas existen, false si no.
+   * @private
+   */
+  hasVisualWarehouseColumns() {
+    const columns = this._db.pragma('table_info(products)')
+    const columnNames = columns.map((col) => col.name)
+    // Verificamos que exista image_path como indicador de que la migración ya se ejecutó
+    return columnNames.includes('image_path')
+  }
+
+  /**
+   * Ejecuta la migración Task 28: agregar columnas de identificación visual y almacén.
+   * Es idempotente: solo agrega las columnas si no existen.
+   * @private
+   */
+  _runVisualWarehouseMigration() {
+    if (this.hasVisualWarehouseColumns()) {
+      return // La migración ya fue ejecutada
+    }
+
+    // MIGRATION_28_VISUAL_WAREHOUSE: Agrega columnas para identificación visual
+    this._db.exec('ALTER TABLE products ADD COLUMN image_path TEXT')
+    this._db.exec('ALTER TABLE products ADD COLUMN use_case TEXT')
+    this._db.exec('ALTER TABLE products ADD COLUMN warehouse_location TEXT')
+    this._db.exec('ALTER TABLE products ADD COLUMN search_tags TEXT')
+  }
+
   constructor() {
     // La instancia de better-sqlite3 se inicializa en connect()
     this._db = null
@@ -338,6 +367,11 @@ class DatabaseManager {
           created_at   TEXT NOT NULL
         )
       `)
+
+      // Task 28: Migración de identificación visual y ubicación en almacén.
+      // Agrega columnas para almacenar imagen del producto, caso de uso,
+      // ubicación física en el almacén y etiquetas de búsqueda.
+      this._runVisualWarehouseMigration()
     })
 
     migrate()

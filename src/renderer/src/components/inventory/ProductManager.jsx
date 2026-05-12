@@ -29,7 +29,13 @@ const EMPTY_FORM = {
   unit_type: "unit", price_usd: "", stock: "", min_stock: "5",
   status: "active", is_combo: false, is_weighable: false, 
   tax_type: "G", // Task 24: Tipo de IVA por defecto
-  components: []
+  components: [],
+  // Task 28: Nuevos campos para identificación visual y almacén
+  image_path: "",
+  imageData: "", // Base64 de la imagen para preview/upload
+  use_case: "",
+  warehouse_location: "",
+  search_tags: ""
 }
 
 const EMPTY_FILTERS = {
@@ -104,6 +110,9 @@ export default function ProductManager() {
   const [duplicateProduct, setDuplicateProduct] = useState(null)
   const [barcodeChecking, setBarcodeChecking] = useState(false)
   const fileInputRef = useRef(null)
+  
+  // Task 28: Estado para previsualización de imagen
+  const [imagePreview, setImagePreview] = useState("")
 
   const loadData = useCallback(async (page = 1, filtersToApply = activeFilters, size = pageSize) => {
     const payload = {
@@ -166,21 +175,170 @@ export default function ProductManager() {
   }
 
   function handleChange(field, value) { setForm(f => ({ ...f, [field]: value })); setError(null); if (field === "barcode") checkBarcodeDebounced(value) }
+  
+  // Task 28: Maneja la selección de imagen y convierte a base64 para preview
+  function handleImageSelect(file) {
+    if (!file) return
+    
+    // Validar tipo de archivo
+    if (!file.type.startsWith('image/')) {
+      setError("Por favor selecciona un archivo de imagen válido.")
+      return
+    }
+    
+    // Validar tamaño máximo (5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      setError("La imagen no debe superar los 5MB.")
+      return
+    }
+    
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      const base64 = e.target.result
+      setImagePreview(base64)
+      setForm(f => ({ ...f, imageData: base64 }))
+      setError(null)
+    }
+    reader.onerror = () => {
+      setError("Error al leer la imagen.")
+    }
+    reader.readAsDataURL(file)
+  }
+
   function handleBarcodeKeyDown(e) { if (e.key === "Enter") { e.preventDefault(); if (duplicateProduct) return; nameRef.current?.focus() } }
-  function handleNew() { setEditingId(null); setForm(EMPTY_FORM); setDuplicateProduct(null); setError(null); setShowForm(true) }
-  function handleEdit(product) { setEditingId(product.id); setForm({ category_id: product.category_id, barcode: product.barcode ?? "", name: product.name, description: product.description ?? "", unit_type: product.unit_type, price_usd: String(product.price_usd), stock: String(product.stock), min_stock: String(product.min_stock ?? 5), status: product.status ?? "active", is_combo: Boolean(product.is_combo), is_weighable: Boolean(product.is_weighable), tax_type: product.tax_type || "G", components: [] }); setDuplicateProduct(null); setError(null); setShowForm(true) }
+  function handleNew() { setEditingId(null); setForm(EMPTY_FORM); setDuplicateProduct(null); setError(null); setImagePreview(""); setShowForm(true) }
+  function handleEdit(product) { 
+    setEditingId(product.id); 
+    setForm({ 
+      category_id: product.category_id, 
+      barcode: product.barcode ?? "", 
+      name: product.name, 
+      description: product.description ?? "", 
+      unit_type: product.unit_type, 
+      price_usd: String(product.price_usd), 
+      stock: String(product.stock), 
+      min_stock: String(product.min_stock ?? 5), 
+      status: product.status ?? "active", 
+      is_combo: Boolean(product.is_combo), 
+      is_weighable: Boolean(product.is_weighable), 
+      tax_type: product.tax_type || "G", 
+      components: [],
+      // Task 28: Cargar nuevos campos
+      image_path: product.image_path ?? "",
+      imageData: "", // Base64 vacío - se mantiene la imagen existente
+      use_case: product.use_case ?? "",
+      warehouse_location: product.warehouse_location ?? "",
+      search_tags: product.search_tags ?? ""
+    }); 
+    
+    // Task 28: Cargar preview de imagen existente si hay ruta
+    if (product.image_path) {
+      console.log('[DEBUG] handleEdit - product.image_path:', product.image_path)
+      // Función auxiliar para cargar la imagen
+      const loadImagePreview = async () => {
+        try {
+          console.log('[DEBUG] Llamando getProductImage...')
+          const res = await window.api.getProductImage({ imagePath: product.image_path })
+          console.log('[DEBUG] getProductImage result:', res)
+          
+          if (res.success && res.data && res.data.dataUrl) {
+            setImagePreview(res.data.dataUrl)
+          } else if (res.exists === false) {
+            console.error('[DEBUG] La imagen no existe en el servidor')
+            setImagePreview("")
+          } else {
+            console.error('[DEBUG] Error al cargar imagen:', res.error)
+            setImagePreview("")
+          }
+        } catch (err) {
+          console.error('[DEBUG] Error loading image:', err)
+          setImagePreview("")
+        }
+      }
+      loadImagePreview()
+    } else {
+      console.log('[DEBUG] handleEdit - product.image_path está vacío')
+      setImagePreview("")
+    }
+    setDuplicateProduct(null); 
+    setError(null); 
+    setShowForm(true) 
+  }
   function handleEditDuplicate() { if (duplicateProduct) handleEdit(duplicateProduct) }
-  function handleCancel() { setShowForm(false); setEditingId(null); setForm(EMPTY_FORM); setDuplicateProduct(null); setError(null) }
+  function handleCancel() { setShowForm(false); setEditingId(null); setForm(EMPTY_FORM); setDuplicateProduct(null); setError(null); setImagePreview("") }
   async function handleDelete(product) { setDeleteError(null); const res = await window.api.deleteProduct({ id: product.id }); if (res.success) await loadData(meta.page); else setDeleteError(res.error) }
 
   async function handleSubmit(e) {
     e.preventDefault(); setError(null)
     if (duplicateProduct && !editingId) { setError("Este codigo de barras ya esta registrado."); return }
-    const payload = { ...(editingId ? { id: editingId } : {}), category_id: form.category_id, barcode: form.barcode || null, name: form.name, description: form.description || null, unit_type: form.unit_type, price_usd: parseFloat(form.price_usd) || 0, stock: form.is_combo ? 0 : parseFloat(form.stock) || 0, min_stock: parseFloat(form.min_stock) || 5, status: form.status, is_combo: form.is_combo, is_weighable: form.is_weighable, tax_type: form.tax_type, components: form.is_combo ? form.components : [] }
+    
+    // Task 28: Preparar el payload con los nuevos campos
+    let imagePath = form.image_path || null
+    
+    // Si hay imagen nueva en base64, subirla primero
+    if (form.imageData && form.imageData.startsWith('data:image/')) {
+      setIsSubmitting(true)
+      
+      // Si es edición, usar el ID existente; si es nuevo, primero generamos el ID
+      // Nota: El ID real se genera en el backend al crear el producto
+      // Usamos un ID temporal que luego se reemplazará
+      const tempId = editingId || `temp_${Date.now()}`
+      const mimeType = form.imageData.match(/^data:([^;]+);/)?.[1] || 'image/jpeg'
+      
+      const uploadRes = await window.api.uploadProductImage({
+        productId: tempId,
+        imageData: form.imageData,
+        mimeType
+      })
+      
+      if (uploadRes.success) {
+        // Extraer la ruta relativa (product-images/filename.ext)
+        imagePath = uploadRes.data.imagePath
+        // NOTA: La imagen se guarda con el ID temporal, pero el backend
+        // necesita renombrarla después de crear el producto con su ID real
+        // Por ahora, guardamos la referencia temporal
+      } else {
+        setIsSubmitting(false)
+        setError("Error al subir la imagen: " + uploadRes.error)
+        return
+      }
+    }
+    
+    const payload = { 
+      ...(editingId ? { id: editingId } : {}), 
+      category_id: form.category_id, 
+      barcode: form.barcode || null, 
+      name: form.name, 
+      description: form.description || null, 
+      unit_type: form.unit_type, 
+      price_usd: parseFloat(form.price_usd) || 0, 
+      stock: form.is_combo ? 0 : parseFloat(form.stock) || 0, 
+      min_stock: parseFloat(form.min_stock) || 5, 
+      status: form.status, 
+      is_combo: form.is_combo, 
+      is_weighable: form.is_weighable, 
+      tax_type: form.tax_type, 
+      components: form.is_combo ? form.components : [],
+      // Task 28: Nuevos campos
+      image_path: imagePath,
+      use_case: form.use_case || null,
+      warehouse_location: form.warehouse_location || null,
+      search_tags: form.search_tags || null
+    }
+    
     setIsSubmitting(true)
     const res = await window.api.saveProduct(payload)
     setIsSubmitting(false)
-    if (res.success) { setShowForm(false); setEditingId(null); setForm(EMPTY_FORM); setDuplicateProduct(null); await loadData(meta.page) } else { setError(res.error ?? "Error al guardar.") }
+    if (res.success) { 
+      setShowForm(false); 
+      setEditingId(null); 
+      setForm(EMPTY_FORM); 
+      setDuplicateProduct(null); 
+      setImagePreview("")
+      await loadData(meta.page) 
+    } else { 
+      setError(res.error ?? "Error al guardar.") 
+    }
   }
 
   async function handleFileSelected(e) {
@@ -342,6 +500,77 @@ export default function ProductManager() {
               {form.is_combo && <BundleComponentSelector components={form.components} allProducts={products} onChange={comps => handleChange("components", comps)} />}
               <div className="flex items-center justify-between bg-slate-900/50 rounded-lg px-3 py-2.5 border border-slate-700"><span className="text-sm text-slate-300">Producto activo</span><button type="button" onClick={() => handleChange("status", form.status === "active" ? "inactive" : "active")} className={"relative w-10 h-5 rounded-full transition-colors " + (form.status === "active" ? "bg-indigo-500" : "bg-slate-600")} role="switch" aria-checked={form.status === "active"}><span className={"absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform " + (form.status === "active" ? "translate-x-5" : "translate-x-0")} /></button></div>
               <div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Descripcion</label><input type="text" tabIndex={8} value={form.description} onChange={e => handleChange("description", e.target.value)} placeholder="Opcional" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors" /></div>
+              
+              {/* Task 28: Campo de imagen con preview */}
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Imagen del Producto</label>
+                <div className="flex items-start gap-3">
+                  {/* Preview de imagen */}
+                  <div className="flex-shrink-0 w-20 h-20 rounded-lg border-2 border-dashed border-slate-600 bg-slate-900 flex items-center justify-center overflow-hidden">
+                    {imagePreview ? (
+                      <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-slate-500 text-xs text-center p-1">Sin img</span>
+                    )}
+                  </div>
+                  <div className="flex-1">
+                    <input 
+                      type="file" 
+                      accept="image/*"
+                      onChange={e => handleImageSelect(e.target.files?.[0])}
+                      className="block w-full text-sm text-slate-400
+                        file:mr-3 file:py-1.5 file:px-3
+                        file:rounded-lg file:border-0
+                        file:text-xs file:font-semibold
+                        file:bg-indigo-600 file:text-white
+                        file:cursor-pointer
+                        hover:file:bg-indigo-500
+                        cursor-pointer"
+                    />
+                    <p className="text-xs text-slate-500 mt-1">JPG, PNG, WebP o GIF (max 5MB)</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Task 28: Ubicación en almacén */}
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Ubicación en Almacén</label>
+                <input 
+                  type="text" 
+                  tabIndex={9} 
+                  value={form.warehouse_location} 
+                  onChange={e => handleChange("warehouse_location", e.target.value)} 
+                  placeholder="Pasillo 4, Estante A-2" 
+                  className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors" 
+                />
+              </div>
+
+              {/* Task 28: Caso de uso */}
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Caso de Uso</label>
+                <input 
+                  type="text" 
+                  tabIndex={10} 
+                  value={form.use_case} 
+                  onChange={e => handleChange("use_case", e.target.value)} 
+                  placeholder="para repostería, uso doméstico" 
+                  className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors" 
+                />
+              </div>
+
+              {/* Task 28: Tags de búsqueda */}
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Tags de Búsqueda</label>
+                <input 
+                  type="text" 
+                  tabIndex={11} 
+                  value={form.search_tags} 
+                  onChange={e => handleChange("search_tags", e.target.value)} 
+                  placeholder="chocolate, cobertura, hornear" 
+                  className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors" 
+                />
+                <p className="text-xs text-slate-500">Separados por comas para mejorar la búsqueda</p>
+              </div>
               {error && <p className="text-sm text-red-400">{error}</p>}
               <div className="flex gap-3 pt-1">
                 {duplicateProduct && !editingId ? (<button type="button" onClick={handleEditDuplicate} className="flex-1 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold transition-colors">Editar Producto Existente</button>) : (<button type="submit" disabled={isSubmitting} className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition-colors disabled:opacity-50">{isSubmitting ? "Guardando..." : editingId ? "Actualizar" : "Crear"}</button>)}

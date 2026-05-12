@@ -8,6 +8,7 @@ import CustomerHeader from './CustomerHeader'
 import WeightModal from './WeightModal'
 import PriceCheckModal from './PriceCheckModal'
 import HeldSalesModal from './HeldSalesModal'
+import ProductHelperCard from './ProductHelperCard' // Task 28
 
 /**
  * Terminal de ventas del POS.
@@ -41,6 +42,26 @@ export default function SalesTerminal() {
   const [isHeldSalesOpen, setIsHeldSalesOpen] = useState(false)
   // Contador de ventas pausadas para el badge del botón
   const [heldCount, setHeldCount] = useState(0)
+
+  // Task 28: Estados para el ProductHelperCard
+  const [hoveredProduct, setHoveredProduct] = useState(null)
+  const [helperPosition, setHelperPosition] = useState({ x: 0, y: 0 })
+
+  // Task 28: Manejador para mostrar ProductHelperCard al pasar el mouse sobre un producto
+  function handleProductMouseEnter(product, e) {
+    const rect = e.currentTarget.getBoundingClientRect()
+    // Posicionar a la derecha del producto (20px de offset)
+    setHelperPosition({
+      x: rect.right + 20,
+      y: rect.top
+    })
+    setHoveredProduct(product)
+  }
+
+  // Task 28: Manejador para ocultar ProductHelperCard al salir del producto
+  function handleProductMouseLeave() {
+    setHoveredProduct(null)
+  }
 
   const searchRef = useRef(null)
   const searchDebounceRef = useRef(null)
@@ -342,6 +363,9 @@ export default function SalesTerminal() {
             <button
               key={product.id}
               onClick={() => handleAddProduct(product)}
+              // Task 28: Event handlers para mostrar ProductHelperCard
+              onMouseEnter={(e) => handleProductMouseEnter(product, e)}
+              onMouseLeave={handleProductMouseLeave}
               className="w-full flex items-center justify-between px-4 py-3 border-b
                 border-slate-700/50 hover:bg-slate-700/40 transition-colors text-left"
             >
@@ -395,6 +419,16 @@ export default function SalesTerminal() {
             </button>
           ))}
         </div>
+
+        {/* Task 28: ProductHelperCard - se muestra al lado del producto seleccionado */}
+        {hoveredProduct && (
+          <div 
+            className="fixed z-50"
+            style={{ left: helperPosition.x, top: helperPosition.y }}
+          >
+            <ProductHelperCard product={hoveredProduct} />
+          </div>
+        )}
       </div>
 
       {/* ── Panel derecho: carrito y totales ── */}

@@ -86,6 +86,20 @@ app.whenReady().then(() => {
     }
   })
 
+  // Task 28: Canal IPC para obtener la ruta del directorio de datos de la app.
+  // Útil para construir URLs de archivos locales como imágenes de productos.
+  ipcMain.handle('app:get-path', async () => {
+    try {
+      // app.getPath('userData') retorna el directorio de datos del usuario
+      // En Windows: C:\Users\<usuario>\AppData\Roaming\nexa-pos
+      const appPath = app.getPath('userData')
+      return { success: true, data: appPath }
+    } catch (error) {
+      console.error('[app:get-path] Error al obtener la ruta:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
   // Tarea 2: Inicializa la base de datos SQLite con WAL y ejecuta la migración del schema
   databaseManager.connect()
 

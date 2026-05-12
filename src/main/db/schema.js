@@ -62,6 +62,7 @@ const CREATE_CATEGORIES = `
 `
 
 // --- Productos del inventario ---
+// Task 28: Agregadas columnas image_path, use_case, warehouse_location, search_tags
 const CREATE_PRODUCTS = `
   CREATE TABLE IF NOT EXISTS products (
     id          TEXT PRIMARY KEY,
@@ -71,7 +72,11 @@ const CREATE_PRODUCTS = `
     unit_type   TEXT NOT NULL CHECK(unit_type IN ('unit', 'kg')),
     price_usd   REAL NOT NULL DEFAULT 0,
     stock       REAL NOT NULL DEFAULT 0,
-    tax_type    TEXT NOT NULL DEFAULT 'G' CHECK(tax_type IN ('G', 'R', 'E', 'A'))
+    tax_type    TEXT NOT NULL DEFAULT 'G' CHECK(tax_type IN ('G', 'R', 'E', 'A')),
+    image_path        TEXT,
+    use_case          TEXT,
+    warehouse_location TEXT,
+    search_tags       TEXT
   );
 `
 

@@ -140,6 +140,19 @@ const api = {
    */
   searchOpenFoodFacts: (payload) => ipcRenderer.invoke('catalog:search-open-food-facts', payload),
 
+  /**
+   * Task 28: Sube la imagen de un producto al servidor y retorna la ruta relativa.
+   * @param {{ productId: string, imageData: string, mimeType: string }} payload
+   */
+  uploadProductImage: (payload) => ipcRenderer.invoke('inventory:upload-image', payload),
+
+  /**
+   * Task 28: Obtiene la imagen de un producto como data URL (base64).
+   * Necesario porque Electron no permite cargar recursos locales con file://
+   * @param {{ imagePath: string }} payload
+   */
+  getProductImage: (payload) => ipcRenderer.invoke('inventory:get-product-image', payload),
+
   // ── Tarea 7: Turnos de caja ──────────────────────────────────────────────
 
   /**
@@ -417,6 +430,12 @@ const api = {
    * El usuario lo copia y lo envía al desarrollador para generar la licencia.
    */
   getMachineId: () => ipcRenderer.invoke('license:get-machine-id'),
+
+  /**
+   * Retorna la ruta del directorio de datos de la aplicación.
+   * Útil para construir URLs de archivos locales como imágenes.
+   */
+  getAppPath: () => ipcRenderer.invoke('app:get-path'),
 
   /**
    * Verifica el token JWT con la llave pública RSA y lo guarda en la DB si es válido.

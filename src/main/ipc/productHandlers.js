@@ -1,5 +1,10 @@
-import { ipcMain } from 'electron'
+import { ipcMain, app } from 'electron'
 import { v4 as uuidv4 } from 'uuid'
+import sharp from 'sharp'
+import { join } from 'path'
+import { mkdir, writeFile, access, rename, readFile } from 'fs/promises'
+import { constants } from 'fs'
+import { existsSync } from 'fs'
 import { databaseManager } from '../db/databaseManager'
 import { enrichWithOffer, enrichProductsWithOffers, calculateDiscount, getOfferLabel } from '../services/ProductService'
 
@@ -8,7 +13,7 @@ const VALID_STATUSES = ['active', 'inactive']
 
 export function registerProductHandlers() {
   // Crea o actualiza un producto (upsert por id)
-  ipcMain.handle('inventory:save-product', (_event, payload) => {
+  ipcMain.handle('inventory:save-product', async (_event, payload) => {
     const validationError = validateProductPayload(payload)
     if (validationError) return { success: false, error: validationError }
     if (payload.is_combo) {
@@ -32,7 +37,7 @@ export function registerProductHandlers() {
         }
         const updateProduct = db.transaction(() => {
           db.prepare(
-            'UPDATE products SET category_id=@category_id, barcode=@barcode, name=@name, description=@description, unit_type=@unit_type, price_usd=@price_usd, stock=@stock, min_stock=@min_stock, status=@status, is_combo=@is_combo, is_weighable=@is_weighable, tax_type=@tax_type WHERE id=@id'
+            'UPDATE products SET category_id=@category_id, barcode=@barcode, name=@name, description=@description, unit_type=@unit_type, price_usd=@price_usd, stock=@stock, min_stock=@min_stock, status=@status, is_combo=@is_combo, is_weighable=@is_weighable, tax_type=@tax_type, image_path=@image_path, use_case=@use_case, warehouse_location=@warehouse_location, search_tags=@search_tags WHERE id=@id'
           ).run({
             id: payload.id,
             category_id: payload.category_id,
@@ -48,7 +53,12 @@ export function registerProductHandlers() {
             // is_weighable: 1 si el producto se pesa en balanza, 0 si no
             is_weighable: payload.is_weighable ? 1 : 0,
             // Task 24: Tipo de IVA
-            tax_type: payload.tax_type || 'G'
+            tax_type: payload.tax_type || 'G',
+            // Task 28: Nuevos campos para identificación visual y almacén
+            image_path: payload.image_path ?? null,
+            use_case: payload.use_case?.trim() ?? null,
+            warehouse_location: payload.warehouse_location?.trim() ?? null,
+            search_tags: payload.search_tags?.trim() ?? null
           })
           if (isCombo) {
             db.prepare('DELETE FROM product_bundles WHERE combo_id = ?').run(payload.id)
@@ -65,9 +75,34 @@ export function registerProductHandlers() {
         if (dup) return { success: false, error: 'El codigo de barras ya esta en uso.' }
       }
       const id = uuidv4()
+      
+      // Task 28: Manejar renombrado de imagen temporal
+      let finalImagePath = payload.image_path ?? null
+      if (finalImagePath && finalImagePath.startsWith('product-images/temp_')) {
+        // La imagen se subió con un ID temporal, necesitamos renombrarla con el ID real
+        const userDataPath = app.getPath('userData')
+        const oldPath = join(userDataPath, finalImagePath)
+        const extension = finalImagePath.split('.').pop() // webp o jpg
+        const newFileName = `${id}.${extension}`
+        const newRelativePath = `product-images/${newFileName}`
+        const newPath = join(userDataPath, newRelativePath)
+        
+        // Renombrar el archivo si existe
+        if (existsSync(oldPath)) {
+          try {
+            await rename(oldPath, newPath)
+            finalImagePath = newRelativePath
+            console.log(`[inventory:save-product] Imagen renombrada: ${oldPath} -> ${newPath}`)
+          } catch (renameError) {
+            console.error('[inventory:save-product] Error al renombrar imagen:', renameError)
+            // Continuar con la ruta original si el rename falla
+          }
+        }
+      }
+      
       const insertProduct = db.transaction(() => {
         db.prepare(
-          'INSERT INTO products (id, category_id, barcode, name, description, unit_type, price_usd, stock, min_stock, status, is_combo, is_weighable, tax_type) VALUES (@id, @category_id, @barcode, @name, @description, @unit_type, @price_usd, @stock, @min_stock, @status, @is_combo, @is_weighable, @tax_type)'
+          'INSERT INTO products (id, category_id, barcode, name, description, unit_type, price_usd, stock, min_stock, status, is_combo, is_weighable, tax_type, image_path, use_case, warehouse_location, search_tags) VALUES (@id, @category_id, @barcode, @name, @description, @unit_type, @price_usd, @stock, @min_stock, @status, @is_combo, @is_weighable, @tax_type, @image_path, @use_case, @warehouse_location, @search_tags)'
         ).run({
           id,
           category_id: payload.category_id,
@@ -83,7 +118,12 @@ export function registerProductHandlers() {
           // is_weighable: 1 si el producto se pesa en balanza, 0 si no
           is_weighable: payload.is_weighable ? 1 : 0,
           // Task 24: Tipo de IVA (G=General 16%, R=Reducida 8%, E=Exento 0%, A=Adicional 31%)
-          tax_type: payload.tax_type || 'G'
+          tax_type: payload.tax_type || 'G',
+          // Task 28: Nuevos campos para identificación visual y almacén
+          image_path: finalImagePath,
+          use_case: payload.use_case?.trim() ?? null,
+          warehouse_location: payload.warehouse_location?.trim() ?? null,
+          search_tags: payload.search_tags?.trim() ?? null
         })
         if (isCombo) saveBundleComponents(db, id, payload.components)
       })
@@ -148,8 +188,9 @@ export function registerProductHandlers() {
       const baseQuery =
         'FROM products p LEFT JOIN categories c ON c.id = p.category_id ' + whereClause
       const totalCount = db.prepare('SELECT COUNT(*) as total ' + baseQuery).get(...params).total
+      // Task 28: Agregar nuevos campos para identificación visual y almacén
       let dataQuery =
-        'SELECT p.id, p.category_id, c.name AS category_name, p.barcode, p.name, p.description, p.unit_type, p.price_usd, p.stock, p.min_stock, p.status, p.is_combo, CASE WHEN p.is_combo=0 AND p.stock<=p.min_stock THEN 1 ELSE 0 END AS is_low_stock ' +
+        'SELECT p.id, p.category_id, c.name AS category_name, p.barcode, p.name, p.description, p.unit_type, p.price_usd, p.stock, p.min_stock, p.status, p.is_combo, p.image_path, p.use_case, p.warehouse_location, p.search_tags, CASE WHEN p.is_combo=0 AND p.stock<=p.min_stock THEN 1 ELSE 0 END AS is_low_stock ' +
         baseQuery +
         ' ORDER BY p.name ASC'
       let rows
@@ -182,9 +223,10 @@ export function registerProductHandlers() {
       return { success: false, error: 'El barcode es requerido.' }
     try {
       const db = databaseManager.getDb()
+      // Task 28: Agregar nuevos campos para identificación visual y almacén
       const product = db
         .prepare(
-          'SELECT p.id, p.name, p.barcode, p.category_id, p.unit_type, p.price_usd, p.stock, p.min_stock, p.status, p.description, p.is_combo, c.name AS category_name FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.barcode = ?'
+          'SELECT p.id, p.name, p.barcode, p.category_id, p.unit_type, p.price_usd, p.stock, p.min_stock, p.status, p.description, p.is_combo, p.image_path, p.use_case, p.warehouse_location, p.search_tags, c.name AS category_name FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.barcode = ?'
         )
         .get(payload.barcode.trim())
       if (!product) return { success: true, data: null }
@@ -349,6 +391,181 @@ export function registerProductHandlers() {
       return { success: true, data: results }
     } catch (error) {
       console.error('[inventory:import-excel] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // ────────────────────────────────────────────────────────────────────────
+  // Task 28: Handler para upload de imagen de producto
+  // ────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Valida el formato de imagen.
+   * @param {string} mimeType - Tipo MIME de la imagen
+   * @returns {boolean} True si el formato es válido
+   */
+  function isValidImageFormat(mimeType) {
+    const validFormats = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+    return validFormats.includes(mimeType)
+  }
+
+  /**
+   * Procesa una imagen: redimensiona a máximo 1200px y comprime al 80%.
+   * @param {Buffer} imageBuffer - Buffer de la imagen original
+   * @param {string} targetFormat - Formato de salida ('webp' o 'jpg')
+   * @returns {Promise<Buffer>} Imagen procesada
+   */
+  async function processImage(imageBuffer, targetFormat = 'webp') {
+    let processor = sharp(imageBuffer)
+
+    // Obtener metadatos para calcular nuevas dimensiones
+    const metadata = await processor.metadata()
+    const maxDimension = 1200
+
+    // Redimensionar si alguna dimensión excede el máximo
+    if (metadata.width > maxDimension || metadata.height > maxDimension) {
+      processor = processor.resize(maxDimension, maxDimension, {
+        fit: 'inside',
+        withoutEnlargement: true
+      })
+    }
+
+    // Comprimir según el formato de salida
+    if (targetFormat === 'webp') {
+      return processor.webp({ quality: 80 }).toBuffer()
+    } else {
+      return processor.jpeg({ quality: 80 }).toBuffer()
+    }
+  }
+
+  /**
+   * Handler IPC para subir imagen de producto.
+   * Procesa la imagen (redimensión a max 1200px, compresión 80%) y la guarda.
+   */
+  ipcMain.handle('inventory:upload-image', async (_event, payload) => {
+    // Validar payload
+    if (!payload || typeof payload !== 'object') {
+      return { success: false, error: 'El payload es inválido.' }
+    }
+
+    const { productId, imageData, mimeType } = payload
+
+    if (!productId || typeof productId !== 'string' || productId.trim().length === 0) {
+      return { success: false, error: 'El productId es requerido.' }
+    }
+
+    if (!imageData) {
+      return { success: false, error: 'Los datos de la imagen son requeridos.' }
+    }
+
+    // Validar formato de imagen
+    const validMimeType = mimeType && isValidImageFormat(mimeType)
+    if (!validMimeType) {
+      return {
+        success: false,
+        error: 'Formato de imagen inválido. Solo se permiten: JPEG, PNG, WebP, GIF.'
+      }
+    }
+
+    try {
+      // Decodificar imagen desde base64 si es necesario
+      let imageBuffer
+      if (typeof imageData === 'string') {
+        // Eliminar prefijo data URL si existe
+        const base64Data = imageData.replace(/^data:[^;]+;base64,/, '')
+        imageBuffer = Buffer.from(base64Data, 'base64')
+      } else if (Buffer.isBuffer(imageData)) {
+        imageBuffer = imageData
+      } else {
+        return { success: false, error: 'El formato de imageData debe ser base64 string o Buffer.' }
+      }
+
+      // Directorio donde se guardarán las imágenes
+      const userDataPath = app.getPath('userData')
+      const productImagesDir = join(userDataPath, 'product-images')
+
+      // Crear directorio si no existe
+      try {
+        await access(productImagesDir, constants.F_OK)
+      } catch {
+        await mkdir(productImagesDir, { recursive: true })
+      }
+
+      // Intentar guardar como WebP
+      let imagePath
+      let extension = 'webp'
+      try {
+        const processedBuffer = await processImage(imageBuffer, 'webp')
+        imagePath = join(productImagesDir, `${productId.trim()}.webp`)
+        await writeFile(imagePath, processedBuffer)
+      } catch (webpError) {
+        // Si falla WebP, intentar con JPEG
+        console.warn('[inventory:upload-image] WebP falló, intentando JPEG:', webpError.message)
+        try {
+          const processedBuffer = await processImage(imageBuffer, 'jpg')
+          imagePath = join(productImagesDir, `${productId.trim()}.jpg`)
+          await writeFile(imagePath, processedBuffer)
+          extension = 'jpg'
+        } catch (jpgError) {
+          console.error('[inventory:upload-image] Error al procesar imagen:', jpgError)
+          return { success: false, error: 'Error al procesar la imagen.' }
+        }
+      }
+
+      // Retornar ruta relativa para almacenar en la DB
+      const relativePath = `product-images/${productId.trim()}.${extension}`
+      return { success: true, data: { imagePath: relativePath } }
+
+    } catch (error) {
+      console.error('[inventory:upload-image] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // Task 28: Handler para obtener imagen de producto como base64
+  // Necesario porque Electron no permite cargar recursos locales con file://
+  ipcMain.handle('inventory:get-product-image', async (_event, payload) => {
+    try {
+      const { imagePath } = payload
+      
+      if (!imagePath || typeof imagePath !== 'string') {
+        return { success: false, error: 'La ruta de imagen es requerida.' }
+      }
+      
+      // Validar que no intente acceder a otros directorios
+      if (imagePath.includes('..') || imagePath.startsWith('/')) {
+        return { success: false, error: 'Ruta de imagen inválida.' }
+      }
+      
+      const userDataPath = app.getPath('userData')
+      const fullPath = join(userDataPath, imagePath)
+      
+      // Verificar que el archivo existe
+      if (!existsSync(fullPath)) {
+        return { success: false, error: 'La imagen no existe.', exists: false }
+      }
+      
+      // Leer el archivo y convertir a base64
+      const imageBuffer = await readFile(fullPath)
+      
+      // Determinar el tipo MIME según la extensión
+      const extension = imagePath.split('.').pop().toLowerCase()
+      const mimeTypes = {
+        'webp': 'image/webp',
+        'jpg': 'image/jpeg',
+        'jpeg': 'image/jpeg',
+        'png': 'image/png',
+        'gif': 'image/gif'
+      }
+      const mimeType = mimeTypes[extension] || 'image/jpeg'
+      
+      const base64 = imageBuffer.toString('base64')
+      const dataUrl = `data:${mimeType};base64,${base64}`
+      
+      return { success: true, data: { dataUrl } }
+      
+    } catch (error) {
+      console.error('[inventory:get-product-image] Error:', error)
       return { success: false, error: error.message }
     }
   })

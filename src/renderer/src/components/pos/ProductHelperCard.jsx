@@ -1,0 +1,111 @@
+import { useState, useEffect } from 'react'
+import { formatUSD } from '../../utils/currency'
+
+/**
+ * ProductHelperCard - Tarjeta auxiliar para mostrar información visual del producto.
+ * Se muestra cuando el usuario pasa el mouse o selecciona un producto en el POS.
+ * 
+ * Muestra:
+ * - Imagen del producto o ícono de fallback (📦)
+ * - Nombre del producto
+ * - Ubicación en depósito (si existe) con ícono 📍
+ * - Caso de uso (si existe) con ícono 💡
+ * - Precio en formato USD
+ * 
+ * Props:
+ *   - product: Objeto con los datos del producto
+ */
+export default function ProductHelperCard({ product }) {
+  // Estado para manejar errores de carga de imagen
+  const [imageError, setImageError] = useState(false)
+  // Estado para manejar el estado de carga de la imagen
+  const [imageLoading, setImageLoading] = useState(true)
+  // Estado para almacenar la imagen como data URL
+  const [imageDataUrl, setImageDataUrl] = useState(null)
+  
+  // Si no hay producto, no renderizar nada
+  if (!product) return null
+  
+  // Obtener la imagen del producto al montar el componente
+  useEffect(() => {
+    let mounted = true
+    
+    const fetchImage = async () => {
+      if (!product.image_path || !product.image_path.trim()) {
+        setImageLoading(false)
+        return
+      }
+      
+      try {
+        if (window.api?.getProductImage) {
+          const res = await window.api.getProductImage({ imagePath: product.image_path })
+          if (mounted && res.success && res.data && res.data.dataUrl) {
+            setImageDataUrl(res.data.dataUrl)
+          }
+        }
+      } catch (err) {
+        console.error('[ProductHelperCard] Error getting image:', err)
+      } finally {
+        if (mounted) setImageLoading(false)
+      }
+    }
+    
+    fetchImage()
+    return () => { mounted = false }
+  }, [product.image_path])
+  
+  // Determinar si mostrar el fallback (📦)
+  const showFallback = !imageDataUrl || imageError
+  
+  return (
+    <div className="absolute z-50 bg-slate-800 border border-slate-600 rounded-lg shadow-xl p-3 min-w-[200px]">
+      {/* Imagen del producto o fallback 📦 */}
+      <div className="flex justify-center mb-3">
+        {showFallback ? (
+          <div className="w-24 h-24 bg-slate-700 rounded-lg flex items-center justify-center text-4xl">
+            📦
+          </div>
+        ) : (
+          <img
+            src={imageDataUrl}
+            alt={product.name}
+            className="w-24 h-24 object-cover rounded-lg"
+            onLoad={() => setImageLoading(false)}
+            onError={() => {
+              setImageError(true)
+              setImageLoading(false)
+            }}
+          />
+        )}
+      </div>
+      
+      {/* Nombre del producto */}
+      <h3 className="text-white font-semibold text-sm text-center mb-2">
+        {product.name}
+      </h3>
+      
+      {/* Ubicación en depósito con ícono 📍 */}
+      {product.warehouse_location && product.warehouse_location.trim() !== '' && (
+        <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
+          <span>📍</span>
+          <span>{product.warehouse_location}</span>
+        </div>
+      )}
+      
+      {/* Caso de uso con ícono 💡 */}
+      {product.use_case && product.use_case.trim() !== '' && (
+        <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
+          <span>💡</span>
+          <span>{product.use_case}</span>
+        </div>
+      )}
+      
+      {/* Precio en formato USD */}
+      <div className="text-center mt-2 pt-2 border-t border-slate-700">
+        <span className="text-emerald-400 font-bold">
+          {formatUSD(product.price_usd)}
+        </span>
+      </div>
+    </div>
+  )
+}
