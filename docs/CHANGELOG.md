@@ -1,5 +1,38 @@
 ﻿# NEXA POS
 
+## `fix(task-28): Bug Fixes — Módulo de Identificación Visual de Productos`
+
+### Objetivo
+Corrección de bugs críticos en el módulo de identificación visual y ubicación de depósito (Task 28).
+
+### Problemas corregidos
+
+1. **Preview de imagen no aparecía al editar producto existente**
+   - Electron bloquea `file://` por seguridad
+   - Solución: nuevo handler IPC `getProductImage` que retorna la imagen como base64 data URL
+
+2. **Imágenes temporales no se renombraban con ID real del producto**
+   - Las imágenes se guardaban con `temp_1234567890.webp` pero el producto recibía un UUID diferente
+   - Solución: hacer handler `save-product` async para esperar el renombrado del archivo
+
+3. **getAppPath retornaba objeto pero se usaba como string**
+   - El handler retorna `{ success: true, data: "ruta" }` pero el frontend usaba directamente el resultado
+
+4. **Normalización de rutas para Windows**
+   - Las rutas en Windows usan backslashes que no funcionan en URLs
+
+### Archivos modificados
+- `src/main/ipc/productHandlers.js` — Nuevo handler `getProductImage`, handler `save-product` ahora async
+- `src/preload/index.js` — Nuevo método `getProductImage`
+- `src/renderer/src/components/inventory/ProductManager.jsx` — Carga de preview usando getProductImage
+- `src/renderer/src/components/pos/ProductHelperCard.jsx` — Carga de imagen usando getProductImage
+
+### Scripts de utilidad
+- `scripts/check-images.js` — Verifica imágenes de productos en BD
+- `scripts/fix-images.js` — Corrige rutas de imágenes temporales
+
+---
+
 ## `feat(visual-fiscal-dashboard)` — Visual Fiscal Dashboard & Audit Reports
 
 ### Objetivo
