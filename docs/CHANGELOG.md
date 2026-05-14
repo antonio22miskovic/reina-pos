@@ -61,7 +61,11 @@ Permitir associating imágenes, casos de uso, ubicaciones físicas y etiquetas d
 
 ### Bugs Corregidos Post-Lanzamiento
 
-1. **Preview de imagen no aparecía al editar producto**
+1. **Modal de inventario mostraba "0" para productos regulares**
+   - SQLite retorna `0` (número) para campos booleanos, React renderiza el "0"
+   - Solución: usar `!!` para convertir a booleano y operador ternario para mostrar un solo badge (Combo/kg/unidad)
+
+2. **Preview de imagen no aparecía al editar producto**
    - Electron bloquea `file://` por seguridad
    - Solución: nuevo handler IPC `getProductImage` que retorna base64 data URL
 
