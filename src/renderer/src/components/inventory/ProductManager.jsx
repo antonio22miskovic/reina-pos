@@ -7,6 +7,7 @@ import ImportPreviewModal from "./ImportPreviewModal"
 import WebCatalogModal from "./WebCatalogModal"
 import StockAdjustmentModal from "./StockAdjustmentModal"
 import Pagination from "../ui/Pagination"
+import ImageZoom from "../ImageZoom"
 
 const PAGE_SIZE = 10
 
@@ -52,13 +53,13 @@ function flattenCategoryTree(nodes, depth = 0) {
   return result
 }
 
-function StockBadge({ stock, minStock, isCombo }) {
+export function StockBadge({ stock, minStock = 5, isCombo = false }) {
   if (isCombo) return <span className="text-indigo-400 text-xs font-medium">Dinamico</span>
   if (stock === 0) return <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-red-900/50 text-red-300 border border-red-700">Agotado</span>
   if (stock <= minStock) return <span className="inline-flex items-center gap-1 text-amber-400 font-semibold text-sm">! {stock}</span>
   return <span className="text-white text-sm">{stock}</span>
 }
-StockBadge.propTypes = { stock: PropTypes.number.isRequired, minStock: PropTypes.number.isRequired, isCombo: PropTypes.bool }
+StockBadge.propTypes = { stock: PropTypes.number.isRequired, minStock: PropTypes.number, isCombo: PropTypes.bool }
 
 function BundleComponentSelector({ components, allProducts, onChange }) {
   const [search, setSearch] = useState("")
@@ -113,6 +114,8 @@ export default function ProductManager() {
   
   // Task 28: Estado para previsualización de imagen
   const [imagePreview, setImagePreview] = useState("")
+  // Estado para zoom de imagen
+  const [zoomOpen, setZoomOpen] = useState(false)
 
   const loadData = useCallback(async (page = 1, filtersToApply = activeFilters, size = pageSize) => {
     const payload = {
@@ -506,7 +509,10 @@ export default function ProductManager() {
                 <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Imagen del Producto</label>
                 <div className="flex items-start gap-3">
                   {/* Preview de imagen */}
-                  <div className="flex-shrink-0 w-20 h-20 rounded-lg border-2 border-dashed border-slate-600 bg-slate-900 flex items-center justify-center overflow-hidden">
+                  <div 
+                    className="flex-shrink-0 w-20 h-20 rounded-lg border-2 border-dashed border-slate-600 bg-slate-900 flex items-center justify-center overflow-hidden cursor-pointer hover:border-indigo-500 transition-colors"
+                    onClick={() => imagePreview && setZoomOpen(true)}
+                  >
                     {imagePreview ? (
                       <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" />
                     ) : (
@@ -584,6 +590,15 @@ export default function ProductManager() {
       {importRows && <ImportPreviewModal rows={importRows} onConfirm={handleConfirmImport} onClose={() => setImportRows(null)} />}
       {showWebCatalog && <WebCatalogModal categories={categories} onImport={handleWebImport} onClose={() => setShowWebCatalog(false)} />}
       {adjustingProduct && <StockAdjustmentModal product={adjustingProduct} onClose={() => setAdjustingProduct(null)} onSuccess={async () => { setAdjustingProduct(null); await loadData(meta.page) }} />}
+
+      {/* Modal de Zoom de Imagen */}
+      <ImageZoom
+        src={imagePreview}
+        alt="Preview de imagen"
+        isOpen={zoomOpen}
+        onClose={() => setZoomOpen(false)}
+        title={form.name || "Vista previa"}
+      />
     </div>
   )
 }

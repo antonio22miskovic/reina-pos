@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { formatUSD } from '../../utils/currency'
+import ImageZoom from '../ImageZoom'
 
 /**
  * ProductHelperCard - Tarjeta auxiliar para mostrar información visual del producto.
@@ -22,16 +23,27 @@ export default function ProductHelperCard({ product }) {
   const [imageLoading, setImageLoading] = useState(true)
   // Estado para almacenar la imagen como data URL
   const [imageDataUrl, setImageDataUrl] = useState(null)
+  // Estado para el zoom de imagen
+  const [zoomOpen, setZoomOpen] = useState(false)
   
   // Si no hay producto, no renderizar nada
   if (!product) return null
   
-  // Obtener la imagen del producto al montar el componente
+  // Limpiar estados cuando cambia el producto
+  useEffect(() => {
+    setImageDataUrl(null)
+    setImageError(false)
+    setImageLoading(true)
+    setZoomOpen(false)
+  }, [product?.id, product?.image_path])
+  
+  // Obtener la imagen del producto al cambiar el image_path
   useEffect(() => {
     let mounted = true
     
     const fetchImage = async () => {
-      if (!product.image_path || !product.image_path.trim()) {
+      // Si no hay image_path, no intentar cargar
+      if (!product?.image_path || !product.image_path.trim()) {
         setImageLoading(false)
         return
       }
@@ -52,7 +64,7 @@ export default function ProductHelperCard({ product }) {
     
     fetchImage()
     return () => { mounted = false }
-  }, [product.image_path])
+  }, [product?.image_path])
   
   // Determinar si mostrar el fallback (📦)
   const showFallback = !imageDataUrl || imageError
@@ -72,12 +84,13 @@ export default function ProductHelperCard({ product }) {
           <img
             src={imageDataUrl}
             alt={product.name}
-            className="w-20 h-20 object-cover rounded-lg"
+            className="w-20 h-20 object-cover rounded-lg cursor-pointer hover:ring-2 hover:ring-indigo-500 transition-all"
             onLoad={() => setImageLoading(false)}
             onError={() => {
               setImageError(true)
               setImageLoading(false)
             }}
+            onClick={() => setZoomOpen(true)}
           />
         )}
       </div>
@@ -112,6 +125,15 @@ export default function ProductHelperCard({ product }) {
           </span>
         </div>
       </div>
+
+      {/* Modal de Zoom de Imagen */}
+      <ImageZoom
+        src={imageDataUrl}
+        alt={product.name}
+        isOpen={zoomOpen}
+        onClose={() => setZoomOpen(false)}
+        title={product.name}
+      />
     </div>
   )
 }

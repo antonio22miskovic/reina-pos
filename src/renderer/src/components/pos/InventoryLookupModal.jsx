@@ -3,6 +3,7 @@ import { useHotkeys } from 'react-hotkeys-hook'
 import { useAppStore } from '../../store/appStore'
 import { useCartStore } from '../../store/cartStore'
 import { formatUSD, formatVES } from '../../utils/currency'
+import ImageZoom from '../ImageZoom'
 
 /**
  * InventoryLookupModal — Modal de consulta de inventario.
@@ -461,34 +462,13 @@ export default function InventoryLookupModal({ onClose, searchRef }) {
       </div>
 
       {/* ── Modal de Zoom de Imagen ── */}
-      {zoomedImage && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/95 p-4"
-          onClick={() => setZoomedImage(null)}
-        >
-          <button
-            className="absolute top-4 right-4 text-slate-400 hover:text-white text-2xl leading-none transition-colors"
-            onClick={() => setZoomedImage(null)}
-            aria-label="Cerrar zoom"
-          >
-            ✕
-          </button>
-          
-          <div className="flex flex-col items-center max-w-[90vw] max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
-            <p className="text-slate-300 text-sm mb-4 font-medium text-center">
-              {zoomedImage.name}
-            </p>
-            <img
-              src={zoomedImage.img}
-              alt={zoomedImage.name}
-              className="max-w-full max-h-[80vh] object-contain rounded-lg shadow-2xl"
-            />
-            <p className="text-slate-600 text-xs mt-4">
-              Click fuera o ✕ para cerrar
-            </p>
-          </div>
-        </div>
-      )}
+      <ImageZoom
+        src={zoomedImage?.img}
+        alt={zoomedImage?.name}
+        isOpen={!!zoomedImage}
+        onClose={() => setZoomedImage(null)}
+        title={zoomedImage?.name}
+      />
     </div>
   )
 }

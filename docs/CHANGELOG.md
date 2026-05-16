@@ -1,5 +1,47 @@
 ﻿# NEXA POS
 
+## `fix(pos): ProductHelperCard se limpia al vaciar el carrito`
+
+### Problema
+Al presionar "Vaciar" (botón o ESC) en la terminal de ventas, el panel inferior donde se muestra la imagen del producto y sus detalles (`ProductHelperCard`) mantenía la información del último producto seleccionado, generando confusión.
+
+### Solución
+Se creó una función `handleClearCart()` que limpia tanto el carrito (`clearCart()`) como el producto seleccionado (`setHoveredProduct(null)`). Esta función se utiliza en:
+
+- Botón "Vaciar (ESC)" en el header del carrito
+- Atajo de teclado ESC
+- Al completar una venta (PaymentModal onSuccess)
+- Al pausar una venta (handleHoldSale)
+
+### Archivos modificados
+- `src/renderer/src/components/pos/SalesTerminal.jsx`
+
+---
+
+## `feat(ui): ImageZoom - Modal reutilizable para zoom de imágenes`
+
+### Objetivo
+Componente reutilizable que permite visualizar imágenes en tamaño completo desde un modal centrado.
+
+### Funcionalidades
+- Modal con fondo oscuro (95% de opacidad)
+- Imagen escalable con `object-contain` (máx 90vw x 80vh)
+- Botón de cerrar (X) en la esquina superior derecha
+- Cierra al hacer click fuera de la imagen
+- Soporta título opcional sobre la imagen
+- Compatible con data URLs y rutas de archivo
+
+### Uso
+El componente se utiliza en:
+- **ProductManager.jsx**: Zoom de imagen al hacer click en el preview del producto
+- **ProductHelperCard.jsx**: Zoom de imagen en la terminal POS al hacer click en la miniatura
+- **InventoryLookupModal.jsx**: Zoom de imagen en la consulta de inventario
+
+### Archivos nuevos
+- `src/renderer/src/components/ImageZoom.jsx`
+
+---
+
 ## `feat(task-28): Módulo de Identificación Visual y Ubicación de Depósito`
 
 ### Objetivo

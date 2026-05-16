@@ -9,6 +9,7 @@ import WeightModal from './WeightModal'
 import PriceCheckModal from './PriceCheckModal'
 import HeldSalesModal from './HeldSalesModal'
 import ProductHelperCard from './ProductHelperCard' // Task 28
+import InventoryLookupModal from './InventoryLookupModal' // Task 29
 
 /**
  * Terminal de ventas del POS.
@@ -40,11 +41,19 @@ export default function SalesTerminal() {
   const [isPriceCheckOpen, setIsPriceCheckOpen] = useState(false)
   // Estado del modal de ventas pausadas
   const [isHeldSalesOpen, setIsHeldSalesOpen] = useState(false)
+  // Estado del modal de consulta de inventario (F9) - Task 29
+  const [isInventoryLookupOpen, setIsInventoryLookupOpen] = useState(false)
   // Contador de ventas pausadas para el badge del botón
   const [heldCount, setHeldCount] = useState(0)
 
   // Task 28: Estados para el ProductHelperCard (mostrado en panel izquierdo fijo)
   const [hoveredProduct, setHoveredProduct] = useState(null)
+
+  // Función para limpiar el carrito Y el producto seleccionado
+  function handleClearCart() {
+    clearCart()
+    setHoveredProduct(null)
+  }
 
   // Task 28: Manejador para mostrar ProductHelperCard al pasar el mouse sobre un producto
   function handleProductMouseEnter(product) {
@@ -55,6 +64,13 @@ export default function SalesTerminal() {
   function handleProductMouseLeave() {
     setHoveredProduct(null)
   }
+
+  // Limpiar hoveredProduct cuando el carrito se vacía
+  useEffect(() => {
+    if (cart.length === 0 && hoveredProduct) {
+      setHoveredProduct(null)
+    }
+  }, [cart.length, hoveredProduct])
 
   const searchRef = useRef(null)
   const searchDebounceRef = useRef(null)
@@ -96,6 +112,16 @@ export default function SalesTerminal() {
     (e) => {
       e.preventDefault()
       setIsPriceCheckOpen(true)
+    },
+    { enableOnFormTags: true }
+  )
+
+  // F9: abrir/cerrar modal de consulta de inventario - Task 29
+  useHotkeys(
+    'f9',
+    (e) => {
+      e.preventDefault()
+      setIsInventoryLookupOpen((prev) => !prev)
     },
     { enableOnFormTags: true }
   )
@@ -151,9 +177,10 @@ export default function SalesTerminal() {
     setIsHolding(false)
 
     if (res.success) {
-      // Limpia el carrito y el cliente activo para atender al siguiente cliente
+      // Limpia el carrito, el cliente activo y el producto seleccionado para atender al siguiente cliente
       clearCart()
       setActiveCustomer(null)
+      setHoveredProduct(null)
       setHoldModalOpen(false)
       setHoldRefName('')
       searchRef.current?.focus()
@@ -193,7 +220,7 @@ export default function SalesTerminal() {
         setQuery('')
         setResults([])
       } else if (cart.length > 0) {
-        clearCart()
+        handleClearCart()
       }
     },
     { enableOnFormTags: true }
@@ -436,7 +463,7 @@ export default function SalesTerminal() {
           </h3>
           {cart.length > 0 && (
             <button
-              onClick={clearCart}
+              onClick={handleClearCart}
               className="text-xs text-red-400 hover:text-red-300 transition-colors"
             >
               Vaciar (ESC)
@@ -620,9 +647,10 @@ export default function SalesTerminal() {
           customerId={activeCustomer?.id ?? null}
           cart={cart}
           onSuccess={() => {
-            // Limpia el carrito, el cliente activo, cierra el modal y devuelve el foco al buscador
+            // Limpia el carrito, el cliente activo, el producto seleccionado, cierra el modal y devuelve el foco al buscador
             clearCart()
             setActiveCustomer(null)
+            setHoveredProduct(null)
             setPaymentModalOpen(false)
             searchRef.current?.focus()
           }}
@@ -714,6 +742,14 @@ export default function SalesTerminal() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Task 29: Modal de consulta de inventario (F9) */}
+      {isInventoryLookupOpen && (
+        <InventoryLookupModal
+          onClose={() => setIsInventoryLookupOpen(false)}
+          searchRef={searchRef}
+        />
       )}
     </div>
   )
