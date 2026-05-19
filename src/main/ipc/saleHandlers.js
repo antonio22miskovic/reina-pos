@@ -240,11 +240,11 @@ export function registerSaleHandlers() {
 
       if (!sale) return { success: false, error: 'Venta no encontrada.' }
 
-      // Ítems de la venta con nombre del producto
+      // Ítems de la venta con nombre del producto y unit_type
       const items = db
         .prepare(
           `SELECT si.quantity, si.price_usd, si.total_usd,
-                  p.name AS product_name
+                  p.name AS product_name, p.unit_type
            FROM sale_items si
            JOIN products p ON p.id = si.product_id
            WHERE si.sale_id = ?

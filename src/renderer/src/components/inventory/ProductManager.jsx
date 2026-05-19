@@ -498,7 +498,49 @@ export default function ProductManager() {
               {/* Task 24: Selector de Alícuota de IVA */}
               <div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Alícuota de IVA *</label><select tabIndex={5} value={form.tax_type} onChange={e => handleChange("tax_type", e.target.value)} className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors">{TAX_TYPES.map(t => (<option key={t.value} value={t.value}>{t.label}</option>))}</select></div>
               <div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">{form.is_combo ? "Precio de Oferta (USD) *" : "Precio (USD) *"}</label><input type="number" tabIndex={6} step="0.01" min="0" value={form.price_usd} onChange={e => handleChange("price_usd", e.target.value)} placeholder="0.00" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors" />{currentRate.rate > 0 && priceUsdNum > 0 && <p className="text-xs text-slate-400">aprox <span className="text-emerald-400 font-mono">{formatVES(priceBs)}</span> a tasa {parseFloat(currentRate.rate).toFixed(2)} Bs/$</p>}</div>
-              {!form.is_combo && (<div className="grid grid-cols-2 gap-3"><div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Stock Actual</label><input type="number" tabIndex={7} step="0.01" min="0" value={form.stock} onChange={e => handleChange("stock", e.target.value)} placeholder="0" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors" /></div><div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Stock Minimo</label><input ref={minStockRef} type="number" tabIndex={8} step="1" min="0" value={form.min_stock} onChange={e => handleChange("min_stock", e.target.value)} placeholder="5" onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); handleSubmit(e) } }} className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors" /></div></div>)}
+              {!form.is_combo && (<div className="grid grid-cols-2 gap-3">
+                {/* Task 30: Labels y placeholders dinámicos según unit_type */}
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">
+                    {form.unit_type === 'unit' ? 'Stock Actual (Unidades)' : 
+                     form.unit_type === 'kg' ? 'Stock Actual (Kilos - Kg)' : 
+                     'Stock Actual (Litros - Lt)'}
+                  </label>
+                  <input 
+                    type="number" 
+                    tabIndex={7} 
+                    step={form.unit_type === 'unit' ? '1' : '0.001'} 
+                    min="0" 
+                    value={form.stock} 
+                    onChange={e => handleChange("stock", e.target.value)} 
+                    placeholder={form.unit_type === 'unit' ? 'Ej: 12' : 
+                                  form.unit_type === 'kg' ? 'Ej: 1.500 (Gramos)' : 
+                                  'Ej: 0.750 (Mililitros)'} 
+                    className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors" 
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">
+                    {form.unit_type === 'unit' ? 'Stock Mínimo (Unidades)' : 
+                     form.unit_type === 'kg' ? 'Stock Mínimo (Kilos - Kg)' : 
+                     'Stock Mínimo (Litros - Lt)'}
+                  </label>
+                  <input 
+                    ref={minStockRef} 
+                    type="number" 
+                    tabIndex={8} 
+                    step={form.unit_type === 'unit' ? '1' : '0.001'} 
+                    min="0" 
+                    value={form.min_stock} 
+                    onChange={e => handleChange("min_stock", e.target.value)} 
+                    placeholder={form.unit_type === 'unit' ? 'Ej: 5' : 
+                                  form.unit_type === 'kg' ? 'Ej: 0.100' : 
+                                  'Ej: 0.250'} 
+                    onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); handleSubmit(e) } }} 
+                    className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors" 
+                  />
+                </div>
+              </div>)}
               {form.is_combo && <div className="p-3 bg-indigo-900/20 border border-indigo-700/50 rounded-lg"><p className="text-xs text-indigo-300">El stock de un combo se calcula dinamicamente segun sus componentes.</p></div>}
               {form.is_combo && <BundleComponentSelector components={form.components} allProducts={products} onChange={comps => handleChange("components", comps)} />}
               <div className="flex items-center justify-between bg-slate-900/50 rounded-lg px-3 py-2.5 border border-slate-700"><span className="text-sm text-slate-300">Producto activo</span><button type="button" onClick={() => handleChange("status", form.status === "active" ? "inactive" : "active")} className={"relative w-10 h-5 rounded-full transition-colors " + (form.status === "active" ? "bg-indigo-500" : "bg-slate-600")} role="switch" aria-checked={form.status === "active"}><span className={"absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform " + (form.status === "active" ? "translate-x-5" : "translate-x-0")} /></button></div>

@@ -121,7 +121,8 @@ export default function PaymentModal({
       const items = cart.map((item) => ({
         productId: item.id,
         quantity: item.quantity,
-        priceUsd: item.has_active_offer && item.final_price ? item.final_price : item.price_usd
+        priceUsd: item.has_active_offer && item.final_price ? item.final_price : item.price_usd,
+        unitType: item.unit_type || 'unit' // Task 30: Incluir unit_type para el ticket
       }))
 
       // Determina si hay monto a crédito (diferencia negativa cubierta por crédito)

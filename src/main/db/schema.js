@@ -69,7 +69,7 @@ const CREATE_PRODUCTS = `
     category_id TEXT NOT NULL REFERENCES categories(id),
     barcode     TEXT UNIQUE,
     name        TEXT NOT NULL,
-    unit_type   TEXT NOT NULL CHECK(unit_type IN ('unit', 'kg')),
+    unit_type   TEXT NOT NULL CHECK(unit_type IN ('unit', 'kg', 'lt')),
     price_usd   REAL NOT NULL DEFAULT 0,
     stock       REAL NOT NULL DEFAULT 0,
     tax_type    TEXT NOT NULL DEFAULT 'G' CHECK(tax_type IN ('G', 'R', 'E', 'A')),

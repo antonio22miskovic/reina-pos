@@ -59,6 +59,20 @@ function truncate(str, maxLen) {
   return str.length > maxLen ? str.slice(0, maxLen - 3) + '...' : str
 }
 
+/**
+ * Task 30: Formatea la cantidad según el unit_type para el ticket
+ * @param {number} quantity
+ * @param {string} unitType - 'unit', 'kg', o 'lt'
+ * @returns {string}
+ */
+function formatQuantity(quantity, unitType) {
+  if (unitType === 'unit') {
+    return `${Math.round(quantity)} un`
+  }
+  // Para kg o lt, mostrar 3 decimales
+  return `${quantity.toFixed(3)} ${unitType}`
+}
+
 // ─── Estilos inline para impresión térmica 80mm ───────────────────────────────
 
 const styles = {
@@ -175,9 +189,9 @@ export default function ReceiptTemplate({ sale, items = [], payments = [], busin
             <span style={styles.itemLeft}>{truncate(item.product_name, 22)}</span>
             <span style={styles.itemRight}>{fmtUsd(item.total_usd)}</span>
           </div>
-          {/* Línea 2: cantidad × precio unitario */}
+          {/* Línea 2: cantidad × precio unitario - Task 30: formatear según unit_type */}
           <div style={{ ...styles.itemRow, color: '#555', fontSize: '11px', marginBottom: '4px' }}>
-            <span>{item.quantity} x {fmtUsd(item.price_usd)}</span>
+            <span>{formatQuantity(item.quantity, item.unit_type)} x {fmtUsd(item.price_usd)}</span>
           </div>
         </div>
       ))}
