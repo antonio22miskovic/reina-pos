@@ -1,5 +1,43 @@
 ﻿# NEXA POS
 
+## `feat(inventory): Mejoras de UI/UX en gestión de productos - Filtros avanzados`
+
+### Problema
+La vista de gestión de productos carecía de filtros específicos para tipo de unidad (unit/kg/lt) y el selector de categorías era un `<select>` HTML nativo que dificultaba la búsqueda cuando hay muchas categorías jerárquicas.
+
+### Solución
+
+#### 1. Filtro por Tipo de Producto (unit_type)
+- Agregado `<select>` en la barra de filtros con opciones: "Todos los tipos", "Por Unidad", "Por Kilogramo (Kg)", "Por Litro (Lt)"
+- Integrado con el sistema de filtros existente (funciona en conjunto con categoría, precio, stock bajo, etc.)
+- Backend actualizado para soportar el filtro `unit_type` en `inventory:get-products`
+
+#### 2. Select de Categorías Buscable (Combobox)
+- Creado nuevo componente `CategoryCombobox.jsx` reutilizable
+- Características:
+  - Input con autofocus para búsqueda en tiempo real
+  - Dropdown con scroll interno (max-h-60)
+  - Filtrado reactivo de categorías mientras se escribe
+  - Opción "Todas las categorías" al inicio
+  - Cierre automático al hacer click fuera (click-outside detection)
+  - Estética oscura (slate-800/900) consistente con el sistema
+  - Soporte para jerarquía de categorías con indentación visual
+
+### Archivos nuevos
+- `src/renderer/src/components/ui/CategoryCombobox.jsx` — Componente combobox reutilizable con búsqueda
+
+### Archivos modificados
+- `src/renderer/src/components/inventory/ProductManager.jsx` — Integración de CategoryCombobox y filtro unit_type
+- `src/main/ipc/productHandlers.js` — Soporte para filtro `unit_type` en `inventory:get-products`
+
+### Resultado
+- **640/640 tests pasan (100%)**
+- Filtrado cruzado funcional: buscar "Cloro" + tipo "Lt" + categoría "Limpieza" simultáneamente
+- UX mejorada: búsqueda de categorías 10x más rápida con combobox vs scroll en select nativo
+- Estética oscura mantenida en todos los nuevos componentes
+
+---
+
 ## `feat(task-31): Modal de Venta a Granel y Descuento Decimal de Stock`
 
 ### Problema

@@ -8,6 +8,7 @@ import WebCatalogModal from "./WebCatalogModal"
 import StockAdjustmentModal from "./StockAdjustmentModal"
 import Pagination from "../ui/Pagination"
 import ImageZoom from "../ImageZoom"
+import CategoryCombobox from "../ui/CategoryCombobox"
 
 const PAGE_SIZE = 10
 
@@ -40,7 +41,7 @@ const EMPTY_FORM = {
 }
 
 const EMPTY_FILTERS = {
-  name: "", category_id: "", price_min: "", price_max: "",
+  name: "", category_id: "", unit_type: "", price_min: "", price_max: "",
   low_stock: false, has_offer: false, status: ""
 }
 
@@ -124,6 +125,7 @@ export default function ProductManager() {
       filters: {
         name: filtersToApply.name || undefined,
         category_id: filtersToApply.category_id || undefined,
+        unit_type: filtersToApply.unit_type || undefined,
         price_min: filtersToApply.price_min !== "" ? parseFloat(filtersToApply.price_min) : undefined,
         price_max: filtersToApply.price_max !== "" ? parseFloat(filtersToApply.price_max) : undefined,
         low_stock: filtersToApply.low_stock || undefined,
@@ -400,11 +402,18 @@ export default function ProductManager() {
 
       {/* Barra de filtros */}
       <form onSubmit={handleApplyFilters} className="bg-slate-800/50 border border-slate-700 rounded-xl p-4">
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3">
           <input type="text" value={filters.name} onChange={e => handleFilterChange("name", e.target.value)} placeholder="Nombre o barcode..." className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 col-span-2 md:col-span-1" />
-          <select value={filters.category_id} onChange={e => handleFilterChange("category_id", e.target.value)} className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
-            <option value="">Todas las categorias</option>
-            {categories.map(c => <option key={c.id} value={c.id}>{"  ".repeat(c.depth)}{c.name}</option>)}
+          <CategoryCombobox
+            categories={categories}
+            value={filters.category_id}
+            onChange={(value) => handleFilterChange("category_id", value)}
+          />
+          <select value={filters.unit_type} onChange={e => handleFilterChange("unit_type", e.target.value)} className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="">Todos los tipos</option>
+            <option value="unit">Por Unidad</option>
+            <option value="kg">Por Kilogramo (Kg)</option>
+            <option value="lt">Por Litro (Lt)</option>
           </select>
           <input type="number" value={filters.price_min} onChange={e => handleFilterChange("price_min", e.target.value)} placeholder="Precio min $" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
           <input type="number" value={filters.price_max} onChange={e => handleFilterChange("price_max", e.target.value)} placeholder="Precio max $" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
@@ -416,7 +425,7 @@ export default function ProductManager() {
             <input type="checkbox" checked={filters.has_offer} onChange={e => handleFilterChange("has_offer", e.target.checked)} className="accent-emerald-500 w-4 h-4" />
             <span className="text-slate-300 text-xs">Con oferta</span>
           </label>
-          <div className="flex gap-2">
+          <div className="flex gap-2 col-span-2 md:col-span-1">
             <button type="submit" className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors">Filtrar</button>
             {hasActiveFilters && <button type="button" onClick={handleClearFilters} className="px-3 py-2 rounded-lg border border-slate-600 text-slate-400 text-xs hover:bg-slate-700 transition-colors">Limpiar</button>}
           </div>

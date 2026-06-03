@@ -155,6 +155,10 @@ export function registerProductHandlers() {
         conditions.push('p.category_id = ?')
         params.push(filters.category_id)
       }
+      if (filters.unit_type) {
+        conditions.push('p.unit_type = ?')
+        params.push(filters.unit_type)
+      }
       if (typeof filters.price_min === 'number' && isFinite(filters.price_min)) {
         conditions.push('p.price_usd >= ?')
         params.push(filters.price_min)
