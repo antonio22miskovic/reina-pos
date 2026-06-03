@@ -149,12 +149,11 @@ export function registerSaleHandlers() {
                 )
               }
 
-              db.prepare('UPDATE products SET stock = ? WHERE id = ?').run(
-                newStock,
+              db.prepare('UPDATE products SET stock = ROUND(stock - ?, 3) WHERE id = ?').run(
+                totalQty,
                 comp.product_id
               )
 
-              // Movimiento de inventario por venta del componente
               db.prepare(
                 `
                 INSERT INTO inventory_movements (id, product_id, user_id, type, quantity, notes, created_at)
@@ -170,7 +169,6 @@ export function registerSaleHandlers() {
               )
             }
           } else {
-            // Producto simple: descuenta stock directamente
             const newStock = product.stock - item.quantity
             if (newStock < 0) {
               throw new Error(
@@ -178,9 +176,8 @@ export function registerSaleHandlers() {
               )
             }
 
-            db.prepare('UPDATE products SET stock = ? WHERE id = ?').run(newStock, item.productId)
+            db.prepare('UPDATE products SET stock = ROUND(stock - ?, 3) WHERE id = ?').run(item.quantity, item.productId)
 
-            // Movimiento de inventario por venta
             db.prepare(
               `
               INSERT INTO inventory_movements (id, product_id, user_id, type, quantity, notes, created_at)

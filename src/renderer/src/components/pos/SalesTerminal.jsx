@@ -6,6 +6,7 @@ import { formatUSD, formatVES } from '../../utils/currency'
 import PaymentModal from './PaymentModal'
 import CustomerHeader from './CustomerHeader'
 import WeightModal from './WeightModal'
+import FractionalAmountModal from './FractionalAmountModal'
 import PriceCheckModal from './PriceCheckModal'
 import HeldSalesModal from './HeldSalesModal'
 import ProductHelperCard from './ProductHelperCard' // Task 28
@@ -35,11 +36,9 @@ export default function SalesTerminal() {
   const [isSearching, setIsSearching] = useState(false)
   const [searchError, setSearchError] = useState(null)
   const [paymentModalOpen, setPaymentModalOpen] = useState(false)
-  // Producto pesable pendiente de captura de peso antes de agregar al carrito
   const [weighingProduct, setWeighingProduct] = useState(null)
-  // Estado de conexión de la balanza (se consulta al abrir el modal de peso)
   const [scaleConnected, setScaleConnected] = useState(false)
-  // Estado del modal de consulta de precios (F12)
+  const [fractionalProduct, setFractionalProduct] = useState(null)
   const [isPriceCheckOpen, setIsPriceCheckOpen] = useState(false)
   // Estado del modal de ventas pausadas
   const [isHeldSalesOpen, setIsHeldSalesOpen] = useState(false)
@@ -323,14 +322,11 @@ export default function SalesTerminal() {
   }
 
   function handleAddProduct(product) {
-    // Si el producto es pesable, consulta el estado de la balanza y abre el modal de peso
     if (product.is_weighable) {
-      // Verifica si hay balanza conectada para determinar el modo del modal
       window.api.getScaleStatus().then((res) => {
         setScaleConnected(res.success && res.data.connected)
         setWeighingProduct(product)
       }).catch(() => {
-        // Si falla la consulta, asume sin balanza → modo manual
         setScaleConnected(false)
         setWeighingProduct(product)
       })
@@ -338,6 +334,14 @@ export default function SalesTerminal() {
       setResults([])
       return
     }
+
+    if (product.unit_type === 'kg' || product.unit_type === 'lt') {
+      setFractionalProduct(product)
+      setQuery('')
+      setResults([])
+      return
+    }
+
     addToCart(product)
     setQuery('')
     setResults([])
@@ -668,13 +672,28 @@ export default function SalesTerminal() {
           priceUsd={weighingProduct.price_usd}
           scaleConnected={scaleConnected}
           onConfirm={(weight) => {
-            // Agrega el producto al carrito con la cantidad = peso capturado
             addToCart({ ...weighingProduct, quantity: weight })
             setWeighingProduct(null)
             searchRef.current?.focus()
           }}
           onCancel={() => {
             setWeighingProduct(null)
+            searchRef.current?.focus()
+          }}
+        />
+      )}
+
+      {/* Modal de venta a granel — Task 31 */}
+      {fractionalProduct && (
+        <FractionalAmountModal
+          product={fractionalProduct}
+          onConfirm={(quantity) => {
+            addToCart({ ...fractionalProduct, quantity })
+            setFractionalProduct(null)
+            searchRef.current?.focus()
+          }}
+          onCancel={() => {
+            setFractionalProduct(null)
             searchRef.current?.focus()
           }}
         />

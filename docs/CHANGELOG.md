@@ -1,5 +1,78 @@
 ﻿# NEXA POS
 
+## `feat(task-31): Modal de Venta a Granel y Descuento Decimal de Stock`
+
+### Problema
+Productos vendidos por litro (lt) y kilo (kg) requerían captura manual de cantidad decimal, pero el flujo actual solo soportaba productos por unidad (cantidad = 1) o productos pesables con balanza (is_weighable). Además, el descuento de stock fraccionario en SQLite generaba ruido de punto flotante IEEE 754 (ej: 1.000 - 0.350 = 0.6499999999999999).
+
+### Solución
+
+#### 1. Nuevo Componente: FractionalAmountModal.jsx
+Modal independiente con estética oscura (Slate-800/900) para captura de cantidad decimal:
+- **Input numérico grande** con autofocus para escritura rápida
+- **Presets de acceso rápido**: 0.5, 1, 2, 5 unidades con atajos F1-F4
+- **Cálculo de subtotal en tiempo real**: `cantidad × precio / unidad`
+- **Atajos de teclado**: Enter confirma, Esc cancela
+- **Validación**: solo permite confirmar si cantidad > 0
+
+```jsx
+// Uso en SalesTerminal.jsx
+{fractionalProduct && (
+  <FractionalAmountModal
+    product={fractionalProduct}
+    onConfirm={(quantity) => {
+      addToCart({ ...fractionalProduct, quantity })
+      setFractionalProduct(null)
+    }}
+    onCancel={() => setFractionalProduct(null)}
+  />
+)}
+```
+
+#### 2. Intercepción en SalesTerminal.jsx
+Modificada la función `handleAddProduct()` para detectar productos fraccionarios:
+- **unit_type === 'unit'**: agrega directamente con cantidad 1 (comportamiento actual)
+- **unit_type === 'kg' o 'lt'**: abre FractionalAmountModal para captura decimal
+- **is_weighable === true**: abre WeightModal para captura con balanza (sin cambios)
+
+```js
+if (product.unit_type === 'kg' || product.unit_type === 'lt') {
+  setFractionalProduct(product)
+  return
+}
+```
+
+#### 3. Refactor SQL con ROUND en saleHandlers.js
+Cambiada la query de descuento de stock para usar `ROUND(..., 3)` en SQLite:
+- **Antes**: `UPDATE products SET stock = ? WHERE id = ?` (pasaba `newStock` calculado en JS)
+- **Después**: `UPDATE products SET stock = ROUND(stock - ?, 3) WHERE id = ?` (pasa `item.quantity`)
+- **Impacto**: elimina ruido IEEE 754 en columna stock (ej: 0.6499999999999999 → 0.650)
+- **Aplicado**: productos simples y componentes de combos
+
+### Archivos nuevos
+- `src/renderer/src/components/pos/FractionalAmountModal.jsx` — Modal de captura decimal con presets y atajos
+
+### Archivos modificados
+- `src/renderer/src/components/pos/SalesTerminal.jsx` — Intercepción de productos fraccionarios + render del modal
+- `src/main/ipc/saleHandlers.js` — `ROUND(stock - ?, 3)` en descuento de stock (simples y combos)
+- `tests/main/ipc/saleFlow.integration.test.js` — 3 tests de precisión decimal con ROUND
+
+### Tests (3 nuevos — Total acumulado: 640)
+
+| # | Caso | Estado |
+|---|---|---|
+| 1 | Descuenta 0.350 kg de 1.000 kg → stock = 0.650 (sin ruido IEEE 754) | OK |
+| 2 | Descuenta 0.750 lt de 2.500 lt → stock = 1.750 | OK |
+| 3 | Múltiples ventas fraccionarias mantienen precisión acumulada (0.333 + 0.667 = 1.000) | OK |
+
+### Resultado
+- **640/640 tests pasan (100%)**
+- Soporte completo para venta por kg/lt con captura decimal
+- Stock fraccionario sin errores de punto flotante
+- Flujo keyboard-first: F1-F4 para presets, Enter para confirmar, Esc para cancelar
+
+---
+
 ## `perf(terminal): Bloque 3 - Optimización de Rendimiento y Eficiencia en Mostrador`
 
 ### Problema

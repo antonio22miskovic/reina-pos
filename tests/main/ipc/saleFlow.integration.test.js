@@ -361,4 +361,75 @@ describe('Integración End-to-End: Scan → Carrito → Pago → DB', () => {
       expect(saleItem.total_usd).toBe(1.11)
     })
   })
+
+  describe('Task 31: ROUND en descuento de stock decimal', () => {
+    it('descuenta 0.350 kg de 1.000 kg dejando exactamente 0.650 kg (sin ruido IEEE 754)', () => {
+      const productId = insertProduct({ name: 'Carne Molida', price_usd: 4.00, stock: 1.000, unit_type: 'kg' })
+
+      const result = processSale(db, {
+        shiftId: TEST_SHIFT_ID,
+        userId: TEST_USER_ID,
+        items: [{ productId, quantity: 0.350, priceUsd: 4.00 }],
+        payments: [{ method: 'CASH_USD', amountUsd: 1.40, amountVes: 0 }],
+        totalUsd: 1.40,
+        totalVes: 66.01,
+        exchangeRate: 47.15
+      })
+
+      expect(result.success).toBe(true)
+
+      const product = db.prepare('SELECT stock FROM products WHERE id = ?').get(productId)
+      expect(product.stock).toBe(0.650)
+      expect(product.stock.toString()).not.toContain('0.6499999')
+      expect(product.stock.toString()).not.toContain('0.6500001')
+    })
+
+    it('descuenta 0.750 lt de 2.500 lt dejando exactamente 1.750 lt', () => {
+      const productId = insertProduct({ name: 'Aceite', price_usd: 3.00, stock: 2.500, unit_type: 'lt' })
+
+      const result = processSale(db, {
+        shiftId: TEST_SHIFT_ID,
+        userId: TEST_USER_ID,
+        items: [{ productId, quantity: 0.750, priceUsd: 3.00 }],
+        payments: [{ method: 'CASH_USD', amountUsd: 2.25, amountVes: 0 }],
+        totalUsd: 2.25,
+        totalVes: 106.09,
+        exchangeRate: 47.15
+      })
+
+      expect(result.success).toBe(true)
+
+      const product = db.prepare('SELECT stock FROM products WHERE id = ?').get(productId)
+      expect(product.stock).toBe(1.750)
+    })
+
+    it('múltiples ventas fraccionarias mantienen precisión acumulada', () => {
+      const productId = insertProduct({ name: 'Queso', price_usd: 8.50, stock: 5.000, unit_type: 'kg' })
+
+      const sale1 = processSale(db, {
+        shiftId: TEST_SHIFT_ID,
+        userId: TEST_USER_ID,
+        items: [{ productId, quantity: 0.333, priceUsd: 8.50 }],
+        payments: [{ method: 'CASH_USD', amountUsd: 2.83, amountVes: 0 }],
+        totalUsd: 2.83,
+        totalVes: 133.43,
+        exchangeRate: 47.15
+      })
+      expect(sale1.success).toBe(true)
+
+      const sale2 = processSale(db, {
+        shiftId: TEST_SHIFT_ID,
+        userId: TEST_USER_ID,
+        items: [{ productId, quantity: 0.667, priceUsd: 8.50 }],
+        payments: [{ method: 'CASH_USD', amountUsd: 5.67, amountVes: 0 }],
+        totalUsd: 5.67,
+        totalVes: 267.34,
+        exchangeRate: 47.15
+      })
+      expect(sale2.success).toBe(true)
+
+      const product = db.prepare('SELECT stock FROM products WHERE id = ?').get(productId)
+      expect(product.stock).toBe(4.000)
+    })
+  })
 })
