@@ -192,21 +192,112 @@ export function enrichWithOffer(product) {
 }
 
 /**
+ * Busca ofertas activas para múltiples productos en una sola consulta batch.
+ * Elimina el problema N+1 usando IN (?, ?, ...) en lugar de queries individuales.
+ *
+ * @param {Array<string>} productIds - Array de IDs de productos
+ * @returns {Map<string, object>} Map de productId → oferta activa (o undefined si no tiene)
+ */
+export function findActiveOffersBatch(productIds) {
+  if (!Array.isArray(productIds) || productIds.length === 0) {
+    return new Map()
+  }
+
+  try {
+    const db = databaseManager.getDb()
+    const now = new Date().toISOString()
+
+    // Construye placeholders dinámicos: (?, ?, ?, ...)
+    const placeholders = productIds.map(() => '?').join(', ')
+
+    // Consulta batch: trae todas las ofertas activas para los productos en una sola query
+    const offers = db
+      .prepare(
+        `SELECT * FROM product_offers
+         WHERE product_id IN (${placeholders})
+           AND is_active = 1
+           AND start_date <= ?
+           AND end_date >= ?
+         ORDER BY product_id, end_date ASC`
+      )
+      .all(...productIds, now, now)
+
+    // Agrupa por product_id y selecciona la primera (end_date más cercana)
+    const offersMap = new Map()
+    for (const offer of offers) {
+      if (!offersMap.has(offer.product_id)) {
+        offersMap.set(offer.product_id, offer)
+      }
+    }
+
+    return offersMap
+  } catch (error) {
+    console.warn('[ProductService] Tabla product_offers no encontrada:', error.message)
+    return new Map()
+  }
+}
+
+/**
  * Enriches a list of products with their active offers.
+ * Usa consulta batch para eliminar el problema N+1.
  *
  * @param {Array} products - Array of product objects
  * @returns {Array} Array of products with offer information enriched
  */
 export function enrichProductsWithOffers(products) {
-  if (!Array.isArray(products)) return []
+  if (!Array.isArray(products) || products.length === 0) return []
 
-  return products.map((product) => enrichWithOffer(product))
+  // Batch query: una sola consulta para todos los productos
+  const productIds = products.map((p) => p.id)
+  const offersMap = findActiveOffersBatch(productIds)
+
+  // Enriquece cada producto con su oferta (si existe)
+  return products.map((product) => {
+    const taxType = product.tax_type || 'G'
+    const basePrice = product.price_usd
+    const taxInfo = calculateTax(basePrice, taxType)
+
+    const offer = offersMap.get(product.id)
+
+    if (!offer) {
+      return {
+        ...product,
+        original_price: basePrice,
+        final_price: basePrice,
+        has_active_offer: false,
+        offer_label: null,
+        tax_type: taxType,
+        tax_name: TAX_TYPES[taxType]?.name || 'General',
+        tax_percent: taxInfo.tax_percent,
+        tax_amount: taxInfo.tax_amount,
+        price_with_tax: Math.round((basePrice + taxInfo.tax_amount) * 100) / 100
+      }
+    }
+
+    const finalPrice = calculateDiscount(basePrice, offer)
+    const offerLabel = getOfferLabel(offer)
+    const taxAfterDiscount = calculateTax(finalPrice, taxType)
+
+    return {
+      ...product,
+      original_price: basePrice,
+      final_price: finalPrice,
+      has_active_offer: true,
+      offer_label: offerLabel,
+      tax_type: taxType,
+      tax_name: TAX_TYPES[taxType]?.name || 'General',
+      tax_percent: taxAfterDiscount.tax_percent,
+      tax_amount: taxAfterDiscount.tax_amount,
+      price_with_tax: Math.round((finalPrice + taxAfterDiscount.tax_amount) * 100) / 100
+    }
+  })
 }
 
 export const ProductService = {
   calculateDiscount,
   getOfferLabel,
   findActiveOffer,
+  findActiveOffersBatch,
   enrichWithOffer,
   enrichProductsWithOffers,
   calculateTax,
