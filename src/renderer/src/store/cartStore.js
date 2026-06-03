@@ -16,8 +16,8 @@ const IGTF_RATE = 0.03 // 3%
  * @param {number} value
  * @returns {number}
  */
-function roundMoney(value) {
-  return Math.round(value * 100) / 100
+export function roundMoney(value) {
+  return Number(Math.round(value + 'e2') + 'e-2')
 }
 
 /**

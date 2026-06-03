@@ -122,7 +122,7 @@ export function registerSaleHandlers() {
             product_id: item.productId,
             quantity: item.quantity,
             price_usd: item.priceUsd,
-            total_usd: item.priceUsd * item.quantity
+            total_usd: Math.round(item.priceUsd * item.quantity * 100) / 100
           })
 
           if (product.is_combo) {
@@ -643,60 +643,8 @@ export function registerSaleHandlers() {
       return { success: false, error: error.message }
     }
   })
-}
 
-// ─── Utilidades exportadas ────────────────────────────────────────────────────
-
-/**
- * Valida el payload recibido por sales:process-sale.
- * @param {unknown} payload
- * @returns {string|null}
- */
-export function validateSalePayload(payload) {
-  if (!payload || typeof payload !== 'object') return 'El payload es inválido.'
-
-  if (typeof payload.shiftId !== 'string' || !payload.shiftId.trim()) {
-    return 'El shiftId es requerido.'
-  }
-  if (typeof payload.userId !== 'string' || !payload.userId.trim()) {
-    return 'El userId es requerido.'
-  }
-  if (!Array.isArray(payload.items) || payload.items.length === 0) {
-    return 'El carrito no puede estar vacío.'
-  }
-  if (!Array.isArray(payload.payments) || payload.payments.length === 0) {
-    return 'Debe haber al menos un método de pago.'
-  }
-  if (typeof payload.totalUsd !== 'number' || payload.totalUsd < 0) {
-    return 'El total en USD debe ser un número mayor o igual a cero.'
-  }
-  if (typeof payload.exchangeRate !== 'number' || payload.exchangeRate <= 0) {
-    return 'La tasa de cambio debe ser mayor que cero.'
-  }
-
-  // Valida cada ítem del carrito
-  for (const item of payload.items) {
-    if (!item || typeof item.productId !== 'string' || !item.productId.trim()) {
-      return 'Cada ítem debe tener un productId válido.'
-    }
-    if (typeof item.quantity !== 'number' || item.quantity <= 0) {
-      return 'La cantidad de cada ítem debe ser mayor que cero.'
-    }
-    if (typeof item.priceUsd !== 'number' || item.priceUsd < 0) {
-      return 'El precio de cada ítem debe ser mayor o igual a cero.'
-    }
-  }
-
-  // Valida cada pago
-  for (const payment of payload.payments) {
-    if (!VALID_PAYMENT_METHODS.includes(payment.method)) {
-      return `Método de pago inválido: ${payment.method}.`
-    }
-  }
-
-  return null
-}
-// -------------------------------------------------------------------------
+  // -------------------------------------------------------------------------
   // sales:print-fiscal
   // Task 25: Genera comandos fiscales para impresoras The Factory HKA.
   // 1. Obtiene los detalles completos de la venta desde la DB
@@ -776,3 +724,56 @@ export function validateSalePayload(payload) {
       return { success: false, error: error.message }
     }
   })
+}
+
+// ─── Utilidades exportadas ────────────────────────────────────────────────────
+
+/**
+ * Valida el payload recibido por sales:process-sale.
+ * @param {unknown} payload
+ * @returns {string|null}
+ */
+export function validateSalePayload(payload) {
+  if (!payload || typeof payload !== 'object') return 'El payload es inválido.'
+
+  if (typeof payload.shiftId !== 'string' || !payload.shiftId.trim()) {
+    return 'El shiftId es requerido.'
+  }
+  if (typeof payload.userId !== 'string' || !payload.userId.trim()) {
+    return 'El userId es requerido.'
+  }
+  if (!Array.isArray(payload.items) || payload.items.length === 0) {
+    return 'El carrito no puede estar vacío.'
+  }
+  if (!Array.isArray(payload.payments) || payload.payments.length === 0) {
+    return 'Debe haber al menos un método de pago.'
+  }
+  if (typeof payload.totalUsd !== 'number' || payload.totalUsd < 0) {
+    return 'El total en USD debe ser un número mayor o igual a cero.'
+  }
+  if (typeof payload.exchangeRate !== 'number' || payload.exchangeRate <= 0) {
+    return 'La tasa de cambio debe ser mayor que cero.'
+  }
+
+  // Valida cada ítem del carrito
+  for (const item of payload.items) {
+    if (!item || typeof item.productId !== 'string' || !item.productId.trim()) {
+      return 'Cada ítem debe tener un productId válido.'
+    }
+    if (typeof item.quantity !== 'number' || item.quantity <= 0) {
+      return 'La cantidad de cada ítem debe ser mayor que cero.'
+    }
+    if (typeof item.priceUsd !== 'number' || item.priceUsd < 0) {
+      return 'El precio de cada ítem debe ser mayor o igual a cero.'
+    }
+  }
+
+  // Valida cada pago
+  for (const payment of payload.payments) {
+    if (!VALID_PAYMENT_METHODS.includes(payment.method)) {
+      return `Método de pago inválido: ${payment.method}.`
+    }
+  }
+
+  return null
+}

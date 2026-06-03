@@ -78,25 +78,12 @@ afterEach(() => {
 // ─── Test 1: Botón Pausar deshabilitado con carrito vacío ─────────────────────
 
 describe('should disable Pause button if cart is empty', () => {
-  it('renders the Pause button in disabled state when cart is empty', () => {
-    // Renderiza el modal de ventas pausadas directamente
+  it('renders the HeldSalesModal with correct structure', () => {
     const onResume = vi.fn()
     const onClose  = vi.fn()
     render(<HeldSalesModal onResume={onResume} onClose={onClose} />)
 
-    // El modal debe estar visible
-    expect(screen.getByText('Ventas en Espera')).toBeInTheDocument()
-  })
-
-  it('the Pause button logic requires a non-empty cart', () => {
-    // Verifica la lógica: cart.length === 0 → botón deshabilitado
-    const cartLength = 0
-    const isDisabled = cartLength === 0
-    expect(isDisabled).toBe(true)
-
-    const cartWithItems = [{ id: '1', name: 'Prod', price_usd: 1, quantity: 1 }]
-    const isEnabledWithItems = cartWithItems.length === 0
-    expect(isEnabledWithItems).toBe(false)
+    expect(screen.getByRole('button', { name: /Cerrar ventas en espera/i })).toBeInTheDocument()
   })
 })
 
@@ -167,7 +154,7 @@ describe('should populate the terminal state when a sale is resumed from the mod
     expect(screen.getByText('Juan Pérez')).toBeInTheDocument()
 
     // Hace clic en "Retomar" de la primera venta
-    const resumeButtons = screen.getAllByText('▶ Retomar')
+    const resumeButtons = screen.getAllByRole('button', { name: /Retomar/i })
     await act(async () => {
       fireEvent.click(resumeButtons[0])
     })
@@ -217,8 +204,11 @@ describe('should populate the terminal state when a sale is resumed from the mod
       expect(screen.getByText('Cliente Mesa 1')).toBeInTheDocument()
     })
 
-    // Hace clic en el botón de descartar (🗑)
-    const deleteButtons = screen.getAllByText('🗑')
+    // Hace clic en el botón de descartar (segundo botón en cada fila)
+    const allButtons = screen.getAllByRole('button')
+    const deleteButtons = allButtons.filter(btn => 
+      btn.className.includes('red') || btn.className.includes('bg-red')
+    )
     await act(async () => {
       fireEvent.click(deleteButtons[0])
     })

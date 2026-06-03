@@ -27,6 +27,8 @@ export default function SalesTerminal() {
   const activeCustomer = useAppStore((s) => s.activeCustomer)
   const setActiveCustomer = useAppStore((s) => s.setActiveCustomer)
   const { cart, addToCart, updateQuantity, removeFromCart, clearCart } = useCartStore()
+  const subtotalUsd = useCartStore((s) => s.subtotalUsd)
+  const subtotalVesFn = useCartStore((s) => s.subtotalVes)
 
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
@@ -75,13 +77,7 @@ export default function SalesTerminal() {
   const searchRef = useRef(null)
   const searchDebounceRef = useRef(null)
 
-  // Calcula totales en tiempo real (usa final_price si hay oferta activa)
-  const subtotalUsd = cart.reduce((sum, item) => {
-    const price = item.has_active_offer && item.final_price ? item.final_price : item.price_usd
-    return sum + price * item.quantity
-  }, 0)
-  const subtotalUsdRounded = Math.round(subtotalUsd * 100) / 100
-  const subtotalVes = Math.round(subtotalUsdRounded * currentRate.rate * 100) / 100
+  const subtotalVes = subtotalVesFn(currentRate.rate)
 
   // ─── Atajos de teclado ────────────────────────────────────────────────────
 
@@ -565,7 +561,7 @@ export default function SalesTerminal() {
           <div className="flex items-center justify-between">
             <span className="text-slate-400 text-sm">Total USD</span>
             <span className="text-white font-mono font-bold text-2xl">
-              {formatUSD(subtotalUsdRounded)}
+              {formatUSD(subtotalUsd)}
             </span>
           </div>
           {currentRate.rate > 0 && (
@@ -639,7 +635,7 @@ export default function SalesTerminal() {
       {/* Modal de pago multimoneda — Tarea 6B */}
       {paymentModalOpen && (
         <PaymentModal
-          subtotalUsd={subtotalUsdRounded}
+          subtotalUsd={subtotalUsd}
           subtotalVes={subtotalVes}
           exchangeRate={currentRate.rate}
           shiftId={activeShift?.id}

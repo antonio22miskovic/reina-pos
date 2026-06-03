@@ -17,80 +17,85 @@ import {
   processFiscalClosure,
   processFiscalXReport
 } from '../../../src/main/services/FiscalPrinterService.js'
+import { calculateIGTF } from '../../../src/main/services/ProductService.js'
+import { roundMoney } from '../../../src/renderer/src/store/cartStore.js'
 
 describe('FiscalAudit - Integridad de Fondos', () => {
-  // Test: Verifica que el expected_balance sea exactamente (Initial Cash + Sales in Cash)
-  describe('expected_balance calculation', () => {
-    it('should calculate expected_balance as Initial Cash + Cash Sales', () => {
+  describe('expected_balance calculation - lógica de filtrado de pagos', () => {
+    function calculateExpectedBalance(initialCash, payments) {
+      const cashUsdPayments = payments
+        .filter(p => p.method === 'CASH_USD')
+        .reduce((sum, p) => sum + p.amount, 0)
+      return initialCash + cashUsdPayments
+    }
+
+    it('expected_balance = Initial Cash + solo pagos CASH_USD', () => {
       const initialCash = 100
-      const cashSales = 50
+      const payments = [
+        { method: 'CASH_USD', amount: 50 }
+      ]
       
-      // Simula el cálculo de expected_balance
-      const expectedBalance = initialCash + cashSales
-      
-      expect(expectedBalance).toBe(150)
+      expect(calculateExpectedBalance(initialCash, payments)).toBe(150)
     })
 
-    it('should calculate expected_balance with multiple cash sales', () => {
+    it('expected_balance con múltiples pagos CASH_USD', () => {
       const initialCash = 200
-      const cashSales = 30 + 30 + 30 // 3 ventas de $30
+      const payments = [
+        { method: 'CASH_USD', amount: 30 },
+        { method: 'CASH_USD', amount: 30 },
+        { method: 'CASH_USD', amount: 30 }
+      ]
       
-      const expectedBalance = initialCash + cashSales
-      
-      expect(expectedBalance).toBe(290)
+      expect(calculateExpectedBalance(initialCash, payments)).toBe(290)
     })
 
-    it('should only include CASH_USD in expected_balance', () => {
+    it('expected_balance excluye pagos ZELLE, CARD, PAGO_MOVIL', () => {
       const initialCash = 100
-      const cashSalesUsd = 50  // Solo efectivo USD cuenta
-      const zelleSales = 100   // NO cuenta
+      const payments = [
+        { method: 'CASH_USD', amount: 50 },
+        { method: 'ZELLE', amount: 100 },
+        { method: 'CARD', amount: 75 },
+        { method: 'PAGO_MOVIL', amount: 200 }
+      ]
       
-      // expected_balance = inicial + solo efectivo USD
-      const expectedBalance = initialCash + cashSalesUsd
+      const expectedBalance = calculateExpectedBalance(initialCash, payments)
       
       expect(expectedBalance).toBe(150)
-      expect(expectedBalance).not.toBe(250) // No incluye Zelle
+      expect(expectedBalance).not.toBe(525)
     })
 
-    it('should handle zero sales correctly', () => {
+    it('expected_balance sin ventas = initialCash', () => {
       const initialCash = 50
-      const cashSales = 0
+      const payments = []
       
-      const expectedBalance = initialCash + cashSales
-      
-      expect(expectedBalance).toBe(50)
+      expect(calculateExpectedBalance(initialCash, payments)).toBe(50)
     })
   })
 })
 
 describe('FiscalAudit - Libro de Ventas y IGTF', () => {
-  // Test: Verifica cálculo de IGTF (3% sobre pagos CASH_USD)
-  describe('IGTF calculation', () => {
-    it('should calculate IGTF as 3% of CASH_USD payments', () => {
-      const paymentUsd = 10
-      const igtfRate = 0.03
-      
-      const igtfAmount = paymentUsd * igtfRate
-      
-      expect(igtfAmount).toBe(0.30)
+  describe('IGTF calculation usando calculateIGTF() real', () => {
+    it('calculateIGTF(10) retorna 3% = 0.30', () => {
+      expect(calculateIGTF(10)).toBe(0.30)
     })
 
-    it('should sum IGTF from multiple CASH_USD payments', () => {
+    it('suma de IGTF de múltiples pagos CASH_USD usando calculateIGTF()', () => {
       const payments = [
         { method: 'CASH_USD', amount: 10 },
         { method: 'CASH_USD', amount: 20 },
-        { method: 'ZELLE', amount: 15 } // No cuenta para IGTF
+        { method: 'ZELLE', amount: 15 }
       ]
       
-      const totalIgtf = payments
-        .filter(p => p.method === 'CASH_USD')
-        .reduce((sum, p) => sum + (p.amount * 0.03), 0)
+      const totalIgtf = roundMoney(
+        payments
+          .filter(p => p.method === 'CASH_USD')
+          .reduce((sum, p) => sum + calculateIGTF(p.amount), 0)
+      )
       
-      // 0.30 + 0.60 = 0.90 (Zelle no cuenta)
-      expect(totalIgtf).toBeCloseTo(0.90, 2)
+      expect(totalIgtf).toBe(0.90)
     })
 
-    it('should return 0 IGTF when no CASH_USD payments', () => {
+    it('calculateIGTF retorna 0 para pagos no-CASH_USD', () => {
       const payments = [
         { method: 'ZELLE', amount: 50 },
         { method: 'CARD', amount: 30 }
@@ -98,18 +103,13 @@ describe('FiscalAudit - Libro de Ventas y IGTF', () => {
       
       const totalIgtf = payments
         .filter(p => p.method === 'CASH_USD')
-        .reduce((sum, p) => sum + (p.amount * 0.03), 0)
+        .reduce((sum, p) => sum + calculateIGTF(p.amount), 0)
       
       expect(totalIgtf).toBe(0)
     })
 
-    it('should round IGTF to 2 decimal places', () => {
-      const paymentUsd = 10.01
-      const igtfRate = 0.03
-      
-      const igtfAmount = Math.round(paymentUsd * igtfRate * 100) / 100
-      
-      expect(igtfAmount).toBe(0.30)
+    it('calculateIGTF redondea a 2 decimales: 10.01 * 0.03 = 0.30', () => {
+      expect(calculateIGTF(10.01)).toBe(0.30)
     })
   })
 })

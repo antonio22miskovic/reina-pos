@@ -1,7 +1,7 @@
 import { ipcMain, app } from 'electron'
 import { v4 as uuidv4 } from 'uuid'
 import sharp from 'sharp'
-import { join } from 'path'
+import { join, resolve, normalize } from 'path'
 import { mkdir, writeFile, access, rename, readFile } from 'fs/promises'
 import { constants } from 'fs'
 import { existsSync } from 'fs'
@@ -532,21 +532,21 @@ export function registerProductHandlers() {
         return { success: false, error: 'La ruta de imagen es requerida.' }
       }
       
-      // Validar que no intente acceder a otros directorios
-      if (imagePath.includes('..') || imagePath.startsWith('/')) {
-        return { success: false, error: 'Ruta de imagen inválida.' }
+      const userDataPath = app.getPath('userData')
+      const fullPath = resolve(userDataPath, imagePath)
+      const normalizedPath = normalize(fullPath)
+      
+      if (!normalizedPath.startsWith(userDataPath)) {
+        return { success: false, error: 'Ruta de imagen inválida o fuera de rango permitido.' }
       }
       
-      const userDataPath = app.getPath('userData')
-      const fullPath = join(userDataPath, imagePath)
-      
       // Verificar que el archivo existe
-      if (!existsSync(fullPath)) {
+      if (!existsSync(normalizedPath)) {
         return { success: false, error: 'La imagen no existe.', exists: false }
       }
       
       // Leer el archivo y convertir a base64
-      const imageBuffer = await readFile(fullPath)
+      const imageBuffer = await readFile(normalizedPath)
       
       // Determinar el tipo MIME según la extensión
       const extension = imagePath.split('.').pop().toLowerCase()

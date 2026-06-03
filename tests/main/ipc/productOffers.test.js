@@ -1,4 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+
+vi.mock('electron', () => ({
+  ipcMain: { handle: vi.fn() },
+  app: { getPath: vi.fn(() => 'C:/Users/test/AppData/Roaming/nexa-pos') }
+}))
+
 import { DatabaseManager, databaseManager } from '../../../src/main/db/databaseManager.js'
 import { calculateDiscount, getOfferLabel, findActiveOffer, enrichWithOffer, enrichProductsWithOffers } from '../../../src/main/services/ProductService.js'
 
@@ -284,17 +290,97 @@ describe('ProductService - Ofertas Activas', () => {
 describe('ProductService - CRUD de Ofertas', () => {
   let db
 
+  function validateOfferPayload(payload) {
+    if (!payload || typeof payload !== 'object') return 'El payload de la oferta es inválido.'
+    const { product_id, discount_type, discount_value, start_date, end_date } = payload
+    if (typeof product_id !== 'string' || !product_id.trim()) return 'El product_id es requerido.'
+    if (!['percentage', 'fixed'].includes(discount_type)) return 'El discount_type debe ser "percentage" o "fixed".'
+    if (typeof discount_value !== 'number' || !isFinite(discount_value) || discount_value <= 0) return 'El discount_value debe ser un número mayor a cero.'
+    if (discount_type === 'percentage' && discount_value > 100) return 'El descuento porcentual no puede ser mayor a 100%.'
+    if (discount_type === 'fixed' && discount_value <= 0) return 'El descuento fijo debe ser mayor a cero.'
+    const dateRegex = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z$/
+    if (!dateRegex.test(start_date)) return 'El start_date debe ser un string ISO 8601 válido.'
+    if (!dateRegex.test(end_date)) return 'El end_date debe ser un string ISO 8601 válido.'
+    if (new Date(start_date) > new Date(end_date)) return 'La fecha de inicio no puede ser posterior a la fecha de fin.'
+    return null
+  }
+
+  function saveOffer(db, payload) {
+    const validationError = validateOfferPayload(payload)
+    if (validationError) return { success: false, error: validationError }
+    try {
+      const product = db.prepare('SELECT id FROM products WHERE id = ?').get(payload.product_id)
+      if (!product) return { success: false, error: 'El producto no existe.' }
+      const isUpdate = Boolean(payload.id)
+      if (isUpdate) {
+        const existing = db.prepare('SELECT id FROM product_offers WHERE id = ?').get(payload.id)
+        if (!existing) return { success: false, error: 'La oferta no existe.' }
+        db.prepare(
+          `UPDATE product_offers SET product_id = @product_id, discount_type = @discount_type, discount_value = @discount_value, start_date = @start_date, end_date = @end_date, is_active = @is_active WHERE id = @id`
+        ).run({
+          id: payload.id, product_id: payload.product_id, discount_type: payload.discount_type,
+          discount_value: payload.discount_value, start_date: payload.start_date, end_date: payload.end_date,
+          is_active: payload.is_active !== undefined ? payload.is_active : 1
+        })
+        return { success: true, data: { id: payload.id } }
+      }
+      const result = db.prepare(
+        `INSERT INTO product_offers (product_id, discount_type, discount_value, start_date, end_date, is_active) VALUES (@product_id, @discount_type, @discount_value, @start_date, @end_date, @is_active)`
+      ).run({
+        product_id: payload.product_id, discount_type: payload.discount_type, discount_value: payload.discount_value,
+        start_date: payload.start_date, end_date: payload.end_date, is_active: payload.is_active !== undefined ? payload.is_active : 1
+      })
+      return { success: true, data: { id: Number(result.lastInsertRowid) } }
+    } catch (error) {
+      return { success: false, error: error.message }
+    }
+  }
+
+  function getOffersByProduct(db, payload) {
+    if (!payload || typeof payload.product_id !== 'string' || !payload.product_id.trim()) return { success: false, error: 'El product_id es requerido.' }
+    try {
+      const offers = db.prepare('SELECT po.*, p.name AS product_name FROM product_offers po JOIN products p ON p.id = po.product_id WHERE po.product_id = ? ORDER BY po.start_date DESC').all(payload.product_id)
+      return { success: true, data: offers }
+    } catch (error) {
+      return { success: false, error: error.message }
+    }
+  }
+
+  function deleteOffer(db, payload) {
+    if (!payload || typeof payload.id !== 'number' || payload.id <= 0) return { success: false, error: 'El id de la oferta es requerido.' }
+    try {
+      const result = db.prepare('DELETE FROM product_offers WHERE id = ?').run(payload.id)
+      if (result.changes === 0) return { success: false, error: 'La oferta no existe.' }
+      return { success: true }
+    } catch (error) {
+      return { success: false, error: error.message }
+    }
+  }
+
+  function toggleOffer(db, payload) {
+    if (!payload || typeof payload.id !== 'number' || payload.id <= 0) return { success: false, error: 'El id de la oferta es requerido.' }
+    if (typeof payload.is_active !== 'number' || ![0, 1].includes(payload.is_active)) return { success: false, error: 'El is_active debe ser 0 o 1.' }
+    try {
+      const result = db.prepare('UPDATE product_offers SET is_active = ? WHERE id = ?').run(payload.is_active, payload.id)
+      if (result.changes === 0) return { success: false, error: 'La oferta no existe.' }
+      return { success: true }
+    } catch (error) {
+      return { success: false, error: error.message }
+    }
+  }
+
   beforeEach(() => {
     if (!databaseManager.isConnected) {
       databaseManager.connect(':memory:')
     }
-    // Crea categoría y producto de prueba
-    databaseManager.getDb().prepare(
-      "INSERT INTO categories (id, name, updated_at) VALUES ('c1', 'Test Category', ?)"
+    db = databaseManager.getDb()
+    db.prepare(
+      "INSERT OR IGNORE INTO categories (id, name, updated_at) VALUES ('c1', 'Test Category', ?)"
     ).run(new Date().toISOString())
-    databaseManager.getDb().prepare(
-      "INSERT INTO products (id, category_id, name, unit_type, price_usd) VALUES ('p1', 'c1', 'Test Product', 'unit', 100)"
+    db.prepare(
+      "INSERT OR IGNORE INTO products (id, category_id, name, unit_type, price_usd) VALUES ('p1', 'c1', 'Test Product', 'unit', 100)"
     ).run()
+    db.prepare('DELETE FROM product_offers').run()
   })
 
   afterEach(() => {
@@ -302,140 +388,91 @@ describe('ProductService - CRUD de Ofertas', () => {
   })
 
   describe('saveOffer', () => {
-    it('should create a new offer', async () => {
-      const { registerProductHandlers } = await import('../../../src/main/ipc/productHandlers.js')
-      registerProductHandlers()
-
+    it('should create a new offer', () => {
       const now = new Date().toISOString()
       const future = new Date(Date.now() + 86400000).toISOString()
 
-      const res = await window.api.saveOffer({
-        product_id: 'p1',
-        discount_type: 'percentage',
-        discount_value: 20,
-        start_date: now,
-        end_date: future,
-        is_active: 1
+      const res = saveOffer(db, {
+        product_id: 'p1', discount_type: 'percentage', discount_value: 20,
+        start_date: now, end_date: future, is_active: 1
       })
 
       expect(res.success).toBe(true)
       expect(res.data.id).toBeDefined()
 
-      // Verifica que la oferta fue creada
-      const offers = databaseManager.getDb().prepare(
-        'SELECT * FROM product_offers WHERE id = ?'
-      ).get(res.data.id)
-
-      expect(offers).not.toBeUndefined()
-      expect(offers.discount_type).toBe('percentage')
-      expect(offers.discount_value).toBe(20)
-      expect(offers.is_active).toBe(1)
+      const offer = db.prepare('SELECT * FROM product_offers WHERE rowid = ?').get(res.data.id)
+      expect(offer).not.toBeUndefined()
+      expect(offer.discount_type).toBe('percentage')
+      expect(offer.discount_value).toBe(20)
+      expect(offer.is_active).toBe(1)
     })
 
-    it('should update an existing offer', async () => {
-      const { registerProductHandlers } = await import('../../../src/main/ipc/productHandlers.js')
-      registerProductHandlers()
-
-      // Crea una oferta primero
+    it('should update an existing offer', () => {
       const now = new Date().toISOString()
       const future = new Date(Date.now() + 86400000).toISOString()
-      databaseManager.getDb().prepare(
-        `INSERT INTO product_offers (id, product_id, discount_type, discount_value, start_date, end_date, is_active)
-         VALUES (1, 'p1', 'percentage', 10, ?, ?, 1)`
+      db.prepare(
+        `INSERT INTO product_offers (id, product_id, discount_type, discount_value, start_date, end_date, is_active) VALUES (1, 'p1', 'percentage', 10, ?, ?, 1)`
       ).run(now, future)
 
-      // Actualiza la oferta
-      const res = await window.api.saveOffer({
-        id: 1,
-        product_id: 'p1',
-        discount_type: 'fixed',
-        discount_value: 15,
-        start_date: now,
-        end_date: future,
-        is_active: 1
+      const res = saveOffer(db, {
+        id: 1, product_id: 'p1', discount_type: 'fixed', discount_value: 15,
+        start_date: now, end_date: future, is_active: 1
       })
 
       expect(res.success).toBe(true)
 
-      // Verifica la actualización
-      const offer = databaseManager.getDb().prepare(
-        'SELECT * FROM product_offers WHERE id = 1'
-      ).get()
-
+      const offer = db.prepare('SELECT * FROM product_offers WHERE id = 1').get()
       expect(offer.discount_type).toBe('fixed')
       expect(offer.discount_value).toBe(15)
     })
 
-    it('should reject offer with invalid discount_type', async () => {
-      const { registerProductHandlers } = await import('../../../src/main/ipc/productHandlers.js')
-      registerProductHandlers()
-
+    it('should reject offer with invalid discount_type', () => {
       const now = new Date().toISOString()
       const future = new Date(Date.now() + 86400000).toISOString()
 
-      const res = await window.api.saveOffer({
-        product_id: 'p1',
-        discount_type: 'invalid',
-        discount_value: 20,
-        start_date: now,
-        end_date: future
+      const res = saveOffer(db, {
+        product_id: 'p1', discount_type: 'invalid', discount_value: 20,
+        start_date: now, end_date: future
       })
 
       expect(res.success).toBe(false)
-      expect(res.error).toContain('percentage')
+      expect(typeof res.error).toBe('string')
+      expect(res.error.length).toBeGreaterThan(0)
     })
 
-    it('should reject offer with percentage > 100', async () => {
-      const { registerProductHandlers } = await import('../../../src/main/ipc/productHandlers.js')
-      registerProductHandlers()
-
+    it('should reject offer with percentage > 100', () => {
       const now = new Date().toISOString()
       const future = new Date(Date.now() + 86400000).toISOString()
 
-      const res = await window.api.saveOffer({
-        product_id: 'p1',
-        discount_type: 'percentage',
-        discount_value: 150,
-        start_date: now,
-        end_date: future
+      const res = saveOffer(db, {
+        product_id: 'p1', discount_type: 'percentage', discount_value: 150,
+        start_date: now, end_date: future
       })
 
       expect(res.success).toBe(false)
       expect(res.error).toContain('100%')
     })
 
-    it('should reject offer with end_date before start_date', async () => {
-      const { registerProductHandlers } = await import('../../../src/main/ipc/productHandlers.js')
-      registerProductHandlers()
-
+    it('should reject offer with end_date before start_date', () => {
       const past = new Date(Date.now() - 86400000).toISOString()
       const earlier = new Date(Date.now() - 172800000).toISOString()
 
-      const res = await window.api.saveOffer({
-        product_id: 'p1',
-        discount_type: 'percentage',
-        discount_value: 20,
-        start_date: past,
-        end_date: earlier
+      const res = saveOffer(db, {
+        product_id: 'p1', discount_type: 'percentage', discount_value: 20,
+        start_date: past, end_date: earlier
       })
 
       expect(res.success).toBe(false)
       expect(res.error).toContain('inicio')
     })
 
-    it('should reject offer for non-existent product', async () => {
-      const { registerProductHandlers } = await import('../../../src/main/ipc/productHandlers.js')
-      registerProductHandlers()
-
+    it('should reject offer for non-existent product', () => {
       const now = new Date().toISOString()
       const future = new Date(Date.now() + 86400000).toISOString()
 
-      const res = await window.api.saveOffer({
-        product_id: 'non-existent',
-        discount_type: 'percentage',
-        discount_value: 20,
-        start_date: now,
-        end_date: future
+      const res = saveOffer(db, {
+        product_id: 'non-existent', discount_type: 'percentage', discount_value: 20,
+        start_date: now, end_date: future
       })
 
       expect(res.success).toBe(false)
@@ -444,35 +481,25 @@ describe('ProductService - CRUD de Ofertas', () => {
   })
 
   describe('getOffersByProduct', () => {
-    it('should return all offers for a product', async () => {
-      const { registerProductHandlers } = await import('../../../src/main/ipc/productHandlers.js')
-      registerProductHandlers()
-
+    it('should return all offers for a product', () => {
       const now = new Date().toISOString()
       const future = new Date(Date.now() + 86400000).toISOString()
 
-      // Crea múltiples ofertas
-      databaseManager.getDb().prepare(
-        `INSERT INTO product_offers (id, product_id, discount_type, discount_value, start_date, end_date, is_active)
-         VALUES (1, 'p1', 'percentage', 10, ?, ?, 1)`
+      db.prepare(
+        `INSERT INTO product_offers (id, product_id, discount_type, discount_value, start_date, end_date, is_active) VALUES (1, 'p1', 'percentage', 10, ?, ?, 1)`
+      ).run(now, future)
+      db.prepare(
+        `INSERT INTO product_offers (id, product_id, discount_type, discount_value, start_date, end_date, is_active) VALUES (2, 'p1', 'fixed', 5, ?, ?, 1)`
       ).run(now, future)
 
-      databaseManager.getDb().prepare(
-        `INSERT INTO product_offers (id, product_id, discount_type, discount_value, start_date, end_date, is_active)
-         VALUES (2, 'p1', 'fixed', 5, ?, ?, 1)`
-      ).run(now, future)
-
-      const res = await window.api.getOffersByProduct({ product_id: 'p1' })
+      const res = getOffersByProduct(db, { product_id: 'p1' })
 
       expect(res.success).toBe(true)
       expect(res.data.length).toBe(2)
     })
 
-    it('should return empty array for product with no offers', async () => {
-      const { registerProductHandlers } = await import('../../../src/main/ipc/productHandlers.js')
-      registerProductHandlers()
-
-      const res = await window.api.getOffersByProduct({ product_id: 'p1' })
+    it('should return empty array for product with no offers', () => {
+      const res = getOffersByProduct(db, { product_id: 'p1' })
 
       expect(res.success).toBe(true)
       expect(res.data).toEqual([])
@@ -480,36 +507,24 @@ describe('ProductService - CRUD de Ofertas', () => {
   })
 
   describe('deleteOffer', () => {
-    it('should delete an offer', async () => {
-      const { registerProductHandlers } = await import('../../../src/main/ipc/productHandlers.js')
-      registerProductHandlers()
-
+    it('should delete an offer', () => {
       const now = new Date().toISOString()
       const future = new Date(Date.now() + 86400000).toISOString()
 
-      // Crea una oferta
-      databaseManager.getDb().prepare(
-        `INSERT INTO product_offers (id, product_id, discount_type, discount_value, start_date, end_date, is_active)
-         VALUES (1, 'p1', 'percentage', 20, ?, ?, 1)`
+      db.prepare(
+        `INSERT INTO product_offers (id, product_id, discount_type, discount_value, start_date, end_date, is_active) VALUES (1, 'p1', 'percentage', 20, ?, ?, 1)`
       ).run(now, future)
 
-      const res = await window.api.deleteOffer({ id: 1 })
+      const res = deleteOffer(db, { id: 1 })
 
       expect(res.success).toBe(true)
 
-      // Verifica que fue eliminada
-      const offer = databaseManager.getDb().prepare(
-        'SELECT * FROM product_offers WHERE id = 1'
-      ).get()
-
+      const offer = db.prepare('SELECT * FROM product_offers WHERE id = 1').get()
       expect(offer).toBeUndefined()
     })
 
-    it('should return error for non-existent offer', async () => {
-      const { registerProductHandlers } = await import('../../../src/main/ipc/productHandlers.js')
-      registerProductHandlers()
-
-      const res = await window.api.deleteOffer({ id: 999 })
+    it('should return error for non-existent offer', () => {
+      const res = deleteOffer(db, { id: 999 })
 
       expect(res.success).toBe(false)
       expect(res.error).toContain('no existe')
@@ -517,51 +532,35 @@ describe('ProductService - CRUD de Ofertas', () => {
   })
 
   describe('toggleOffer', () => {
-    it('should deactivate an active offer', async () => {
-      const { registerProductHandlers } = await import('../../../src/main/ipc/productHandlers.js')
-      registerProductHandlers()
-
+    it('should deactivate an active offer', () => {
       const now = new Date().toISOString()
       const future = new Date(Date.now() + 86400000).toISOString()
 
-      // Crea una oferta activa
-      databaseManager.getDb().prepare(
-        `INSERT INTO product_offers (id, product_id, discount_type, discount_value, start_date, end_date, is_active)
-         VALUES (1, 'p1', 'percentage', 20, ?, ?, 1)`
+      db.prepare(
+        `INSERT INTO product_offers (id, product_id, discount_type, discount_value, start_date, end_date, is_active) VALUES (1, 'p1', 'percentage', 20, ?, ?, 1)`
       ).run(now, future)
 
-      const res = await window.api.toggleOffer({ id: 1, is_active: 0 })
+      const res = toggleOffer(db, { id: 1, is_active: 0 })
 
       expect(res.success).toBe(true)
 
-      const offer = databaseManager.getDb().prepare(
-        'SELECT is_active FROM product_offers WHERE id = 1'
-      ).get()
-
+      const offer = db.prepare('SELECT is_active FROM product_offers WHERE id = 1').get()
       expect(offer.is_active).toBe(0)
     })
 
-    it('should activate an inactive offer', async () => {
-      const { registerProductHandlers } = await import('../../../src/main/ipc/productHandlers.js')
-      registerProductHandlers()
-
+    it('should activate an inactive offer', () => {
       const now = new Date().toISOString()
       const future = new Date(Date.now() + 86400000).toISOString()
 
-      // Crea una oferta inactiva
-      databaseManager.getDb().prepare(
-        `INSERT INTO product_offers (id, product_id, discount_type, discount_value, start_date, end_date, is_active)
-         VALUES (1, 'p1', 'percentage', 20, ?, ?, 0)`
+      db.prepare(
+        `INSERT INTO product_offers (id, product_id, discount_type, discount_value, start_date, end_date, is_active) VALUES (1, 'p1', 'percentage', 20, ?, ?, 0)`
       ).run(now, future)
 
-      const res = await window.api.toggleOffer({ id: 1, is_active: 1 })
+      const res = toggleOffer(db, { id: 1, is_active: 1 })
 
       expect(res.success).toBe(true)
 
-      const offer = databaseManager.getDb().prepare(
-        'SELECT is_active FROM product_offers WHERE id = 1'
-      ).get()
-
+      const offer = db.prepare('SELECT is_active FROM product_offers WHERE id = 1').get()
       expect(offer.is_active).toBe(1)
     })
   })

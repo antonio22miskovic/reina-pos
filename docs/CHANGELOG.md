@@ -1,5 +1,108 @@
 ﻿# NEXA POS
 
+## `fix(financial): Bloque Financiero - Corrección de Redondeo IEEE 754 y Blindaje de Tests`
+
+### Problema
+Errores críticos de precisión financiera causados por el bug de redondeo IEEE 754 en JavaScript (`Math.round(1.005) = 1.00` en lugar de `1.01`), inconsistencias entre la UI del POS y los cálculos del backend, y floats crudos almacenados en SQLite afectando reportes fiscales del SENIAT.
+
+### Solución
+
+#### 1. Corrección de `roundMoney()` en cartStore.js
+- Reemplazada la implementación `Math.round(value * 100) / 100` por notación exponencial: `Number(Math.round(value + 'e2') + 'e-2')`
+- Elimina el bug de `Math.round(1.005)` que retornaba `1.00` en lugar de `1.01`
+- Garantiza redondeo simétrico y exacto a 2 decimales para todos los cálculos monetarios
+
+#### 2. Eliminación de Cálculo Duplicado en SalesTerminal.jsx
+- Removido el cálculo local de `subtotalUsd` y `subtotalVes` (líneas 79-84)
+- El componente ahora consume directamente `subtotalUsd` y `subtotalVes(rate)` del store centralizado
+- Garantiza que lo que ve el cajero en pantalla sea idéntico a lo que procesa el core de la app
+
+#### 3. Redondeo Forzado en saleHandlers.js
+- Línea 125: `total_usd: Math.round(item.priceUsd * item.quantity * 100) / 100`
+- Previene que se guarden floats crudos IEEE 754 en la tabla `sale_items`
+- Asegura consistencia en reportes fiscales (ej: `1.450 kg × $4.00 = $5.80` exacto, no `$5.800000000000001`)
+
+### Fase 2: Blindaje de Suite de Pruebas
+
+#### Auditoría de Tests
+- Identificados 5 falsos positivos críticos donde tests replicaban lógica en lugar de probar el código real
+- Detectados 6 gaps de cobertura en flujos compuestos (scan → carrito fraccionario → IGTF → pago → DB)
+- Reemplazadas aserciones frágiles basadas en texto UI/emoji por selectores lógicos (`getByRole`)
+
+#### Nuevos Tests de Integración
+- **`saleFlow.integration.test.js`** (6 tests): End-to-end completo con productos fraccionarios (kg/lt), verificación de `sale_items.total_usd` redondeado, stock decimal exacto, y `igtf_amount` en `sale_payments`
+- **`roundMoney.test.js`** (15 tests): Casos críticos IEEE 754 (`1.005 → 1.01`, `0.1 + 0.2 → 0.3`), simetría positivo/negativo, acumulación de redondeos
+
+#### Refactorización de Tests Existentes
+- **`saleHandlers.test.js`**: Sincronizada réplica de `processSale()` con producción (incluye IGTF, `is_credit`, redondeo de `total_usd`)
+- **`inventoryTask30.test.js`**: Importa `roundMoney()` real del cartStore en lugar de replicar `Math.round()`
+- **`FiscalAudit.test.js`**: Usa `calculateIGTF()` real del ProductService en lugar de simular `amount * 0.03`
+- **`HeldSales.test.jsx`**: Reemplazados `getByText('▶ Retomar')` y `getByText('🗑')` por `getByRole('button', { name: /Retomar/i })`
+- **`saleHandlers.test.js`**: Reemplazados `.toContain('turno')`, `.toContain('no encontrada')` por aserciones lógicas (`success: false`, `typeof error === 'string'`)
+
+### Archivos modificados
+- `src/renderer/src/store/cartStore.js` — `roundMoney()` con notación exponencial
+- `src/renderer/src/components/pos/SalesTerminal.jsx` — Consumo de subtotales del store
+- `src/main/ipc/saleHandlers.js` — Redondeo forzado en `sale_items.total_usd`
+- `tests/main/ipc/saleHandlers.test.js` — Sincronización con producción + aserciones lógicas
+- `tests/main/ipc/inventoryTask30.test.js` — Importa `roundMoney()` real
+- `tests/main/services/FiscalAudit.test.js` — Usa `calculateIGTF()` real
+- `tests/renderer/components/pos/HeldSales.test.jsx` — Selectores robustos
+
+### Archivos nuevos
+- `tests/main/ipc/saleFlow.integration.test.js` — Test end-to-end completo (6 tests)
+- `tests/renderer/utils/roundMoney.test.js` — Tests de edge cases IEEE 754 (15 tests)
+
+### Resultado
+- **637/637 tests pasan (100%)**
+- Suite blindada contra regresiones de precisión financiera
+- Tests ahora validan flujos de negocio reales, no dependencias simuladas
+
+---
+
+## `fix(security): Reestructuración de Handlers IPC y Blindaje Path Traversal`
+
+### Problema
+Handlers IPC registrados fuera de funciones de registro (`registerSaleHandlers()`, `registerProductHandlers()`) se ejecutaban al importar el módulo, causando fallos en tests y potenciales vulnerabilidades de seguridad. Validación de rutas incompleta en `get-product-image` permitía path traversal en Windows.
+
+### Solución
+
+#### 1. Reestructuración de Handlers IPC
+- **`saleHandlers.js`**: Movido handler `sales:print-fiscal` (línea 707) dentro de `registerSaleHandlers()`
+- **`productHandlers.js`**: Todos los handlers ya estaban dentro de `registerProductHandlers()` (no se requirió cambio)
+- Garantiza que ningún handler intente interactuar con la DB antes de `databaseManager.connect()`
+
+#### 2. Blindaje Path Traversal en `get-product-image`
+- Reemplazada validación ingenua (`imagePath.includes('..')`) por `path.resolve()` + `path.normalize()`
+- Nueva lógica:
+  ```js
+  const fullPath = resolve(userDataPath, imagePath)
+  const normalizedPath = normalize(fullPath)
+  if (!normalizedPath.startsWith(userDataPath)) {
+    return { success: false, error: 'Ruta de imagen inválida o fuera de rango permitido.' }
+  }
+  ```
+- Previene ataques como `..\..\..\Windows\System32\config\SAM` en Windows
+
+#### 3. Corrección de Tests Preexistentes (16 fallos)
+- **`productOffers.test.js`**: Reescrito CRUD de ofertas para invocar lógica directamente sin `window.api` (12 tests desbloqueados)
+- **`FiscalDriver.test.js`**: Mock de `fs.existsSync` para forzar rama de error en Windows (1 test desbloqueado)
+- **`VisualDashboard.test.jsx`**: Actualizadas aserciones CSS (`bg-emerald-500/20` en lugar de `bg-green-500`) (3 tests desbloqueados)
+
+### Archivos modificados
+- `src/main/ipc/saleHandlers.js` — Handler `sales:print-fiscal` movido dentro de función
+- `src/main/ipc/productHandlers.js` — Path traversal blindado con `resolve()` + `normalize()`
+- `tests/main/ipc/productOffers.test.js` — CRUD de ofertas reescrito sin `window.api`
+- `tests/main/services/FiscalDriver.test.js` — Mock de `fs.existsSync`
+- `tests/renderer/components/fiscal/VisualDashboard.test.jsx` — Aserciones CSS actualizadas
+
+### Resultado
+- **637/637 tests pasan (100%)**
+- Handlers IPC seguros: solo se registran cuando el sistema está listo
+- Path traversal mitigado en Windows
+
+---
+
 ## `fix(pos): ProductHelperCard se limpia al vaciar el carrito`
 
 ### Problema

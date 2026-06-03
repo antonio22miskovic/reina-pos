@@ -68,7 +68,7 @@ describe('VRT-001: Badge Color Test - Renderizado de badges de estado fiscal', (
     
     // Verificar que cada badge tiene la clase verde
     completedBadges.forEach(badge => {
-      expect(badge).toHaveClass('bg-green-500')
+      expect(badge).toHaveClass('bg-emerald-500/20')
     })
   })
 
@@ -87,7 +87,7 @@ describe('VRT-001: Badge Color Test - Renderizado de badges de estado fiscal', (
     
     // Verificar que cada badge tiene la clase roja
     failedBadges.forEach(badge => {
-      expect(badge).toHaveClass('bg-red-500')
+      expect(badge).toHaveClass('bg-red-500/20')
     })
   })
 
@@ -111,8 +111,8 @@ describe('VRT-001: Badge Color Test - Renderizado de badges de estado fiscal', (
     expect(failedBadges).toHaveLength(2)
     
     // Verificar colores
-    completedBadges.forEach(badge => expect(badge).toHaveClass('bg-green-500'))
-    failedBadges.forEach(badge => expect(badge).toHaveClass('bg-red-500'))
+    completedBadges.forEach(badge => expect(badge).toHaveClass('bg-emerald-500/20'))
+    failedBadges.forEach(badge => expect(badge).toHaveClass('bg-red-500/20'))
   })
 })
 

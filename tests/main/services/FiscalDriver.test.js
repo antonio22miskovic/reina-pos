@@ -412,12 +412,11 @@ describe('FiscalPrinterService - Integridad de Archivo', () => {
   })
 
   it('should handle write errors gracefully', async () => {
-    // Intenta escribir en una ruta que no existe y no se puede crear
-    // Usando una ruta imposible en Windows
     const impossiblePath = 'C:/HKA/IntSpooler/pnd'
     
-    // Mock fs.mkdirSync to throw error
     const originalMkdirSync = fs.mkdirSync
+    const originalExistsSync = fs.existsSync
+    fs.existsSync = vi.fn(() => false)
     fs.mkdirSync = vi.fn(() => {
       throw new Error('Access denied')
     })
@@ -429,6 +428,7 @@ describe('FiscalPrinterService - Integridad de Archivo', () => {
     expect(result.error).toBeDefined()
     
     fs.mkdirSync = originalMkdirSync
+    fs.existsSync = originalExistsSync
   })
 
   it('should use default spooler path constant', () => {
