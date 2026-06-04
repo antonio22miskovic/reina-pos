@@ -46,6 +46,8 @@ export default function PaymentModal({
 
   // Monto que el cliente pagará a crédito (solo si hay customerId)
   const [creditUsd, setCreditUsd] = useState(0)
+  // APARTADO PRESERVADO - NO TOCAR: Toggle de crédito en métodos de pago
+  const [isCreditEnabled, setIsCreditEnabled] = useState(false)
 
   const [isProcessing, setIsProcessing] = useState(false)
   const [saleError, setSaleError] = useState(null)
@@ -284,6 +286,80 @@ export default function PaymentModal({
             faltaUsd={faltaUsd} faltaVes={faltaVes}
             onAutoFill={() => handleAutoFill('posVes', true)}
           />
+
+          {/* Crédito / Fiado — toggle switch con card consistente */}
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 w-32 flex-shrink-0">
+                <span className="text-base">📋</span>
+                <span className="text-slate-300 text-sm">Crédito / Fiado</span>
+              </div>
+              <div className="flex-1">
+                {customerId ? (
+                  <div className={`flex items-center justify-between rounded-lg px-3 py-2 border transition-colors ${
+                    isCreditEnabled
+                      ? 'bg-indigo-950/40 border-indigo-700/50'
+                      : 'bg-slate-800/60 border-slate-700 hover:border-slate-600'
+                  }`}>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !isCreditEnabled
+                          setIsCreditEnabled(next)
+                          setCreditUsd(next ? faltaUsd : 0)
+                        }}
+                        className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 focus:ring-offset-slate-900 ${
+                          isCreditEnabled ? 'bg-indigo-600' : 'bg-slate-600'
+                        }`}
+                        role="switch"
+                        aria-checked={isCreditEnabled}
+                      >
+                        <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                          isCreditEnabled ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                        }`} />
+                      </button>
+                      <span className={`text-xs font-medium ${isCreditEnabled ? 'text-indigo-300' : 'text-slate-500'}`}>
+                        {isCreditEnabled ? 'Crédito activo' : 'Activar crédito'}
+                      </span>
+                    </div>
+                    {isCreditEnabled && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-slate-400 text-xs font-mono">$</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max={faltaUsd}
+                          step="0.01"
+                          value={creditUsd || ''}
+                          onChange={(e) => {
+                            const v = Math.min(parseFloat(e.target.value) || 0, faltaUsd)
+                            setCreditUsd(Math.round(v * 100) / 100)
+                          }}
+                          placeholder={faltaUsd.toFixed(2)}
+                          className="w-20 bg-slate-800 border border-indigo-700/50 rounded-lg px-2 py-1
+                            text-white text-xs font-mono text-right focus:outline-none focus:ring-1
+                            focus:ring-indigo-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setCreditUsd(faltaUsd)}
+                          className="px-2 py-1 rounded bg-indigo-700/40 hover:bg-indigo-600/50
+                            text-indigo-300 text-xs transition-colors font-medium"
+                        >
+                          Todo
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="rounded-lg px-3 py-2 bg-slate-800/30 border border-slate-700/50">
+                    <p className="text-slate-500 text-xs">Identifique al cliente para activar crédito</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Footer: resumen y boton */}
@@ -303,49 +379,15 @@ export default function PaymentModal({
                 </div>
               </div>
 
-              {/* Opción de crédito — solo si hay cliente identificado */}
-              {customerId ? (
-                <div className={`flex items-center justify-between rounded-xl px-4 py-3 border
-                  ${creditCoversRest
-                    ? 'bg-emerald-950/40 border-emerald-800/50'
-                    : 'bg-indigo-950/40 border-indigo-800/50'}`}>
+              {/* APARTADO PRESERVADO - NO TOCAR: Resumen de crédito cuando está activo */}
+              {isCreditEnabled && creditUsd > 0 && (
+                <div className="flex items-center justify-between rounded-xl px-4 py-3 border bg-indigo-950/40 border-indigo-800/50">
                   <div>
-                    <p className={`text-sm font-semibold ${creditCoversRest ? 'text-emerald-300' : 'text-indigo-300'}`}>
-                      {creditCoversRest ? '✓ Crédito cubre el resto' : 'Cargar a Crédito'}
-                    </p>
+                    <p className="text-indigo-300 text-sm font-semibold">Cargado a Crédito</p>
                     <p className="text-indigo-400/70 text-xs">Se sumará al saldo del cliente</p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-slate-400 text-xs font-mono">$</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max={faltaUsd}
-                      step="0.01"
-                      value={creditUsd || ''}
-                      onChange={(e) => {
-                        const v = Math.min(parseFloat(e.target.value) || 0, faltaUsd)
-                        setCreditUsd(Math.round(v * 100) / 100)
-                      }}
-                      placeholder={faltaUsd.toFixed(2)}
-                      className="w-24 bg-slate-800 border border-indigo-700 rounded-lg px-2 py-1.5
-                        text-white text-xs font-mono text-right focus:outline-none focus:ring-1
-                        focus:ring-indigo-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setCreditUsd(faltaUsd)}
-                      className="px-2 py-1 rounded bg-indigo-700/50 hover:bg-indigo-600/60
-                        text-indigo-300 text-xs transition-colors"
-                    >
-                      Todo
-                    </button>
-                  </div>
+                  <p className="text-indigo-200 font-mono font-bold">{formatUSD(creditUsd)}</p>
                 </div>
-              ) : (
-                <p className="text-slate-500 text-xs text-center py-1">
-                  Identifique al cliente para dar crédito
-                </p>
               )}
             </div>
           ) : (
@@ -430,7 +472,7 @@ function PaymentRow({
             onChange={(e) => onChange(e.target.value)}
             onFocus={onFocusAutoFill}
             placeholder={currency === 'VES' ? '0,00' : '0.00'}
-            className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2
+            className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 pl-8 pr-8
               text-white text-sm font-mono text-right focus:outline-none focus:ring-2
               focus:ring-indigo-500 transition-colors placeholder-slate-600"
           />
@@ -438,6 +480,19 @@ function PaymentRow({
           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-xs font-mono">
             {currency === 'VES' ? 'Bs' : '$'}
           </span>
+          {/* Auto-fill incrustado dentro del input: llena el monto faltante */}
+          {showAutoFill && (
+            <button
+              type="button"
+              onClick={onAutoFill}
+              title={currency === 'VES' ? `Llenar ${formatVES(faltaVes)}` : `Llenar ${formatUSD(faltaUsd)}`}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded
+                bg-amber-500/20 hover:bg-amber-500/40 text-amber-400
+                text-xs flex items-center justify-center transition-colors"
+            >
+              ⚡
+            </button>
+          )}
         </div>
 
         {/* Equivalente en USD (hint) */}
@@ -446,23 +501,6 @@ function PaymentRow({
             ? <span className="text-slate-500 text-xs font-mono">{equivalent}</span>
             : <span />
           }
-        </div>
-
-        {/* Boton de auto-fill: asigna exactamente lo que falta */}
-        <div className="w-7 flex-shrink-0 flex items-center justify-center">
-          {showAutoFill ? (
-            <button
-              type="button"
-              onClick={onAutoFill}
-              title={currency === 'VES' ? `Llenar ${formatVES(faltaVes)}` : `Llenar ${formatUSD(faltaUsd)}`}
-              className="w-6 h-6 rounded-md bg-amber-500/20 hover:bg-amber-500/40 text-amber-400
-                text-xs flex items-center justify-center transition-colors border border-amber-600/30"
-            >
-              ⚡
-            </button>
-          ) : (
-            <span className="w-6" />
-          )}
         </div>
       </div>
 

@@ -28,7 +28,7 @@ export default function SalesTerminal() {
   const activeCustomer = useAppStore((s) => s.activeCustomer)
   const setActiveCustomer = useAppStore((s) => s.setActiveCustomer)
   const { cart, addToCart, updateQuantity, removeFromCart, clearCart } = useCartStore()
-  const subtotalUsd = useCartStore((s) => s.subtotalUsd)
+  const subtotalUsd = useCartStore((s) => s.subtotalUsd())
   const subtotalVesFn = useCartStore((s) => s.subtotalVes)
 
   const [query, setQuery] = useState('')
@@ -77,7 +77,7 @@ export default function SalesTerminal() {
   const searchDebounceRef = useRef(null)
   const searchIdRef = useRef(0)
 
-  const subtotalVes = useMemo(() => subtotalVesFn(currentRate.rate), [subtotalVesFn, currentRate.rate])
+  const subtotalVes = useMemo(() => subtotalVesFn(currentRate.rate), [subtotalVesFn, currentRate.rate, cart])
 
   // ─── Atajos de teclado ────────────────────────────────────────────────────
 

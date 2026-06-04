@@ -95,7 +95,7 @@ export const useCartStore = create((set, get) => ({
    * Task 30: Usa roundMoney para evitar errores de punto flotante.
    * @returns {number} Subtotal redondeado a 2 decimales.
    */
-  get subtotalUsd() {
+  subtotalUsd: () => {
     const cart = get().cart
     const total = cart.reduce((sum, item) => {
       const price = item.has_active_offer && item.final_price ? item.final_price : item.price_usd
@@ -110,7 +110,7 @@ export const useCartStore = create((set, get) => ({
    * Task 30: Usa roundMoney para evitar errores de punto flotante.
    * @returns {number} Monto total de IVA en USD.
    */
-  get totalTaxUsd() {
+  totalTaxUsd: () => {
     const cart = get().cart
     const total = cart.reduce((sum, item) => {
       const price = item.has_active_offer && item.final_price ? item.final_price : item.price_usd
@@ -127,8 +127,8 @@ export const useCartStore = create((set, get) => ({
    * Task 30: Usa roundMoney para evitar errores de punto flotante.
    * @returns {number} Total con impuestos en USD.
    */
-  get totalWithTaxUsd() {
-    return roundMoney(get().subtotalUsd + get().totalTaxUsd)
+  totalWithTaxUsd: () => {
+    return roundMoney(get().subtotalUsd() + get().totalTaxUsd())
   },
 
   /**

@@ -106,6 +106,11 @@ class DatabaseManager {
    * @private
    */
   _runMigrations() {
+    // Limpia cualquier tabla residual de migraciones previas que usaban
+    // ALTER TABLE RENAME TO (bug: SQLite actualiza FKs internamente al
+    // renombrar, dejando referencias huérfanas al dropear la tabla)
+    this._db.exec('DROP TABLE IF EXISTS products_old')
+
     const migrate = this._db.transaction(() => {
       for (const statement of MIGRATION_STATEMENTS) {
         this._db.exec(statement)
@@ -380,15 +385,16 @@ class DatabaseManager {
 
       // Task 31: Migración para agregar soporte de litros ('lt') al constraint CHECK de unit_type.
       // SQLite no permite ALTER TABLE para modificar CHECK constraints, por lo que
-      // se usa la estrategia rename → create → copy → drop.
-      // NOTA: Las foreign keys ya están desactivadas globalmente durante las migraciones
+      // se usa la estrategia: CREATE new → INSERT → DROP old → RENAME.
+      // NOTA: NO usar ALTER TABLE RENAME TO en la tabla original porque SQLite
+      // actualiza internamente las FK constraints de otras tablas para apuntar
+      // al nuevo nombre (products_old), y al dropearlo quedan huérfanas.
       const prodSql = this._db
         .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='products'")
         .get()
       if (prodSql && !prodSql.sql.includes("'lt'")) {
         this._db.exec(`
-          ALTER TABLE products RENAME TO products_old;
-          CREATE TABLE products (
+          CREATE TABLE products_v2 (
             id          TEXT PRIMARY KEY,
             category_id TEXT NOT NULL REFERENCES categories(id),
             barcode     TEXT UNIQUE,
@@ -408,7 +414,7 @@ class DatabaseManager {
             is_weighable      INTEGER NOT NULL DEFAULT 0,
             updated_at        TEXT
           );
-          INSERT INTO products (
+          INSERT INTO products_v2 (
             id, category_id, barcode, name, unit_type, price_usd, stock, tax_type,
             image_path, use_case, warehouse_location, search_tags,
             description, min_stock, status, is_combo, is_weighable, updated_at
@@ -416,13 +422,45 @@ class DatabaseManager {
             id, category_id, barcode, name, unit_type, price_usd, stock, tax_type,
             image_path, use_case, warehouse_location, search_tags,
             description, min_stock, status, is_combo, is_weighable, updated_at
-          FROM products_old;
-          DROP TABLE products_old;
+          FROM products;
+          DROP TABLE products;
+          ALTER TABLE products_v2 RENAME TO products;
         `)
+      }
+
+      // Reparación de FKs corruptas: la migración anterior (RENAME TO) hizo que
+      // SQLite reescribiera REFERENCES products(id) → REFERENCES "products_old"(id)
+      // en el DDL de todas las tablas que tenían FK a products. Esto dejó FKs
+      // huérfanas al dropear products_old. Detectamos y reparamos automáticamente.
+      const FK_TABLES_TO_REPAIR = ['sale_items', 'inventory_movements', 'product_bundles', 'product_offers']
+      for (const tbl of FK_TABLES_TO_REPAIR) {
+        const row = this._db
+          .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?")
+          .get(tbl)
+        if (row && row.sql && row.sql.includes('products_old')) {
+          const data = this._db.prepare(`SELECT * FROM "${tbl}"`).all()
+          const correctedSql = row.sql
+            .replace(/"products_old"/g, 'products')
+            .replace(/products_old/g, 'products')
+          this._db.exec(`DROP TABLE "${tbl}"`)
+          this._db.exec(correctedSql)
+          if (data.length > 0) {
+            const cols = Object.keys(data[0])
+            const ph = cols.map(() => '?').join(', ')
+            const insert = this._db.prepare(
+              `INSERT INTO "${tbl}" (${cols.join(', ')}) VALUES (${ph})`
+            )
+            for (const d of data) insert.run(...cols.map((c) => d[c]))
+          }
+        }
       }
     })
 
     migrate()
+
+    // Seguridad: elimina cualquier tabla residual de migraciones fallidas
+    this._db.exec('DROP TABLE IF EXISTS products_old')
+    this._db.exec('DROP TABLE IF EXISTS products_v2')
   }
 
   /**
