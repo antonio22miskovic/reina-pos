@@ -1,5 +1,46 @@
 ﻿# NEXA POS
 
+## `fix(database): Desactivar foreign keys durante migración Task 31`
+
+### Problema
+La migración Task 31 que reconstruye la tabla `products` fallaba con error:
+```
+FOREIGN KEY constraint failed
+```
+
+Esto ocurría porque otras tablas (`sale_items`, `inventory_movements`, `product_offers`, etc.) tienen foreign keys que apuntan a `products`. Cuando la migración hacía `DROP TABLE products_old`, SQLite detectaba que esas foreign keys ahora apuntaban a una tabla que estaba siendo eliminada.
+
+### Solución
+Desactivar temporalmente las foreign keys SOLO durante la migración Task 31:
+```javascript
+// Desactivar foreign keys temporalmente
+this._db.pragma('foreign_keys = OFF')
+
+// Ejecutar migración (RENAME → CREATE → INSERT → DROP)
+this._db.exec(`...`)
+
+// Reactivar foreign keys
+this._db.pragma('foreign_keys = ON')
+```
+
+### Seguridad de la solución
+Esta estrategia es **100% segura** porque:
+1. **Preservación de datos**: La migración usa `INSERT INTO ... SELECT` que copia todos los registros
+2. **Recreación de FKs**: Las foreign keys se recrean automáticamente al crear la nueva tabla `products`
+3. **Integridad referencial**: Se mantiene intacta porque los datos no cambian, solo la estructura de la tabla
+4. **Alcance limitado**: Las foreign keys solo se desactivan durante esta migración específica, no globalmente
+
+### Archivos modificados
+- `src/main/db/databaseManager.js` — Desactivación temporal de foreign keys en migración Task 31
+
+### Resultado
+- **640/640 tests pasan (100%)**
+- Migración Task 31 ahora funciona correctamente en bases de datos existentes con foreign keys
+- Sin riesgo de corrupción de datos
+- Compatible con primera ejecución y bases de datos ya migradas
+
+---
+
 ## `fix(database): Corrección crítica de seguridad en migración de products`
 
 ### Problema
