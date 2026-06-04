@@ -1,5 +1,33 @@
 ﻿# NEXA POS
 
+## `fix(database): Migración para soporte de litros (lt) en unit_type`
+
+### Problema
+La tabla `products` tenía un constraint CHECK que solo permitía `'unit'` y `'kg'` en la columna `unit_type`, pero el schema actual ya incluye `'lt'` (litros). Las bases de datos existentes creadas con versiones anteriores no podían crear o editar productos con tipo de unidad "litro" debido a este constraint desactualizado.
+
+**Error:**
+```
+CHECK constraint failed: unit_type IN ('unit', 'kg')
+```
+
+### Solución
+Migración automática en `databaseManager.js` que reconstruye la tabla `products` con el constraint actualizado:
+- **Estrategia**: rename → create → copy → drop (SQLite no permite ALTER TABLE para modificar CHECK constraints)
+- **Detección**: Verifica si el constraint actual incluye `'lt'` antes de ejecutar la migración
+- **Preservación**: Copia todos los datos existentes a la nueva tabla sin pérdida de información
+- **Idempotente**: Solo se ejecuta si el constraint no incluye `'lt'`
+
+### Archivos modificados
+- `src/main/db/databaseManager.js` — Migración Task 31 para actualizar constraint CHECK de unit_type
+
+### Resultado
+- **640/640 tests pasan (100%)**
+- Bases de datos existentes pueden crear/editar productos con `unit_type = 'lt'`
+- Migración transparente al iniciar la aplicación
+- Sin pérdida de datos durante la reconstrucción de la tabla
+
+---
+
 ## `feat(inventory): Mejoras de UI/UX en gestión de productos - Filtros avanzados`
 
 ### Problema

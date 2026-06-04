@@ -372,6 +372,40 @@ class DatabaseManager {
       // Agrega columnas para almacenar imagen del producto, caso de uso,
       // ubicación física en el almacén y etiquetas de búsqueda.
       this._runVisualWarehouseMigration()
+
+      // Task 31: Migración para agregar soporte de litros ('lt') al constraint CHECK de unit_type.
+      // SQLite no permite ALTER TABLE para modificar CHECK constraints, por lo que
+      // se usa la estrategia rename → create → copy → drop.
+      const prodSql = this._db
+        .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='products'")
+        .get()
+      if (prodSql && !prodSql.sql.includes("'lt'")) {
+        this._db.exec(`
+          ALTER TABLE products RENAME TO products_old;
+          CREATE TABLE products (
+            id          TEXT PRIMARY KEY,
+            category_id TEXT NOT NULL REFERENCES categories(id),
+            barcode     TEXT UNIQUE,
+            name        TEXT NOT NULL,
+            unit_type   TEXT NOT NULL CHECK(unit_type IN ('unit', 'kg', 'lt')),
+            price_usd   REAL NOT NULL DEFAULT 0,
+            stock       REAL NOT NULL DEFAULT 0,
+            tax_type    TEXT NOT NULL DEFAULT 'G' CHECK(tax_type IN ('G', 'R', 'E', 'A')),
+            image_path        TEXT,
+            use_case          TEXT,
+            warehouse_location TEXT,
+            search_tags       TEXT,
+            description       TEXT,
+            min_stock         REAL NOT NULL DEFAULT 5,
+            status            TEXT NOT NULL DEFAULT 'active',
+            is_combo          INTEGER NOT NULL DEFAULT 0,
+            is_weighable      INTEGER NOT NULL DEFAULT 0,
+            updated_at        TEXT
+          );
+          INSERT INTO products SELECT * FROM products_old;
+          DROP TABLE products_old;
+        `)
+      }
     })
 
     migrate()
