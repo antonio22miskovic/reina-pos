@@ -82,11 +82,16 @@ class DatabaseManager {
       // Habilita WAL para permitir lecturas concurrentes sin bloquear escrituras
       this._db.pragma('journal_mode = WAL')
 
-      // Activa la verificación de claves foráneas (SQLite las ignora por defecto)
-      this._db.pragma('foreign_keys = ON')
+      // Desactiva temporalmente las claves foráneas durante las migraciones
+      // Esto es necesario porque algunas migraciones hacen DROP TABLE y SQLite
+      // verificaría todas las foreign keys existentes al activarlas
+      this._db.pragma('foreign_keys = OFF')
 
       // Ejecuta todas las sentencias de migración dentro de una transacción atómica
       this._runMigrations()
+
+      // Reactiva la verificación de claves foráneas después de las migraciones
+      this._db.pragma('foreign_keys = ON')
     } catch (error) {
       // Asegura que no quede una conexión parcial en caso de fallo
       this._db = null
@@ -376,15 +381,11 @@ class DatabaseManager {
       // Task 31: Migración para agregar soporte de litros ('lt') al constraint CHECK de unit_type.
       // SQLite no permite ALTER TABLE para modificar CHECK constraints, por lo que
       // se usa la estrategia rename → create → copy → drop.
-      // IMPORTANTE: Desactivamos temporalmente las foreign keys porque otras tablas
-      // (sale_items, inventory_movements, product_offers, etc.) tienen FKs que apuntan a products.
+      // NOTA: Las foreign keys ya están desactivadas globalmente durante las migraciones
       const prodSql = this._db
         .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='products'")
         .get()
       if (prodSql && !prodSql.sql.includes("'lt'")) {
-        // Desactivar foreign keys temporalmente para la reconstrucción de la tabla
-        this._db.pragma('foreign_keys = OFF')
-        
         this._db.exec(`
           ALTER TABLE products RENAME TO products_old;
           CREATE TABLE products (
@@ -418,9 +419,6 @@ class DatabaseManager {
           FROM products_old;
           DROP TABLE products_old;
         `)
-        
-        // Reactivar foreign keys después de la migración
-        this._db.pragma('foreign_keys = ON')
       }
     })
 

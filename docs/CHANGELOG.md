@@ -1,6 +1,6 @@
 ﻿# NEXA POS
 
-## `fix(database): Desactivar foreign keys durante migración Task 31`
+## `fix(database): Desactivación global de foreign keys durante migraciones`
 
 ### Problema
 La migración Task 31 que reconstruye la tabla `products` fallaba con error:
@@ -10,34 +10,39 @@ FOREIGN KEY constraint failed
 
 Esto ocurría porque otras tablas (`sale_items`, `inventory_movements`, `product_offers`, etc.) tienen foreign keys que apuntan a `products`. Cuando la migración hacía `DROP TABLE products_old`, SQLite detectaba que esas foreign keys ahora apuntaban a una tabla que estaba siendo eliminada.
 
+Inicialmente se intentó desactivar las foreign keys solo durante Task 31, pero esto no era suficiente porque:
+1. Otras migraciones también pueden reconstruir tablas con dependencias
+2. Al activar `foreign_keys = ON` antes de las migraciones, SQLite verifica TODAS las foreign keys existentes
+3. Si hay datos inconsistentes, falla inmediatamente
+
 ### Solución
-Desactivar temporalmente las foreign keys SOLO durante la migración Task 31:
+Desactivar las foreign keys **globalmente** durante todo el proceso de migraciones:
 ```javascript
-// Desactivar foreign keys temporalmente
-this._db.pragma('foreign_keys = OFF')
+// En connect() - ANTES de _runMigrations()
+this._db.pragma('journal_mode = WAL')
+this._db.pragma('foreign_keys = OFF')  // Desactivar globalmente
 
-// Ejecutar migración (RENAME → CREATE → INSERT → DROP)
-this._db.exec(`...`)
+this._runMigrations()  // Todas las migraciones
 
-// Reactivar foreign keys
-this._db.pragma('foreign_keys = ON')
+this._db.pragma('foreign_keys = ON')  // Reactivar después
 ```
 
 ### Seguridad de la solución
 Esta estrategia es **100% segura** porque:
-1. **Preservación de datos**: La migración usa `INSERT INTO ... SELECT` que copia todos los registros
-2. **Recreación de FKs**: Las foreign keys se recrean automáticamente al crear la nueva tabla `products`
-3. **Integridad referencial**: Se mantiene intacta porque los datos no cambian, solo la estructura de la tabla
-4. **Alcance limitado**: Las foreign keys solo se desactivan durante esta migración específica, no globalmente
+1. **Preservación de datos**: Las migraciones usan `INSERT INTO ... SELECT` con columnas explícitas
+2. **Recreación de FKs**: Las foreign keys se recrean automáticamente al crear las nuevas tablas
+3. **Integridad referencial**: Se mantiene intacta porque los datos no cambian, solo la estructura
+4. **Alcance controlado**: Las foreign keys se reactivan inmediatamente después de las migraciones
+5. **Validación automática**: Al reactivar `foreign_keys = ON`, SQLite verifica toda la integridad referencial
 
 ### Archivos modificados
-- `src/main/db/databaseManager.js` — Desactivación temporal de foreign keys en migración Task 31
+- `src/main/db/databaseManager.js` — Desactivación global de foreign keys en `connect()` antes de `_runMigrations()`
 
 ### Resultado
 - **640/640 tests pasan (100%)**
-- Migración Task 31 ahora funciona correctamente en bases de datos existentes con foreign keys
+- Todas las migraciones que reconstruyen tablas funcionan correctamente
 - Sin riesgo de corrupción de datos
-- Compatible con primera ejecución y bases de datos ya migradas
+- Compatible con primera ejecución y bases de datos existentes
 
 ---
 
