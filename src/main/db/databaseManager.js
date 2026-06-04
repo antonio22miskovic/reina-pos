@@ -402,7 +402,15 @@ class DatabaseManager {
             is_weighable      INTEGER NOT NULL DEFAULT 0,
             updated_at        TEXT
           );
-          INSERT INTO products SELECT * FROM products_old;
+          INSERT INTO products (
+            id, category_id, barcode, name, unit_type, price_usd, stock, tax_type,
+            image_path, use_case, warehouse_location, search_tags,
+            description, min_stock, status, is_combo, is_weighable, updated_at
+          ) SELECT 
+            id, category_id, barcode, name, unit_type, price_usd, stock, tax_type,
+            image_path, use_case, warehouse_location, search_tags,
+            description, min_stock, status, is_combo, is_weighable, updated_at
+          FROM products_old;
           DROP TABLE products_old;
         `)
       }

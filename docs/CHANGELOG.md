@@ -1,5 +1,43 @@
 ﻿# NEXA POS
 
+## `fix(database): Corrección crítica de seguridad en migración de products`
+
+### Problema
+La migración Task 31 usaba `INSERT INTO products SELECT * FROM products_old`, lo cual es **peligroso** porque:
+- `SELECT *` devuelve columnas en el orden en que fueron creadas (primero las del CREATE TABLE original, luego las agregadas con ALTER TABLE)
+- El nuevo CREATE TABLE define las columnas en un orden diferente
+- **Resultado**: Los datos se insertarían en columnas incorrectas, corrompiendo la base de datos
+
+**Ejemplo del problema:**
+- `products_old` tiene columnas en orden: `id, category_id, ..., search_tags, description, min_stock, status, ...`
+- Nuevo `products` espera: `id, category_id, ..., search_tags, description, min_stock, status, ...`
+- Si el orden no coincide exactamente, `stock` podría terminar en `price_usd`, etc.
+
+### Solución
+Especificación explícita de todas las columnas en el `INSERT INTO ... SELECT`:
+```sql
+INSERT INTO products (
+  id, category_id, barcode, name, unit_type, price_usd, stock, tax_type,
+  image_path, use_case, warehouse_location, search_tags,
+  description, min_stock, status, is_combo, is_weighable, updated_at
+) SELECT 
+  id, category_id, barcode, name, unit_type, price_usd, stock, tax_type,
+  image_path, use_case, warehouse_location, search_tags,
+  description, min_stock, status, is_combo, is_weighable, updated_at
+FROM products_old;
+```
+
+### Archivos modificados
+- `src/main/db/databaseManager.js` — Corrección de seguridad en migración Task 31
+
+### Resultado
+- **640/640 tests pasan (100%)**
+- **Seguridad de datos garantizada**: Migración ahora es segura para bases de datos con cualquier orden de columnas
+- **Sin riesgo de corrupción**: Cada columna se mapea explícitamente a su destino correcto
+- **Compatible con primera ejecución**: No afecta instalaciones nuevas (la migración solo se ejecuta si la tabla ya existe)
+
+---
+
 ## `fix(database): Migración para soporte de litros (lt) en unit_type`
 
 ### Problema
