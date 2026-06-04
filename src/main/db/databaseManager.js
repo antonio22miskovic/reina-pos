@@ -376,10 +376,15 @@ class DatabaseManager {
       // Task 31: Migración para agregar soporte de litros ('lt') al constraint CHECK de unit_type.
       // SQLite no permite ALTER TABLE para modificar CHECK constraints, por lo que
       // se usa la estrategia rename → create → copy → drop.
+      // IMPORTANTE: Desactivamos temporalmente las foreign keys porque otras tablas
+      // (sale_items, inventory_movements, product_offers, etc.) tienen FKs que apuntan a products.
       const prodSql = this._db
         .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='products'")
         .get()
       if (prodSql && !prodSql.sql.includes("'lt'")) {
+        // Desactivar foreign keys temporalmente para la reconstrucción de la tabla
+        this._db.pragma('foreign_keys = OFF')
+        
         this._db.exec(`
           ALTER TABLE products RENAME TO products_old;
           CREATE TABLE products (
@@ -413,6 +418,9 @@ class DatabaseManager {
           FROM products_old;
           DROP TABLE products_old;
         `)
+        
+        // Reactivar foreign keys después de la migración
+        this._db.pragma('foreign_keys = ON')
       }
     })
 
