@@ -1,5 +1,40 @@
 ﻿# NEXA POS
 
+## `feat(credit): Estado de Cuenta mejorado — productos expandibles e historial de abonos`
+
+### Problema
+El modal "Estado de Cuenta" (CustomerManagement) solo mostraba las ventas del cliente sin el detalle de productos comprados ni el historial de abonos. Una vez que un cliente saldaba su deuda, no había forma de ver qué abonos se registraron, con qué método, ni qué cajero los procesó.
+
+### Solución
+
+#### 1. Historial de Abonos en Estado de Cuenta
+El handler `customers:get-sales` ahora retorna también los registros de `customer_ledger` con JOIN a `users` para `cashier_name`. El modal muestra una nueva sección **Historial de Abonos** con:
+- Fecha, método de pago (con etiqueta legible), monto USD, monto Bs, referencia y cajero
+- Visible incluso cuando el saldo del cliente es $0.00
+
+#### 2. Productos expandibles por venta (acordeón)
+Cada fila de "Compras Realizadas" tiene un botón ▶/▼ que expande una tabla interna con los productos de esa venta:
+- Nombre del producto, cantidad (con sufijo uds/kg/lt), precio unitario y total
+- Los datos vienen de `sale_items` (instantánea al momento de la venta) — 100% fiables
+
+#### 3. Items en backend (`customers:get-sales`)
+Agregada batch query de `sale_items` + JOIN `products` para todas las ventas (no solo crédito), mismo patrón que `get-credit-detail`.
+
+#### 4. Botón Abonar deshabilitado si saldo = 0
+El botón "Abonar" se muestra siempre pero deshabilitado cuando `balance <= 0`, con tooltip "Cliente al día". Si el cliente vuelve a comprar a crédito, el botón se habilita automáticamente.
+
+### Archivos modificados
+- `src/main/ipc/customerHandlers.js` — handler `get-sales` ahora incluye `items[]` (sale_items + products) y `payments[]` (customer_ledger)
+- `src/renderer/src/components/admin/CustomerManagement.jsx` — Modal Estado de Cuenta con acordeón de productos + historial de abonos; botón Abonar deshabilitado si saldo = 0
+
+### Resultado
+- **640/640 tests pasan (100%)**
+- Estado de cuenta completo: qué compró, cuánto pagó, cuándo y quién registró el abono
+- Misma experiencia visual que CreditPaymentModal (acordeón, tablas, badges)
+- Sin tocar CreditPaymentModal, SalesTerminal ni POS
+
+---
+
 ## `feat(credit): Abonos multi-método desde POS y módulo de crédito completo`
 
 ### Problema

@@ -1,10 +1,18 @@
-﻿import { useState, useEffect, useCallback } from 'react'
-import { formatUSD } from '../../utils/currency'
+﻿import { useState, useEffect, useCallback, Fragment } from 'react'
+import { formatUSD, formatVES } from '../../utils/currency'
 import { useAppStore } from '../../store/appStore'
 import Pagination from '../ui/Pagination'
 import CreditPaymentModal from './CreditPaymentModal'
 
 const DEFAULT_PAGE_SIZE = 20
+
+const PAYMENT_METHOD_LABELS = {
+  CASH_USD: 'Efectivo USD',
+  CASH_BS: 'Efectivo Bs',
+  PAGO_MOVIL: 'Pago Móvil',
+  ZELLE: 'Zelle',
+  CARD: 'Punto de Venta'
+}
 
 /**
  * Vista de administración de clientes con tabla paginada,
@@ -25,6 +33,7 @@ export default function CustomerManagement() {
   // Modal de estado de cuenta
   const [accountData, setAccountData]       = useState(null)
   const [isLoadingAccount, setIsLoadingAccount] = useState(false)
+  const [expandedSale, setExpandedSale]     = useState(null)
 
   // Modal de edición rápida
   const [editCustomer, setEditCustomer] = useState(null)
@@ -73,6 +82,7 @@ export default function CustomerManagement() {
   async function handleViewAccount(customerId) {
     setIsLoadingAccount(true)
     setAccountData(null)
+    setExpandedSale(null)
     const res = await window.api.getCustomerSales({ customerId })
     setIsLoadingAccount(false)
     if (res.success) setAccountData(res.data)
@@ -297,15 +307,16 @@ export default function CustomerManagement() {
                           >
                             Editar
                           </button>
-                          {c.balance > 0 && (
-                            <button
-                              onClick={() => setCreditCustomer(c)}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-900/50 hover:bg-emerald-800/60
-                                text-emerald-300 text-xs transition-colors border border-emerald-800/40"
-                            >
-                              Abonar
-                            </button>
-                          )}
+                          <button
+                            onClick={() => setCreditCustomer(c)}
+                            disabled={c.balance <= 0}
+                            title={c.balance <= 0 ? 'Cliente al día' : undefined}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-900/50 hover:bg-emerald-800/60
+                              text-emerald-300 text-xs transition-colors border border-emerald-800/40
+                              disabled:opacity-30 disabled:cursor-not-allowed"
+                          >
+                            Abonar
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -328,7 +339,7 @@ export default function CustomerManagement() {
       {/* Modal: Estado de Cuenta */}
       {(isLoadingAccount || accountData) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl flex flex-col shadow-2xl max-h-[85vh]">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-3xl flex flex-col shadow-2xl max-h-[85vh]">
             <div className="px-5 py-4 border-b border-slate-700 flex items-center justify-between">
               <div>
                 <p className="text-white font-semibold">Estado de Cuenta</p>
@@ -342,7 +353,7 @@ export default function CustomerManagement() {
                 )}
               </div>
               <button
-                onClick={() => setAccountData(null)}
+                onClick={() => { setAccountData(null); setExpandedSale(null) }}
                 className="text-slate-500 hover:text-white text-lg leading-none"
               >✕</button>
             </div>
@@ -352,52 +363,164 @@ export default function CustomerManagement() {
                 <span className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
               </div>
             ) : (
-              <div className="overflow-y-auto flex-1 p-4">
-                {accountData?.sales?.length === 0 ? (
-                  <p className="text-slate-500 text-sm text-center py-8">Sin facturas registradas.</p>
-                ) : (
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="text-slate-400 uppercase tracking-wider border-b border-slate-700">
-                        <th className="text-left py-2 px-3">Fecha</th>
-                        <th className="text-left py-2 px-3">ID</th>
-                        <th className="text-right py-2 px-3">Total</th>
-                        <th className="text-right py-2 px-3">Crédito</th>
-                        <th className="text-center py-2 px-3">Estado</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {accountData.sales.map((s) => (
-                        <tr key={s.id} className="border-b border-slate-700/50 hover:bg-slate-800/40">
-                          <td className="py-2 px-3 text-slate-300 font-mono whitespace-nowrap">
-                            {new Date(s.created_at).toLocaleDateString('es-VE')}
-                          </td>
-                          <td className="py-2 px-3 text-slate-400 font-mono">
-                            #{s.id.slice(0, 8).toUpperCase()}
-                          </td>
-                          <td className="py-2 px-3 text-right text-white font-mono font-semibold">
-                            {formatUSD(s.total_usd)}
-                          </td>
-                          <td className="py-2 px-3 text-right">
-                            {s.is_credit && s.credit_amount_usd > 0 ? (
-                              <span className="text-red-400 font-mono">{formatUSD(s.credit_amount_usd)}</span>
-                            ) : (
-                              <span className="text-slate-600">—</span>
-                            )}
-                          </td>
-                          <td className="py-2 px-3 text-center">
-                            <span className={`px-2 py-0.5 rounded-full text-xs border
-                              ${s.status === 'annulled'
-                                ? 'bg-red-900/50 text-red-400 border-red-700/50'
-                                : 'bg-emerald-900/50 text-emerald-400 border-emerald-700/50'}`}>
-                              {s.status === 'annulled' ? 'Anulada' : 'Completada'}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
+              <div className="overflow-y-auto flex-1 p-5 flex flex-col gap-6">
+
+                {/* ── Sección 1: Compras realizadas ── */}
+                <div>
+                  <p className="text-slate-400 text-xs uppercase tracking-wider font-semibold mb-3">
+                    Compras Realizadas
+                  </p>
+                  {accountData?.sales?.length === 0 ? (
+                    <p className="text-slate-600 text-sm text-center py-4">Sin facturas registradas.</p>
+                  ) : (
+                    <div className="bg-slate-800/40 border border-slate-700/60 rounded-xl overflow-hidden">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="text-slate-500 uppercase tracking-wider border-b border-slate-700/60">
+                            <th className="w-6 px-2 py-2.5" />
+                            <th className="text-left px-2 py-2.5">Fecha</th>
+                            <th className="text-left px-2 py-2.5">ID</th>
+                            <th className="text-right px-2 py-2.5">Total</th>
+                            <th className="text-right px-2 py-2.5">Crédito</th>
+                            <th className="text-center px-2 py-2.5">Estado</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {accountData.sales.map((s) => (
+                            <Fragment key={s.id}>
+                              <tr
+                                className={`border-b border-slate-700/30 cursor-pointer transition-colors ${
+                                  expandedSale === s.id
+                                    ? 'bg-slate-700/30'
+                                    : 'hover:bg-slate-700/20'
+                                }`}
+                                onClick={() => setExpandedSale(expandedSale === s.id ? null : s.id)}
+                              >
+                                <td className="px-2 py-2.5 text-slate-500 text-center select-none">
+                                  {s.items?.length > 0 ? (
+                                    expandedSale === s.id ? '▼' : '▶'
+                                  ) : (
+                                    <span className="text-slate-700">·</span>
+                                  )}
+                                </td>
+                                <td className="px-2 py-2.5 text-slate-400 font-mono whitespace-nowrap">
+                                  {new Date(s.created_at).toLocaleDateString('es-VE')}
+                                </td>
+                                <td className="px-2 py-2.5 text-slate-500 font-mono">
+                                  #{s.id.slice(0, 8).toUpperCase()}
+                                </td>
+                                <td className="px-2 py-2.5 text-right text-white font-mono font-semibold">
+                                  {formatUSD(s.total_usd)}
+                                </td>
+                                <td className="px-2 py-2.5 text-right">
+                                  {s.is_credit && s.credit_amount_usd > 0 ? (
+                                    <span className="text-red-400 font-mono">{formatUSD(s.credit_amount_usd)}</span>
+                                  ) : (
+                                    <span className="text-slate-600">—</span>
+                                  )}
+                                </td>
+                                <td className="px-2 py-2.5 text-center">
+                                  <span className={`px-2 py-0.5 rounded-full text-xs border
+                                    ${s.status === 'annulled'
+                                      ? 'bg-red-900/50 text-red-400 border-red-700/50'
+                                      : 'bg-emerald-900/50 text-emerald-400 border-emerald-700/50'}`}>
+                                    {s.status === 'annulled' ? 'Anulada' : 'Completada'}
+                                  </span>
+                                </td>
+                              </tr>
+                              {expandedSale === s.id && s.items?.length > 0 && (
+                                <tr key={`${s.id}-items`}>
+                                  <td colSpan={6} className="px-4 pb-3 pt-1 bg-slate-900/30">
+                                    <table className="w-full text-xs">
+                                      <thead>
+                                        <tr className="text-slate-600 uppercase tracking-wider">
+                                          <th className="text-left py-1.5 pr-3 pl-8">Producto</th>
+                                          <th className="text-right py-1.5 px-3">Cant.</th>
+                                          <th className="text-right py-1.5 px-3">Precio</th>
+                                          <th className="text-right py-1.5 pl-3">Total</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {s.items.map((item, i) => (
+                                          <tr key={i} className="border-t border-slate-700/20">
+                                            <td className="py-1.5 pr-3 pl-8 text-slate-300">{item.product_name}</td>
+                                            <td className="py-1.5 px-3 text-right text-slate-400 font-mono">
+                                              {item.quantity}
+                                              {item.unit_type === 'kg' ? ' kg' : item.unit_type === 'lt' ? ' lt' : ''}
+                                            </td>
+                                            <td className="py-1.5 px-3 text-right text-slate-400 font-mono">
+                                              {formatUSD(item.price_usd)}
+                                              {item.unit_type !== 'unit' && (
+                                                <span className="text-slate-600">/{item.unit_type}</span>
+                                              )}
+                                            </td>
+                                            <td className="py-1.5 pl-3 text-right text-white font-mono font-semibold">
+                                              {formatUSD(item.total_usd)}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </td>
+                                </tr>
+                              )}
+                            </Fragment>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                {/* ── Sección 2: Historial de Abonos ── */}
+                <div>
+                  <p className="text-slate-400 text-xs uppercase tracking-wider font-semibold mb-3">
+                    Historial de Abonos
+                  </p>
+                  {accountData?.payments?.length === 0 ? (
+                    <p className="text-slate-600 text-sm text-center py-4">Sin abonos registrados.</p>
+                  ) : (
+                    <div className="bg-slate-800/40 border border-slate-700/60 rounded-xl overflow-hidden">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="text-slate-500 uppercase tracking-wider border-b border-slate-700/60">
+                            <th className="text-left px-4 py-2.5">Fecha</th>
+                            <th className="text-left px-4 py-2.5">Método</th>
+                            <th className="text-right px-4 py-2.5">USD</th>
+                            <th className="text-right px-4 py-2.5">Bs</th>
+                            <th className="text-left px-4 py-2.5">Ref.</th>
+                            <th className="text-left px-4 py-2.5">Cajero</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {accountData.payments.map((p) => (
+                            <tr key={p.id} className="border-b border-slate-700/30 hover:bg-slate-700/20">
+                              <td className="px-4 py-2.5 text-slate-400 font-mono whitespace-nowrap">
+                                {new Date(p.created_at).toLocaleDateString('es-VE')}
+                              </td>
+                              <td className="px-4 py-2.5 text-slate-300">
+                                {PAYMENT_METHOD_LABELS[p.payment_method] || p.payment_method || p.type}
+                              </td>
+                              <td className="px-4 py-2.5 text-right text-white font-mono">
+                                {formatUSD(p.amount_usd)}
+                              </td>
+                              <td className="px-4 py-2.5 text-right text-slate-400 font-mono">
+                                {p.amount_bs > 0 ? formatVES(p.amount_bs) : '—'}
+                              </td>
+                              <td className="px-4 py-2.5 text-slate-500 font-mono">
+                                {p.reference_code || '—'}
+                              </td>
+                              <td className="px-4 py-2.5 text-slate-500">
+                                {p.cashier_name || '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
               </div>
             )}
           </div>

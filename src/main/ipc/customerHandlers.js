@@ -240,12 +240,51 @@ export function registerCustomerHandlers() {
         )
         .all(payload.customerId)
 
+      // Items de cada venta (productos comprados)
+      const saleIds = sales.map((s) => s.id)
+      const itemsMap = {}
+      if (saleIds.length > 0) {
+        const placeholders = saleIds.map(() => '?').join(',')
+        const items = db
+          .prepare(
+            `SELECT si.sale_id, si.product_id, si.quantity, si.price_usd,
+                    si.total_usd, p.name AS product_name, p.unit_type
+             FROM sale_items si
+             JOIN products p ON p.id = si.product_id
+             WHERE si.sale_id IN (${placeholders})
+             ORDER BY p.name ASC`
+          )
+          .all(...saleIds)
+        for (const item of items) {
+          if (!itemsMap[item.sale_id]) itemsMap[item.sale_id] = []
+          itemsMap[item.sale_id].push(item)
+        }
+      }
+
+      const salesWithItems = sales.map((s) => ({
+        ...s,
+        items: itemsMap[s.id] || []
+      }))
+
       // Saldo pendiente total del cliente
       const customer = db
         .prepare('SELECT full_name AS name, ROUND(balance, 2) AS balance FROM customers WHERE id = ?')
         .get(payload.customerId)
 
-      return { success: true, data: { customer, sales } }
+      // Historial de abonos (customer_ledger)
+      const payments = db
+        .prepare(
+          `SELECT cl.id, cl.type, cl.amount_usd, cl.amount_bs,
+                  cl.exchange_rate, cl.payment_method, cl.reference_code,
+                  cl.created_at, u.username AS cashier_name
+           FROM customer_ledger cl
+           LEFT JOIN users u ON u.id = cl.user_id
+           WHERE cl.customer_id = ?
+           ORDER BY cl.created_at DESC`
+        )
+        .all(payload.customerId)
+
+      return { success: true, data: { customer, sales: salesWithItems, payments } }
     } catch (error) {
       console.error('[customers:get-sales] Error:', error)
       return { success: false, error: error.message }
