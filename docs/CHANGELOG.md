@@ -1,5 +1,109 @@
 ﻿# NEXA POS
 
+## `feat(credit): Abonos multi-método desde POS y módulo de crédito completo`
+
+### Problema
+Los abonos a crédito de clientes solo podían registrarse desde el panel de administración (CustomerManagement), lo que obligaba a los cajeros a solicitar acceso admin o que un administrador dejara el POS. Además, el pago era de método único (solo efectivo USD) sin historial de abonos ni desglose por método de pago.
+
+### Solución
+
+#### 1. CreditPaymentModal — Modal de abono multi-método
+Nuevo componente independiente que reutiliza `paymentCalculator.js` del POS:
+- **Productos por venta**: cada venta a crédito expandible para ver items (nombre, cantidad, precio)
+- **Historial de abonos**: tabla cronológica con fecha, método, monto USD/Bs, referencia y cajero
+- **Formulario de pago multi-método**: 5 métodos (CASH_USD, CASH_BS, PAGO_MOVIL, ZELLE, CARD) con auto-fill y tasa de cambio
+- **Abonos parciales**: permite abonar cualquier monto > 0 sin exceder el saldo, con validación en backend
+
+#### 2. Backend — Handlers IPC
+- `customers:get-credit-detail`: retorna cliente, ventas a crédito con items, y ledger de abonos con `cashier_name` (JOIN users)
+- `customers:pay-credit`: reemplaza `payCustomerBalance`, acepta array de payments multi-método, registra cada método por separado en `customer_ledger` con `user_id`, `payment_method`, `reference_code`, `amount_bs`
+- `customers:search-debtors`: busca por nombre/cédula/teléfono solo clientes con `balance > 0`, top 20
+
+#### 3. POS — Botón "Registrar Abono" directo
+- CustomerCreditSearchModal: modal keyboard-first (↑↓→ENTER→ESC) con debounce, avatar por inicial, balance en rojo
+- Botón ámbar "📋 Registrar Abono" siempre habilitado en la barra derecha del POS
+- Flujo: Botón → buscar cliente → seleccionar → CreditPaymentModal → abono → vuelve al POS
+
+#### 4. Migración BD
+- `customer_ledger`: columnas `payment_method`, `reference_code`, `amount_bs`, `created_at` con poblamiento retroactivo
+- `customerHandlers.js`: handler `payCustomerBalance` reemplazado por `getCreditDetail` + `payCredit`
+
+### Archivos nuevos
+- `src/renderer/src/components/admin/CreditPaymentModal.jsx` — Modal completo de abonos multi-método
+- `src/renderer/src/components/pos/CustomerCreditSearchModal.jsx` — Búsqueda de clientes con deuda desde POS
+
+### Archivos modificados
+- `src/main/db/databaseManager.js` — Migración columnas customer_ledger
+- `src/main/ipc/customerHandlers.js` — handlers getCreditDetail, payCredit, search-debtors
+- `src/preload/index.js` — bridges getCreditDetail, payCredit, searchDebtors
+- `src/renderer/src/components/admin/CustomerManagement.jsx` — Conectado al nuevo CreditPaymentModal
+- `src/renderer/src/components/pos/SalesTerminal.jsx` — Botón Registrar Abono + modales
+
+### Resultado
+- **640/640 tests pasan (100%)**
+- Cajeros registran abonos sin salir del POS ni necesitar admin
+- Historial completo de cada abono con método, referencia y cajero responsable
+- Abonos parciales con cualquier método de pago
+
+---
+
+## `fix(database): Reparación automática de FKs corruptas por RENAME TO`
+
+### Problema
+La migración Task 31 (reconstruir `products` para actualizar CHECK constraint) usaba `ALTER TABLE products RENAME TO products_old`, lo que provocaba que SQLite reescribiera internamente el DDL de todas las tablas con FK a `products`, cambiando `REFERENCES products(id)` por `REFERENCES products_old(id)`. Al hacer `DROP TABLE products_old`, las FKs quedaban huérfanas apuntando a una tabla inexistente.
+
+**Ejemplo del DDL corrupto en sqlite_master:**
+```sql
+CREATE TABLE sale_items (
+  ...
+  product_id TEXT NOT NULL REFERENCES products_old(id)
+  --                                      ^^^^^^^^^^^^ corrupto
+)
+```
+
+### Solución
+
+#### 1. Estrategia de migración corregida (`CREATE v2 → DROP → RENAME v2`)
+Reemplazado el flujo bugado por:
+```
+1. CREATE TABLE products_v2 (unit_type CHECK('unit','kg','lt'))
+2. INSERT INTO products_v2 SELECT ... (con columnas explícitas)
+3. DROP TABLE products
+4. ALTER TABLE products_v2 RENAME TO products
+```
+Nunca renombra la tabla original, evitando que SQLite corrompa las FKs.
+
+#### 2. Reparación automática de FKs corruptas
+Al arrancar, detecta tablas en `sqlite_master.sql` que contengan `products_old` en su DDL y las repara:
+- Lee el DDL actual con `sqlite_master.sql`
+- Reemplaza `REFERENCES products_old` → `REFERENCES products`
+- Crea la tabla reparada, copia los datos y elimina la corrupta
+- Verificado en BD real: 71 filas preservadas, INSERT funciona con FKs activas
+
+#### 3. Mejora UX de crédito en PaymentModal
+- Toggle de crédito rediseñado como iOS-switch
+- Auto-fill del monto de crédito incrustado
+- Footer simplificado
+
+### Archivos modificados
+- `src/main/db/databaseManager.js` — Migración Task 31 corregida + reparación de FKs corruptas
+- `src/renderer/src/components/pos/PaymentModal.jsx` — Toggle crédito iOS-switch, auto-fill, footer simplificado
+- `src/renderer/src/store/cartStore.js` — Getters convertidos a funciones (Zustand v5)
+- `src/renderer/src/components/pos/SalesTerminal.jsx` — Selector `s.subtotalUsd()`, memo con cart dependencia
+
+### Seguridad
+- **Preservación de datos**: migración corregida con columnas explícitas
+- **FKs intactas**: nunca se renombra la tabla original
+- **Reparación automática**: BDs existentes con FKs corruptas se sanan al arrancar
+- **Idempotente**: detecta si ya está reparado antes de ejecutar
+
+### Resultado
+- **640/640 tests pasan (100%)**
+- Bases de datos existentes con FKs corruptas se reparan automáticamente
+- Migraciones futuras seguras contra este bug de SQLite
+
+---
+
 ## `fix(database): Desactivación global de foreign keys durante migraciones`
 
 ### Problema
