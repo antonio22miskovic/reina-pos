@@ -27,8 +27,8 @@ export default function CustomerManagement() {
   const [loadError, setLoadError] = useState(null)
 
   // Filtros
-  const [filters, setFilters]       = useState({ name: '', taxId: '', phone: '', balanceStatus: 'all' })
-  const [applied, setApplied]       = useState({ name: '', taxId: '', phone: '', balanceStatus: 'all' })
+  const [filters, setFilters]       = useState({ name: '', taxId: '', phone: '', balanceStatus: 'all', blockedStatus: 'all' })
+  const [applied, setApplied]       = useState({ name: '', taxId: '', phone: '', balanceStatus: 'all', blockedStatus: 'all' })
 
   // Modal de estado de cuenta
   const [accountData, setAccountData]       = useState(null)
@@ -73,8 +73,8 @@ export default function CustomerManagement() {
   }
 
   function handleClear() {
-    setFilters({ name: '', taxId: '', phone: '', balanceStatus: 'all' })
-    setApplied({ name: '', taxId: '', phone: '', balanceStatus: 'all' })
+    setFilters({ name: '', taxId: '', phone: '', balanceStatus: 'all', blockedStatus: 'all' })
+    setApplied({ name: '', taxId: '', phone: '', balanceStatus: 'all', blockedStatus: 'all' })
     setPage(1)
   }
 
@@ -125,7 +125,7 @@ export default function CustomerManagement() {
   }
 
   const activeFilterCount = Object.entries(applied).filter(
-    ([k, v]) => k === 'balanceStatus' ? v !== 'all' : v !== ''
+    ([k, v]) => (k === 'balanceStatus' || k === 'blockedStatus') ? v !== 'all' : v !== ''
   ).length
 
   return (
@@ -215,6 +215,30 @@ export default function CustomerManagement() {
               ))}
             </div>
           </div>
+
+          {/* Estado de bloqueo */}
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-slate-400 uppercase tracking-wider">Estado</label>
+            <div className="flex rounded-lg overflow-hidden border border-slate-600 h-[34px]">
+              {[
+                { value: 'all',     label: 'Todos',    activeClass: 'bg-slate-600 text-white' },
+                { value: 'active',  label: '✓ Activos', activeClass: 'bg-emerald-700 text-white' },
+                { value: 'blocked', label: '🚫 Bloqueados',  activeClass: 'bg-red-700 text-white' }
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setFilters((p) => ({ ...p, blockedStatus: opt.value }))}
+                  className={`flex-1 text-xs font-medium transition-colors
+                    ${filters.blockedStatus === opt.value
+                      ? opt.activeClass
+                      : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'}`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* Botones */}
@@ -267,6 +291,7 @@ export default function CustomerManagement() {
                     <th className="text-left px-4 py-3">Cédula / RIF</th>
                     <th className="text-left px-4 py-3">Nombre</th>
                     <th className="text-left px-4 py-3">Teléfono</th>
+                    <th className="text-center px-4 py-3">Estado</th>
                     <th className="text-right px-4 py-3">Saldo Pendiente</th>
                     <th className="text-center px-4 py-3">Acciones</th>
                   </tr>
@@ -282,6 +307,19 @@ export default function CustomerManagement() {
                       </td>
                       <td className="px-4 py-3 text-white text-sm">{c.name}</td>
                       <td className="px-4 py-3 text-slate-400 text-xs">{c.phone || '—'}</td>
+                      <td className="px-4 py-3 text-center">
+                        {c.blocked ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full
+                            bg-red-900/50 text-red-300 text-xs font-medium border border-red-800/40">
+                            🚫 Bloqueado
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full
+                            bg-emerald-900/50 text-emerald-300 text-xs font-medium border border-emerald-800/40">
+                            ✓ Activo
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-3 text-right">
                         {c.balance > 0 ? (
                           <span className="text-red-400 font-mono font-semibold text-sm">
@@ -316,6 +354,19 @@ export default function CustomerManagement() {
                               disabled:opacity-30 disabled:cursor-not-allowed"
                           >
                             Abonar
+                          </button>
+                          <button
+                            onClick={async () => {
+                              if (!confirm(`¿${c.blocked ? 'Desbloquear' : 'Bloquear'} a "${c.name}"?`)) return
+                              const res = await window.api.toggleCustomerBlock({ customerId: c.id })
+                              if (res.success) loadCustomers(page, pageSize, applied)
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-xs transition-colors border
+                              ${c.blocked
+                                ? 'bg-emerald-900/50 hover:bg-emerald-800/60 text-emerald-300 border-emerald-800/40'
+                                : 'bg-red-900/50 hover:bg-red-800/60 text-red-300 border-red-800/40'}`}
+                          >
+                            {c.blocked ? 'Desbloquear' : 'Bloquear'}
                           </button>
                         </div>
                       </td>

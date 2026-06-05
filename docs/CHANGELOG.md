@@ -1,5 +1,83 @@
 ﻿# NEXA POS
 
+## `feat(invoice): Módulo de configuración del negocio + factura simplificada venezolana`
+
+### Problema
+La factura (ReceiptTemplate) usaba valores hardcodeados `'Nexa POS'` y `'J-000000000'` porque PaymentModal nunca le pasaba los datos reales. No existía UI para editar los datos del negocio después del setup inicial. El número de factura era un UUID truncado (`#A1B2C3D4`) en vez de una secuencia numérica profesional. No había dirección ni teléfono del negocio en la factura.
+
+### Solución
+
+#### 1. Migraciones BD (databaseManager.js)
+- `business_settings`: ADD COLUMN `business_address TEXT`, `business_phone TEXT`, `invoice_type TEXT DEFAULT 'simplified'`, `next_invoice_number INTEGER DEFAULT 1`
+- `sales`: ADD COLUMN `invoice_number INTEGER` (numérico secuencial)
+- Backfill retroactivo: asigna números secuenciales a ventas existentes sin invoice_number
+
+#### 2. Handlers IPC (settingsHandlers.js)
+- `settings:get-business-info` — Retorna business_name, rif, address, phone, invoice_type, next_invoice_number
+- `settings:update-business-info` — Actualiza name, address, phone (RIF excluido por estar vinculado a la licencia)
+
+#### 3. Numeración secuencial (saleHandlers.js)
+- Dentro de la transacción `processSale`: lee `next_invoice_number`, lo asigna a `sales.invoice_number`, incrementa el contador
+- `get-sale-details` ahora retorna `invoice_number`
+
+#### 4. Preload bridges
+- `getBusinessInfo`, `updateBusinessInfo`
+
+#### 5. SettingsView — Nueva tab 🏢 Negocio
+- Formulario editable: Razón Social, Teléfono, Dirección. **RIF read-only 🔒** (vinculado a la licencia)
+- Sección informativa: Tipo de Factura (Simplificada, con nota "Fiscal SENIAT disponible en futura actualización")
+- Sección informativa: Numeración (muestra próximo nº: `FACT-000001`)
+- Diseño oscuro slate-800/900 consistente con el resto del admin
+
+#### 6. PaymentModal
+- Carga `businessInfo` al montar y pasa `businessName`, `rif`, `address`, `phone` a ReceiptTemplate
+
+#### 7. ReceiptTemplate — Factura mejorada
+- `formatRif()`: Formatea automáticamente `J123456780` → `J-12345678-0`
+- N° Factura secuencial: `FACT-000001` en vez de UUID truncado
+- Muestra dirección y teléfono del negocio si están configurados
+- Footer actualizado con:
+  - "Factura Simplificada — Contribuyente Formal"
+  - Razón Social + RIF formateado
+  - "Conserve su ticket"
+- Nueva prop `address` y `phone`
+
+<br>
+
+## `feat(block): Bloquear clientes — columna blocked, toggle, filtro y bloqueo en POS`
+
+### Problema
+No existía mecanismo para impedir que un cliente problemático (moroso, fraudulento) realice compras en el POS. Los clientes inhabilitados debían ser gestionados fuera del sistema.
+
+### Solución
+
+#### 1. Migración BD: columna `blocked` en `customers`
+- `databaseManager.js:271`: ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0
+
+#### 2. Backend: handler `customers:toggle-block`
+- **customerHandlers.js**: nuevo IPC handler que alterna 0↔1, retorna nuevo estado.
+- Todos los SELECTs de clientes (`get-by-tax-id`, `search-debtors`, `list`, `upsert`, `get-sales`, `get-credit-detail`) incluyen `blocked`.
+- Filtro `blockedStatus` ('all'|'active'|'blocked') en `customers:list`.
+
+#### 3. Bloqueo en venta: `saleHandlers.js`
+- `processSale`: después de verificar usuario, si hay `customerId` consulta `blocked` y rechaza la venta con error "Cliente bloqueado".
+
+#### 4. Preload: bridge `toggleCustomerBlock`
+
+#### 5. CustomerManagement: tabla con Estado + Bloquear/Desbloquear
+- Columna "Estado": badge 🚫 Bloqueado (rojo) / ✓ Activo (verde).
+- Botón "Bloquear"/"Desbloquear" por fila con `confirm()`.
+- Dropdown filtro "Estado": Todos / ✓ Activos / 🚫 Bloqueados.
+
+#### 6. SalesTerminal: validación pre-pago
+- Botón "Cobrar" y atajo F7 chequean `activeCustomer.blocked` y muestran alerta.
+
+#### 7. CustomerHeader: badge + bloqueo de identificación
+- Badge 🚫 Bloqueado en barra compacta del cliente.
+- "Confirmar y Continuar" se reemplaza por "🚫 Cliente Bloqueado" si blocked=1.
+
+<br>
+
 ## `feat(credit): Estado de Cuenta mejorado — productos expandibles e historial de abonos`
 
 ### Problema

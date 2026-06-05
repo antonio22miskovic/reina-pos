@@ -42,8 +42,20 @@ export function registerSaleHandlers() {
       const user = db.prepare('SELECT id FROM users WHERE id = ?').get(payload.userId)
       if (!user) return { success: false, error: 'El usuario no existe.' }
 
+      // Verifica que el cliente no esté bloqueado
+      if (payload.customerId) {
+        const blocked = db.prepare('SELECT blocked FROM customers WHERE id = ?').get(payload.customerId)
+        if (blocked?.blocked) return { success: false, error: 'El cliente se encuentra bloqueado. No se puede procesar la venta.' }
+      }
+
       const saleId = uuidv4()
       const now = new Date().toISOString()
+
+      // Genera número de factura secuencial
+      const { next_invoice_number: invNum } = db
+        .prepare('SELECT next_invoice_number FROM business_settings LIMIT 1')
+        .get() ?? { next_invoice_number: 1 }
+      const invoiceNumber = invNum ?? 1
 
       // Transacción atómica: si cualquier paso falla, se revierte todo
       const processSale = db.transaction(() => {
@@ -51,9 +63,9 @@ export function registerSaleHandlers() {
         db.prepare(
           `
           INSERT INTO sales (id, user_id, shift_id, customer_id, total_usd, exchange_rate,
-                             total_bs, is_credit, credit_amount_usd, created_at)
+                             total_bs, is_credit, credit_amount_usd, invoice_number, created_at)
           VALUES (@id, @user_id, @shift_id, @customer_id, @total_usd, @exchange_rate,
-                  @total_bs, @is_credit, @credit_amount_usd, @created_at)
+                  @total_bs, @is_credit, @credit_amount_usd, @invoice_number, @created_at)
         `
         ).run({
           id: saleId,
@@ -66,8 +78,12 @@ export function registerSaleHandlers() {
           total_bs: payload.totalVes,
           is_credit: payload.isCredit ? 1 : 0,
           credit_amount_usd: payload.creditAmountUsd ?? 0,
+          invoice_number: invoiceNumber,
           created_at: now
         })
+
+        // Incrementa el contador de facturas
+        db.prepare('UPDATE business_settings SET next_invoice_number = next_invoice_number + 1').run()
 
         // Si es venta a crédito, aumenta el balance del cliente
         if (payload.isCredit && payload.customerId && payload.creditAmountUsd > 0) {
@@ -222,7 +238,7 @@ export function registerSaleHandlers() {
       // Cabecera de la venta con nombre del cajero y datos del cliente
       const sale = db
         .prepare(
-          `SELECT s.id, s.total_usd, s.exchange_rate, s.total_bs, s.created_at,
+          `SELECT s.id, s.invoice_number, s.total_usd, s.exchange_rate, s.total_bs, s.created_at,
                   s.is_credit, s.credit_amount_usd, s.status,
                   u.username AS cashier_name,
                   c.full_name AS customer_name,

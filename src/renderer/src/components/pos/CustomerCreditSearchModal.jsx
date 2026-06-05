@@ -214,8 +214,14 @@ export default function CustomerCreditSearchModal({ onSelect, onClose }) {
                 </div>
               </div>
               <div className="flex-shrink-0 text-right">
-                <p className="text-red-400 text-xs">Debe</p>
-                <p className="text-red-300 font-mono font-bold">{formatUSD(customer.balance)}</p>
+                {customer.blocked ? (
+                  <span className="text-red-400 text-xs font-semibold">🚫 Bloqueado</span>
+                ) : (
+                  <>
+                    <p className="text-red-400 text-xs">Debe</p>
+                    <p className="text-red-300 font-mono font-bold">{formatUSD(customer.balance)}</p>
+                  </>
+                )}
               </div>
             </button>
           ))}

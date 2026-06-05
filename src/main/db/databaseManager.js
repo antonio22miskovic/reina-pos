@@ -269,6 +269,9 @@ class DatabaseManager {
       if (!custNames.includes('created_at')) {
         this._db.exec('ALTER TABLE customers ADD COLUMN created_at TEXT')
       }
+      if (!custNames.includes('blocked')) {
+        this._db.exec('ALTER TABLE customers ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0')
+      }
       // Agrega is_credit a sales para marcar ventas a crédito
       const salesCols2 = this._db.pragma('table_info(sales)')
       const salesNames2 = salesCols2.map((c) => c.name)
@@ -475,9 +478,61 @@ class DatabaseManager {
           "UPDATE customer_ledger SET created_at = datetime('now') WHERE created_at IS NULL"
         )
       }
+
+      // Task NUEVO: Columnas de configuración del negocio para facturación venezolana
+      const bizCols = this._db.pragma('table_info(business_settings)')
+      const bizNames = bizCols.map((c) => c.name)
+      if (!bizNames.includes('business_address')) {
+        this._db.exec('ALTER TABLE business_settings ADD COLUMN business_address TEXT')
+      }
+      if (!bizNames.includes('business_phone')) {
+        this._db.exec('ALTER TABLE business_settings ADD COLUMN business_phone TEXT')
+      }
+      if (!bizNames.includes('invoice_type')) {
+        this._db.exec("ALTER TABLE business_settings ADD COLUMN invoice_type TEXT NOT NULL DEFAULT 'simplified'")
+      }
+      if (!bizNames.includes('next_invoice_number')) {
+        this._db.exec('ALTER TABLE business_settings ADD COLUMN next_invoice_number INTEGER NOT NULL DEFAULT 1')
+      }
+
+      // Task NUEVO: Número de factura secuencial en sales
+      const salesColsNum = this._db.pragma('table_info(sales)')
+      const salesNamesNum = salesColsNum.map((c) => c.name)
+      if (!salesNamesNum.includes('invoice_number')) {
+        this._db.exec('ALTER TABLE sales ADD COLUMN invoice_number INTEGER')
+      }
     })
 
     migrate()
+
+    // Backfill: asigna invoice_number secuencial retroactivo a ventas existentes
+    const { maxInvoice } = this._db.prepare(
+      "SELECT COALESCE(MAX(invoice_number), 0) AS maxInvoice FROM sales"
+    ).get()
+    if (maxInvoice === 0) {
+      const nullInvoices = this._db.prepare(
+        "SELECT id FROM sales WHERE invoice_number IS NULL ORDER BY created_at ASC"
+      ).all()
+      if (nullInvoices.length > 0) {
+        const updateStmt = this._db.prepare(
+          "UPDATE sales SET invoice_number = ? WHERE id = ?"
+        )
+        let counter = 1
+        for (const row of nullInvoices) {
+          updateStmt.run(counter, row.id)
+          counter++
+        }
+        // Actualiza el contador global de business_settings
+        const { current } = this._db.prepare(
+          "SELECT COALESCE(next_invoice_number, 1) AS current FROM business_settings LIMIT 1"
+        ).get()
+        if (current) {
+          this._db.prepare(
+            "UPDATE business_settings SET next_invoice_number = ?"
+          ).run(Math.max(current, counter))
+        }
+      }
+    }
 
     // Seguridad: elimina cualquier tabla residual de migraciones fallidas
     this._db.exec('DROP TABLE IF EXISTS products_old')

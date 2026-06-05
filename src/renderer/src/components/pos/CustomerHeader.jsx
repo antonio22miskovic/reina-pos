@@ -139,6 +139,11 @@ export default function CustomerHeader() {
               {activeCustomer.tax_id || activeCustomer.identification_number}
             </p>
           </div>
+          {activeCustomer.blocked && (
+            <div className="flex-shrink-0 px-2 py-0.5 rounded-full bg-red-900/50 border border-red-700/50">
+              <span className="text-red-300 text-xs font-mono">🚫 Bloqueado</span>
+            </div>
+          )}
           {activeCustomer.balance > 0 && (
             <div className="flex-shrink-0 px-2 py-0.5 rounded-full bg-red-900/50 border border-red-700/50">
               <span className="text-red-300 text-xs font-mono">
@@ -230,7 +235,10 @@ export default function CustomerHeader() {
 
               {/* Cliente encontrado */}
               {foundCustomer && (
-                <div className="bg-emerald-950/40 border border-emerald-800/50 rounded-xl p-4">
+                <div className={`bg-emerald-950/40 border rounded-xl p-4
+                  ${foundCustomer.blocked
+                    ? 'border-red-800/50'
+                    : 'border-emerald-800/50'}`}>
                   <p className="text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-2">
                     ✓ Cliente encontrado
                   </p>
@@ -244,21 +252,30 @@ export default function CustomerHeader() {
                         <p className="text-slate-500 text-xs mt-0.5">{foundCustomer.phone}</p>
                       )}
                     </div>
-                    {foundCustomer.balance > 0 && (
-                      <div className="text-right">
-                        <p className="text-red-400 text-xs">Saldo pendiente</p>
-                        <p className="text-red-300 font-mono font-bold">
-                          {formatUSD(foundCustomer.balance)}
-                        </p>
-                      </div>
-                    )}
+                    <div className="text-right flex flex-col gap-1">
+                      {foundCustomer.blocked && (
+                        <span className="text-red-400 text-xs font-semibold">🚫 Bloqueado</span>
+                      )}
+                      {foundCustomer.balance > 0 && (
+                        <>
+                          <p className="text-red-400 text-xs">Saldo pendiente</p>
+                          <p className="text-red-300 font-mono font-bold">
+                            {formatUSD(foundCustomer.balance)}
+                          </p>
+                        </>
+                      )}
+                    </div>
                   </div>
                   <button
-                    onClick={handleConfirmFound}
-                    className="mt-3 w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500
-                      text-white font-semibold text-sm transition-colors"
+                    onClick={foundCustomer.blocked
+                      ? () => alert('El cliente está bloqueado. No se pueden realizar ventas.')
+                      : handleConfirmFound}
+                    className={`mt-3 w-full py-2.5 rounded-lg font-semibold text-sm transition-colors
+                      ${foundCustomer.blocked
+                        ? 'bg-red-900/50 text-red-300 cursor-not-allowed border border-red-800/40'
+                        : 'bg-emerald-600 hover:bg-emerald-500 text-white'}`}
                   >
-                    Confirmar y Continuar
+                    {foundCustomer.blocked ? '🚫 Cliente Bloqueado' : 'Confirmar y Continuar'}
                   </button>
                 </div>
               )}

@@ -12,7 +12,7 @@ const BAUD_RATES = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200]
  * Pestañas: Hardware (balanza) | Nube / SaaS (cloud sync)
  */
 export default function SettingsView() {
-  const [activeTab, setActiveTab] = useState('hardware')
+  const [activeTab, setActiveTab] = useState('business')
 
   return (
     <div className="max-w-2xl mx-auto flex flex-col gap-6">
@@ -25,6 +25,7 @@ export default function SettingsView() {
       <div className="flex gap-1 bg-slate-800/60 border border-slate-700 rounded-xl p-1">
         {[
           { id: 'hardware', label: '⚖️ Hardware' },
+          { id: 'business', label: '🏢 Negocio' },
           { id: 'cloud',    label: '☁️ Nube / SaaS' }
         ].map((tab) => (
           <button
@@ -41,6 +42,7 @@ export default function SettingsView() {
       </div>
 
       {activeTab === 'hardware' && <HardwareTab />}
+      {activeTab === 'business' && <BusinessTab />}
       {activeTab === 'cloud'    && <CloudTab />}
     </div>
   )
@@ -184,6 +186,175 @@ function HardwareTab() {
         </button>
       </div>
     </div>
+  )
+}
+
+// ─── Pestaña Negocio ──────────────────────────────────────────────────────────
+
+function BusinessTab() {
+  const [info, setInfo]           = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving]   = useState(false)
+  const [saveMsg, setSaveMsg]     = useState(null)
+
+  useEffect(() => { loadInfo() }, [])
+
+  async function loadInfo() {
+    setIsLoading(true)
+    const res = await window.api.getBusinessInfo()
+    setIsLoading(false)
+    if (res.success) setInfo(res.data)
+  }
+
+  function handleChange(field, value) {
+    setInfo((p) => ({ ...p, [field]: value }))
+    setSaveMsg(null)
+  }
+
+  async function handleSave(e) {
+    e.preventDefault()
+    if (!info?.business_name?.trim() || !info?.rif?.trim()) {
+      setSaveMsg({ type: 'err', text: 'Razón Social y RIF son obligatorios.' })
+      return
+    }
+    setIsSaving(true)
+    setSaveMsg(null)
+    const res = await window.api.updateBusinessInfo({
+      business_name: info.business_name,
+      rif: info.rif,
+      business_address: info.business_address,
+      business_phone: info.business_phone
+    })
+    setIsSaving(false)
+    if (res.success) {
+      setSaveMsg({ type: 'ok', text: 'Datos del negocio guardados.' })
+    } else {
+      setSaveMsg({ type: 'err', text: res.error || 'Error al guardar.' })
+    }
+  }
+
+  if (isLoading) {
+    return <div className="flex items-center justify-center py-16">
+      <span className="w-7 h-7 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+    </div>
+  }
+
+  if (!info) {
+    return <div className="text-center py-16 text-slate-500 text-sm">No se pudo cargar la configuración del negocio.</div>
+  }
+
+  const rifFormatted = info.rif
+    ? `${info.rif.slice(0, 1)}-${info.rif.slice(1, 9)}-${info.rif.slice(9)}`
+    : ''
+
+  return (
+    <form onSubmit={handleSave} className="flex flex-col gap-5">
+
+      {/* Datos del Negocio */}
+      <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-5 flex flex-col gap-4">
+        <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Datos del Negocio</h3>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs text-slate-400 uppercase tracking-wider">Razón Social *</label>
+          <input
+            type="text"
+            value={info.business_name || ''}
+            onChange={(e) => handleChange('business_name', e.target.value)}
+            placeholder="Mi Negocio C.A."
+            className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2.5 text-white text-sm
+              placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs text-slate-400 uppercase tracking-wider">RIF *</label>
+            <div className="relative">
+              <input
+                type="text"
+                value={info.rif || ''}
+                readOnly
+                tabIndex={-1}
+                className="w-full bg-slate-700/50 border border-slate-600 rounded-lg px-3 py-2.5
+                  text-slate-400 text-sm font-mono cursor-not-allowed pr-10 select-all"
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm">🔒</span>
+            </div>
+            <p className="text-amber-400/70 text-xs flex items-center gap-1">
+              <span>⚠</span>
+              <span>El RIF está vinculado a la licencia del sistema. No se puede modificar.</span>
+            </p>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs text-slate-400 uppercase tracking-wider">Teléfono</label>
+            <input
+              type="text"
+              value={info.business_phone || ''}
+              onChange={(e) => handleChange('business_phone', e.target.value)}
+              placeholder="0212-5555555"
+              className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2.5 text-white text-sm
+                placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs text-slate-400 uppercase tracking-wider">Dirección</label>
+          <textarea
+            value={info.business_address || ''}
+            onChange={(e) => handleChange('business_address', e.target.value)}
+            placeholder="Av. Principal, Local 1, Ciudad"
+            rows={2}
+            className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2.5 text-white text-sm
+              placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-none"
+          />
+        </div>
+      </div>
+
+      {/* Tipo de Factura */}
+      <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-5 flex flex-col gap-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Tipo de Factura</h3>
+            <p className="text-slate-500 text-xs mt-1">
+              Actualmente solo está disponible el formato Simplificada (Consumidor Final).
+              El formato Fiscal (SENIAT) estará disponible en una futura actualización.
+            </p>
+          </div>
+          <span className="px-3 py-1 rounded-full bg-indigo-900/50 text-indigo-300 text-xs font-medium border border-indigo-800/40">
+            Simplificada
+          </span>
+        </div>
+      </div>
+
+      {/* Numeración de Facturas */}
+      <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-5 flex flex-col gap-4">
+        <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Numeración de Facturas</h3>
+        <p className="text-slate-500 text-xs">
+          Las facturas se numeran automáticamente de forma secuencial.
+          Próximo número a emitir:
+        </p>
+        <div className="bg-slate-900/50 rounded-lg px-4 py-3 border border-slate-700 flex items-center gap-3">
+          <span className="text-slate-500 text-sm font-mono">FACT-</span>
+          <span className="text-white font-mono font-bold text-xl">
+            {String(info.next_invoice_number || 1).padStart(6, '0')}
+          </span>
+        </div>
+      </div>
+
+      {saveMsg && (
+        <p className={`text-xs px-3 py-2 rounded-lg border ${saveMsg.type === 'ok'
+          ? 'text-emerald-400 bg-emerald-950/40 border-emerald-800/40'
+          : 'text-red-400 bg-red-950/40 border-red-800/40'}`}>
+          {saveMsg.text}
+        </p>
+      )}
+
+      <button type="submit" disabled={isSaving}
+        className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition-colors disabled:opacity-40 flex items-center justify-center gap-2">
+        {isSaving ? <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Guardando...</> : '💾 Guardar Datos del Negocio'}
+      </button>
+    </form>
   )
 }
 

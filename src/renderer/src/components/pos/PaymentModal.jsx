@@ -55,8 +55,13 @@ export default function PaymentModal({
 
   const firstInputRef = useRef(null)
 
+  const [businessInfo, setBusinessInfo] = useState(null)
+
   useEffect(() => {
     firstInputRef.current?.focus()
+    window.api.getBusinessInfo().then((res) => {
+      if (res.success) setBusinessInfo(res.data)
+    })
   }, [])
 
   // Convierte los inputs a numeros para el calculo matematico
@@ -197,7 +202,15 @@ export default function PaymentModal({
             <span className="text-2xl">🧾</span>
           </div>
           <div className="overflow-y-auto max-h-[60vh] bg-white rounded-lg mx-4 my-4 shadow-inner">
-            <ReceiptTemplate sale={receiptData.sale} items={receiptData.items} payments={receiptData.payments} />
+            <ReceiptTemplate
+              sale={receiptData.sale}
+              items={receiptData.items}
+              payments={receiptData.payments}
+              businessName={businessInfo?.business_name}
+              rif={businessInfo?.rif}
+              address={businessInfo?.business_address}
+              phone={businessInfo?.business_phone}
+            />
           </div>
           <div className="px-5 pb-5 flex gap-3">
             <button onClick={handleCloseReceipt} className="flex-1 py-3 rounded-xl border border-slate-600 text-slate-300 hover:bg-slate-700 transition-colors text-sm">

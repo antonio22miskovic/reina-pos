@@ -293,8 +293,57 @@ export function registerSettingsHandlers() {
       }
     }
   })
-}
 
+  // -------------------------------------------------------------------------
+  // settings:get-business-info
+  // Retorna la configuración del negocio para facturación.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('settings:get-business-info', () => {
+    try {
+      const db = databaseManager.getDb()
+      const info = db
+        .prepare(
+          `SELECT business_name, rif, business_address, business_phone,
+                  invoice_type, next_invoice_number
+           FROM business_settings LIMIT 1`
+        )
+        .get()
+      if (!info) return { success: false, error: 'No hay configuración del negocio.' }
+      return { success: true, data: info }
+    } catch (error) {
+      console.error('[settings:get-business-info] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // settings:update-business-info
+  // Actualiza los datos del negocio (nombre, dirección, teléfono).
+  // NOTA: El RIF NO se actualiza aquí porque está vinculado a la licencia.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('settings:update-business-info', (_event, payload) => {
+    if (!payload || !payload.business_name?.trim()) {
+      return { success: false, error: 'business_name es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+      db.prepare(
+        `UPDATE business_settings
+         SET business_name = ?, business_address = ?, business_phone = ?
+         WHERE id = (SELECT id FROM business_settings LIMIT 1)`
+      ).run(
+        payload.business_name.trim(),
+        payload.business_address?.trim() ?? null,
+        payload.business_phone?.trim() ?? null
+      )
+      return { success: true }
+    } catch (error) {
+      console.error('[settings:update-business-info] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+}
 /**
  * Realiza el scraping de la tasa del dólar desde el sitio oficial del BCV.
  * Función pura exportada para facilitar los tests unitarios sin ipcMain.

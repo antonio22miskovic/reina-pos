@@ -15,29 +15,14 @@ const PAYMENT_LABELS = {
   CASHEA: 'Cashea'
 }
 
-/**
- * Formatea un número como moneda USD.
- * @param {number} amount
- * @returns {string}
- */
 function fmtUsd(amount) {
   return `$${(Math.round(amount * 100) / 100).toFixed(2)}`
 }
 
-/**
- * Formatea un número como moneda VES (Bs).
- * @param {number} amount
- * @returns {string}
- */
 function fmtVes(amount) {
   return `Bs ${(Math.round(amount * 100) / 100).toFixed(2)}`
 }
 
-/**
- * Formatea una fecha ISO a formato legible venezolano.
- * @param {string} isoDate
- * @returns {string}
- */
 function fmtDate(isoDate) {
   if (!isoDate) return ''
   const d = new Date(isoDate)
@@ -48,35 +33,29 @@ function fmtDate(isoDate) {
   )
 }
 
-/**
- * Trunca un string a maxLen caracteres añadiendo '...' si es necesario.
- * @param {string} str
- * @param {number} maxLen
- * @returns {string}
- */
 function truncate(str, maxLen) {
   if (!str) return ''
   return str.length > maxLen ? str.slice(0, maxLen - 3) + '...' : str
 }
 
-/**
- * Task 30: Formatea la cantidad según el unit_type para el ticket
- * @param {number} quantity
- * @param {string} unitType - 'unit', 'kg', o 'lt'
- * @returns {string}
- */
 function formatQuantity(quantity, unitType) {
   if (unitType === 'unit') {
     return `${Math.round(quantity)} un`
   }
-  // Para kg o lt, mostrar 3 decimales
   return `${quantity.toFixed(3)} ${unitType}`
+}
+
+function formatRif(raw) {
+  if (!raw || raw.length < 10) return raw || ''
+  const letter = raw.slice(0, 1)
+  const digits = raw.slice(1, 9)
+  const check = raw.slice(9)
+  return `${letter}-${digits}-${check}`
 }
 
 // ─── Estilos inline para impresión térmica 80mm ───────────────────────────────
 
 const styles = {
-  // Contenedor principal del ticket
   wrapper: {
     width: '300px',
     maxWidth: '300px',
@@ -88,45 +67,37 @@ const styles = {
     backgroundColor: '#fff',
     lineHeight: '1.4'
   },
-  // Sección centrada (header y footer)
   center: {
     textAlign: 'center',
     marginBottom: '4px'
   },
-  // Línea divisoria de guiones
   divider: {
     borderTop: '1px dashed #000',
     margin: '6px 0'
   },
-  // Fila de ítem: nombre a la izquierda, precio a la derecha
   itemRow: {
     display: 'flex',
     justifyContent: 'space-between',
     marginBottom: '2px'
   },
-  // Columna izquierda del ítem (nombre + cantidad)
   itemLeft: {
     flex: 1,
     paddingRight: '4px',
     wordBreak: 'break-word'
   },
-  // Columna derecha del ítem (subtotal)
   itemRight: {
     flexShrink: 0,
     textAlign: 'right',
     minWidth: '60px'
   },
-  // Fila de total/pago: label izquierda, valor derecha
   summaryRow: {
     display: 'flex',
     justifyContent: 'space-between',
     marginBottom: '2px'
   },
-  // Texto en negrita para totales
   bold: {
     fontWeight: 'bold'
   },
-  // Texto grande para el total principal
   totalBig: {
     fontWeight: 'bold',
     fontSize: '15px'
@@ -137,33 +108,43 @@ const styles = {
  * Componente de ticket térmico.
  *
  * Props:
- *   sale     - { id, total_usd, total_bs, exchange_rate, created_at, cashier_name,
- *               customer_name?, customer_tax_id?, is_credit?, credit_amount_usd? }
+ *   sale     - { id, invoice_number?, total_usd, total_bs, exchange_rate, created_at,
+ *               cashier_name, customer_name?, customer_tax_id?, customer_id_number?,
+ *               is_credit?, credit_amount_usd? }
  *   items    - [{ product_name, quantity, price_usd, total_usd }]
  *   payments - [{ method, amount_usd, amount_bs, reference_code }]
- *   businessName - Nombre del negocio (del store o config)
- *   rif          - RIF del negocio
+ *   businessName - Nombre del negocio
+ *   rif          - RIF del negocio (normalizado, sin guión)
+ *   address      - Dirección del negocio (opcional)
+ *   phone        - Teléfono del negocio (opcional)
  */
-export default function ReceiptTemplate({ sale, items = [], payments = [], businessName = 'Nexa POS', rif = 'J-000000000' }) {
+export default function ReceiptTemplate({ sale, items = [], payments = [], businessName = 'Nexa POS', rif = 'J-000000000', address, phone }) {
   if (!sale) return null
 
-  // Número de factura corto: primeros 8 chars del UUID
-  const invoiceNum = sale.id ? sale.id.slice(0, 8).toUpperCase() : '--------'
+  // Número de factura: secuencial numérico si existe, fallback a UUID truncado
+  const invoiceNum = sale.invoice_number
+    ? `FACT-${String(sale.invoice_number).padStart(6, '0')}`
+    : `#${sale.id ? sale.id.slice(0, 8).toUpperCase() : '--------'}`
 
-  // Nombre del cliente para mostrar en el ticket
   const customerName = sale.customer_name || null
   const customerTaxId = sale.customer_tax_id || sale.customer_id_number || null
 
   return (
-    // El id "receipt-print-area" es el target del @media print en main.css
     <div id="receipt-print-area" style={styles.wrapper}>
 
       {/* ── Header ── */}
       <div style={styles.center}>
         <div style={{ ...styles.bold, fontSize: '14px' }}>{businessName}</div>
-        <div>RIF: {rif}</div>
+        <div>RIF: {formatRif(rif)}</div>
+        {address && <div style={{ fontSize: '11px' }}>{address}</div>}
+        {phone && <div style={{ fontSize: '11px' }}>Telf: {phone}</div>}
+      </div>
+
+      <div style={styles.divider} />
+
+      <div style={styles.center}>
+        <div>Factura: {invoiceNum}</div>
         <div>{fmtDate(sale.created_at)}</div>
-        <div>Factura: #{invoiceNum}</div>
         <div>Cajero: {sale.cashier_name || '---'}</div>
       </div>
 
@@ -184,12 +165,10 @@ export default function ReceiptTemplate({ sale, items = [], payments = [], busin
       {/* ── Ítems ── */}
       {items.map((item, i) => (
         <div key={i}>
-          {/* Línea 1: nombre del producto */}
           <div style={styles.itemRow}>
             <span style={styles.itemLeft}>{truncate(item.product_name, 22)}</span>
             <span style={styles.itemRight}>{fmtUsd(item.total_usd)}</span>
           </div>
-          {/* Línea 2: cantidad × precio unitario - Task 30: formatear según unit_type */}
           <div style={{ ...styles.itemRow, color: '#555', fontSize: '11px', marginBottom: '4px' }}>
             <span>{formatQuantity(item.quantity, item.unit_type)} x {fmtUsd(item.price_usd)}</span>
           </div>
@@ -224,7 +203,6 @@ export default function ReceiptTemplate({ sale, items = [], payments = [], busin
               {p.amount_usd > 0 ? fmtUsd(p.amount_usd) : fmtVes(p.amount_bs)}
             </span>
           </div>
-          {/* Referencia de pago si existe (Pago Móvil / POS) */}
           {p.reference_code && (
             <div style={{ fontSize: '11px', color: '#555', marginBottom: '2px' }}>
               Ref: {p.reference_code}
@@ -252,7 +230,13 @@ export default function ReceiptTemplate({ sale, items = [], payments = [], busin
       {/* ── Footer ── */}
       <div style={{ ...styles.center, marginTop: '4px' }}>
         <div style={styles.bold}>¡Gracias por su compra!</div>
-        <div style={{ fontSize: '11px', color: '#555', marginTop: '2px' }}>
+        <div style={{ fontSize: '10px', color: '#888', marginTop: '4px' }}>
+          Factura Simplificada — Contribuyente Formal
+        </div>
+        <div style={{ fontSize: '10px', color: '#888' }}>
+          {businessName} RIF: {formatRif(rif)}
+        </div>
+        <div style={{ fontSize: '10px', color: '#888', marginTop: '2px' }}>
           Conserve su ticket
         </div>
       </div>

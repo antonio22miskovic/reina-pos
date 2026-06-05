@@ -24,7 +24,7 @@ export function registerCustomerHandlers() {
       const customer = db
         .prepare(
           `SELECT id, tax_id, full_name AS name, phone, email,
-                  ROUND(balance, 2) AS balance, created_at
+                  ROUND(balance, 2) AS balance, created_at, blocked
            FROM customers
            WHERE tax_id = ? OR identification_number = ?`
         )
@@ -54,7 +54,7 @@ export function registerCustomerHandlers() {
       const customers = db
         .prepare(
           `SELECT id, tax_id, identification_number, full_name AS name,
-                  phone, ROUND(balance, 2) AS balance
+                  phone, ROUND(balance, 2) AS balance, blocked
            FROM customers
            WHERE balance > 0
              AND (full_name LIKE ? COLLATE NOCASE
@@ -108,6 +108,12 @@ export function registerCustomerHandlers() {
       } else if (filters.balanceStatus === 'current') {
         conditions.push('balance <= 0')
       }
+      // Filtro por estado de bloqueo
+      if (filters.blockedStatus === 'blocked') {
+        conditions.push('blocked = 1')
+      } else if (filters.blockedStatus === 'active') {
+        conditions.push('blocked = 0')
+      }
 
       const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
@@ -118,7 +124,7 @@ export function registerCustomerHandlers() {
       const customers = db
         .prepare(
           `SELECT id, tax_id, identification_number, full_name AS name,
-                  phone, email, ROUND(balance, 2) AS balance, created_at
+                  phone, email, ROUND(balance, 2) AS balance, created_at, blocked
            FROM customers
            ${where}
            ORDER BY full_name ASC
@@ -168,8 +174,8 @@ export function registerCustomerHandlers() {
 
         const updated = db
           .prepare(
-            `SELECT id, tax_id, full_name AS name, phone, email,
-                    ROUND(balance, 2) AS balance, created_at
+             `SELECT id, tax_id, full_name AS name, phone, email,
+                     ROUND(balance, 2) AS balance, created_at, blocked
              FROM customers WHERE id = ?`
           )
           .get(existing.id)
@@ -211,6 +217,32 @@ export function registerCustomerHandlers() {
         return { success: false, error: 'Ya existe un cliente con esa Cédula/RIF.' }
       }
       console.error('[customers:upsert] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // customers:toggle-block
+  // Alterna el estado blocked de un cliente (0→1 o 1→0).
+  // Retorna el nuevo estado.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('customers:toggle-block', (_event, payload) => {
+    if (!payload || typeof payload.customerId !== 'string' || !payload.customerId.trim()) {
+      return { success: false, error: 'El customerId es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+
+      const customer = db.prepare('SELECT id, blocked FROM customers WHERE id = ?').get(payload.customerId)
+      if (!customer) return { success: false, error: 'Cliente no encontrado.' }
+
+      const newBlocked = customer.blocked ? 0 : 1
+      db.prepare('UPDATE customers SET blocked = ? WHERE id = ?').run(newBlocked, payload.customerId)
+
+      return { success: true, data: { blocked: !!newBlocked } }
+    } catch (error) {
+      console.error('[customers:toggle-block] Error:', error)
       return { success: false, error: error.message }
     }
   })
@@ -268,7 +300,7 @@ export function registerCustomerHandlers() {
 
       // Saldo pendiente total del cliente
       const customer = db
-        .prepare('SELECT full_name AS name, ROUND(balance, 2) AS balance FROM customers WHERE id = ?')
+        .prepare('SELECT full_name AS name, ROUND(balance, 2) AS balance, blocked FROM customers WHERE id = ?')
         .get(payload.customerId)
 
       // Historial de abonos (customer_ledger)
@@ -309,7 +341,7 @@ export function registerCustomerHandlers() {
       const customer = db
         .prepare(
           `SELECT id, tax_id, full_name AS name, phone, email,
-                  ROUND(balance, 2) AS balance
+                  ROUND(balance, 2) AS balance, blocked
            FROM customers WHERE id = ?`
         )
         .get(payload.customerId)

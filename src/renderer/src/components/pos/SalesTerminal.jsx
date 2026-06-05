@@ -102,7 +102,13 @@ export default function SalesTerminal() {
     'f7',
     (e) => {
       e.preventDefault()
-      if (cart.length > 0) setPaymentModalOpen(true)
+      if (cart.length > 0) {
+        if (activeCustomer?.blocked) {
+          alert('El cliente seleccionado está bloqueado. No se puede procesar la venta.')
+          return
+        }
+        setPaymentModalOpen(true)
+      }
     },
     { enableOnFormTags: true }
   )
@@ -588,7 +594,14 @@ export default function SalesTerminal() {
 
           {/* Botón de pago — F7 */}
           <button
-            onClick={() => cart.length > 0 && setPaymentModalOpen(true)}
+            onClick={() => {
+              if (cart.length === 0) return
+              if (activeCustomer?.blocked) {
+                alert('El cliente seleccionado está bloqueado. No se puede procesar la venta.')
+                return
+              }
+              setPaymentModalOpen(true)
+            }}
             disabled={cart.length === 0}
             className="w-full py-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white
               font-bold text-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed

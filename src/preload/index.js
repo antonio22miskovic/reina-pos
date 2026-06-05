@@ -49,6 +49,19 @@ const api = {
   getCurrentRate: () => ipcRenderer.invoke('settings:get-current-rate'),
 
   /**
+   * Retorna la configuración del negocio (nombre, RIF, dirección, teléfono, tipo factura).
+   * @returns {Promise<{ success, data?: { business_name, rif, business_address, business_phone, invoice_type, next_invoice_number }, error? }>}
+   */
+  getBusinessInfo: () => ipcRenderer.invoke('settings:get-business-info'),
+
+  /**
+   * Actualiza los datos del negocio.
+   * @param {{ business_name: string, rif: string, business_address?: string, business_phone?: string }} payload
+   * @returns {Promise<{ success, error? }>}
+   */
+  updateBusinessInfo: (payload) => ipcRenderer.invoke('settings:update-business-info', payload),
+
+  /**
    * Tarea 4: Obtiene el histórico de tasas con paginación, filtros y sort.
    * @param {number|{ page?, pageSize?, filters?: { dateFrom?, dateTo?, priceMin?, priceMax? }, sort?: { field?, direction? } }} payload
    */
@@ -302,6 +315,13 @@ const api = {
    * @param {{ customerId: string, userId: string, exchangeRate: number, payments: Array }} payload
    */
   payCredit: (payload) => ipcRenderer.invoke('customers:pay-credit', payload),
+
+  /**
+   * Alterna el estado blocked de un cliente (bloquear/desbloquear).
+   * @param {{ customerId: string }} payload
+   * @returns {Promise<{ success, data: { blocked: boolean } }>}
+   */
+  toggleCustomerBlock: (payload) => ipcRenderer.invoke('customers:toggle-block', payload),
 
   // ── Task 14: Hardware (balanza serial) ────────────────────────────────────
 
