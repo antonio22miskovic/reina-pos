@@ -38,6 +38,42 @@ export function registerCustomerHandlers() {
   })
 
   // -------------------------------------------------------------------------
+  // customers:search-debtors
+  // Busca clientes con saldo pendiente (balance > 0) por nombre, cédula o teléfono.
+  // Retorna máximo 20 resultados ordenados alfabéticamente.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('customers:search-debtors', (_event, payload) => {
+    if (!payload || typeof payload.query !== 'string' || !payload.query.trim()) {
+      return { success: false, error: 'El query es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+      const q = `%${payload.query.trim()}%`
+
+      const customers = db
+        .prepare(
+          `SELECT id, tax_id, identification_number, full_name AS name,
+                  phone, ROUND(balance, 2) AS balance
+           FROM customers
+           WHERE balance > 0
+             AND (full_name LIKE ? COLLATE NOCASE
+               OR tax_id LIKE ?
+               OR identification_number LIKE ?
+               OR phone LIKE ?)
+           ORDER BY full_name ASC
+           LIMIT 20`
+        )
+        .all(q, q, q, q)
+
+      return { success: true, data: customers }
+    } catch (error) {
+      console.error('[customers:search-debtors] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
   // customers:list
   // Retorna clientes paginados con filtros por nombre y tax_id.
   // -------------------------------------------------------------------------
@@ -217,16 +253,107 @@ export function registerCustomerHandlers() {
   })
 
   // -------------------------------------------------------------------------
-  // customers:pay-balance
-  // Registra un pago parcial o total del saldo pendiente de un cliente.
-  // Reduce el balance en transacción atómica.
+  // customers:get-credit-detail
+  // Retorna todo lo necesario para la vista de crédito de un cliente:
+  // - Datos del cliente con saldo actual
+  // - Ventas a crédito con sus items
+  // - Historial de abonos (customer_ledger)
   // -------------------------------------------------------------------------
-  ipcMain.handle('customers:pay-balance', (_event, payload) => {
+  ipcMain.handle('customers:get-credit-detail', (_event, payload) => {
     if (!payload || typeof payload.customerId !== 'string' || !payload.customerId.trim()) {
       return { success: false, error: 'El customerId es requerido.' }
     }
-    if (typeof payload.amountUsd !== 'number' || payload.amountUsd <= 0) {
-      return { success: false, error: 'El monto debe ser mayor que cero.' }
+
+    try {
+      const db = databaseManager.getDb()
+
+      const customer = db
+        .prepare(
+          `SELECT id, tax_id, full_name AS name, phone, email,
+                  ROUND(balance, 2) AS balance
+           FROM customers WHERE id = ?`
+        )
+        .get(payload.customerId)
+
+      if (!customer) return { success: false, error: 'Cliente no encontrado.' }
+
+      const creditSales = db
+        .prepare(
+          `SELECT s.id AS sale_id, s.total_usd, s.credit_amount_usd,
+                  s.created_at, s.status
+           FROM sales s
+           WHERE s.customer_id = ? AND s.is_credit = 1
+           ORDER BY s.created_at DESC`
+        )
+        .all(payload.customerId)
+
+      // Items de cada venta a crédito
+      const creditSaleIds = creditSales.map((s) => s.sale_id)
+      const itemsMap = {}
+      if (creditSaleIds.length > 0) {
+        const placeholders = creditSaleIds.map(() => '?').join(',')
+        const items = db
+          .prepare(
+            `SELECT si.sale_id, si.product_id, si.quantity, si.price_usd,
+                    si.total_usd, p.name AS product_name, p.unit_type
+             FROM sale_items si
+             JOIN products p ON p.id = si.product_id
+             WHERE si.sale_id IN (${placeholders})
+             ORDER BY p.name ASC`
+          )
+          .all(...creditSaleIds)
+        for (const item of items) {
+          if (!itemsMap[item.sale_id]) itemsMap[item.sale_id] = []
+          itemsMap[item.sale_id].push(item)
+        }
+      }
+
+      const payments = db
+        .prepare(
+          `SELECT cl.id, cl.type, cl.amount_usd, cl.amount_bs,
+                  cl.exchange_rate, cl.payment_method, cl.reference_code,
+                  cl.created_at, u.username AS cashier_name
+           FROM customer_ledger cl
+           LEFT JOIN users u ON u.id = cl.user_id
+           WHERE cl.customer_id = ?
+           ORDER BY cl.created_at DESC`
+        )
+        .all(payload.customerId)
+
+      return {
+        success: true,
+        data: {
+          customer,
+          creditSales: creditSales.map((s) => ({
+            ...s,
+            items: itemsMap[s.sale_id] || []
+          })),
+          payments
+        }
+      }
+    } catch (error) {
+      console.error('[customers:get-credit-detail] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // customers:pay-credit
+  // Registra un abono al crédito de un cliente con soporte multi-método.
+  // Acepta el mismo formato de payments que sales:process-sale.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('customers:pay-credit', (_event, payload) => {
+    if (!payload || typeof payload.customerId !== 'string' || !payload.customerId.trim()) {
+      return { success: false, error: 'El customerId es requerido.' }
+    }
+    if (typeof payload.userId !== 'string' || !payload.userId.trim()) {
+      return { success: false, error: 'El userId es requerido.' }
+    }
+    if (!Array.isArray(payload.payments) || payload.payments.length === 0) {
+      return { success: false, error: 'Debe haber al menos un método de pago.' }
+    }
+    if (typeof payload.exchangeRate !== 'number' || payload.exchangeRate <= 0) {
+      return { success: false, error: 'La tasa de cambio debe ser mayor que cero.' }
     }
 
     try {
@@ -235,19 +362,63 @@ export function registerCustomerHandlers() {
       const customer = db
         .prepare('SELECT id, balance FROM customers WHERE id = ?')
         .get(payload.customerId)
-
       if (!customer) return { success: false, error: 'Cliente no encontrado.' }
 
-      const newBalance = Math.round((customer.balance - payload.amountUsd) * 100) / 100
+      const totalPaidUsd = Math.round(
+        payload.payments.reduce((sum, p) => {
+          if (p.method === 'CASH_USD' || p.method === 'ZELLE') {
+            return sum + (p.amountUsd || 0)
+          }
+          return sum + ((p.amountVes || 0) / payload.exchangeRate)
+        }, 0) * 100
+      ) / 100
 
-      db.prepare('UPDATE customers SET balance = ? WHERE id = ?').run(
-        newBalance,
-        payload.customerId
-      )
+      if (totalPaidUsd <= 0) {
+        return { success: false, error: 'El total a abonar debe ser mayor que cero.' }
+      }
 
-      return { success: true, data: { customerId: payload.customerId, newBalance } }
+      if (totalPaidUsd > customer.balance) {
+        return { success: false, error: `El abono no puede exceder el saldo pendiente de ${customer.balance.toFixed(2)} USD.` }
+      }
+
+      const payCredit = db.transaction(() => {
+        for (const payment of payload.payments) {
+          const amountUsd = payment.method === 'CASH_USD' || payment.method === 'ZELLE'
+            ? (payment.amountUsd || 0)
+            : Math.round(((payment.amountVes || 0) / payload.exchangeRate) * 100) / 100
+          const amountVes = payment.method === 'CASH_BS' || payment.method === 'PAGO_MOVIL' || payment.method === 'CARD'
+            ? (payment.amountVes || 0)
+            : Math.round((payment.amountUsd || 0) * payload.exchangeRate * 100) / 100
+
+          db.prepare(
+            `INSERT INTO customer_ledger
+               (id, customer_id, user_id, type, amount_usd, exchange_rate,
+                payment_method, reference_code, amount_bs, created_at)
+             VALUES (?, ?, ?, 'PAYMENT', ?, ?, ?, ?, ?, ?)`
+          ).run(
+            uuidv4(),
+            payload.customerId,
+            payload.userId,
+            amountUsd,
+            payload.exchangeRate,
+            payment.method,
+            payment.referenceCode || null,
+            amountVes,
+            new Date().toISOString()
+          )
+        }
+
+        db.prepare('UPDATE customers SET balance = ROUND(balance - ?, 2) WHERE id = ?').run(
+          totalPaidUsd,
+          payload.customerId
+        )
+      })
+
+      payCredit()
+
+      return { success: true, data: { customerId: payload.customerId, amountPaid: totalPaidUsd } }
     } catch (error) {
-      console.error('[customers:pay-balance] Error:', error)
+      console.error('[customers:pay-credit] Error:', error)
       return { success: false, error: error.message }
     }
   })

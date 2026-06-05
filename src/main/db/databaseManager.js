@@ -454,6 +454,27 @@ class DatabaseManager {
           }
         }
       }
+
+      // Migración: agrega columnas de pago multi-método a customer_ledger
+      // para el sistema de abonos (CreditPaymentModal).
+      const clCols = this._db.pragma('table_info(customer_ledger)')
+      const clNames = clCols.map((c) => c.name)
+      if (!clNames.includes('payment_method')) {
+        this._db.exec('ALTER TABLE customer_ledger ADD COLUMN payment_method TEXT')
+      }
+      if (!clNames.includes('reference_code')) {
+        this._db.exec('ALTER TABLE customer_ledger ADD COLUMN reference_code TEXT')
+      }
+      if (!clNames.includes('amount_bs')) {
+        this._db.exec('ALTER TABLE customer_ledger ADD COLUMN amount_bs REAL NOT NULL DEFAULT 0')
+      }
+      if (!clNames.includes('created_at')) {
+        this._db.exec('ALTER TABLE customer_ledger ADD COLUMN created_at TEXT')
+        // Pobla created_at retroactivamente con la fecha actual si hay registros
+        this._db.exec(
+          "UPDATE customer_ledger SET created_at = datetime('now') WHERE created_at IS NULL"
+        )
+      }
     })
 
     migrate()

@@ -11,6 +11,8 @@ import PriceCheckModal from './PriceCheckModal'
 import HeldSalesModal from './HeldSalesModal'
 import ProductHelperCard from './ProductHelperCard' // Task 28
 import InventoryLookupModal from './InventoryLookupModal' // Task 29
+import CustomerCreditSearchModal from './CustomerCreditSearchModal'
+import CreditPaymentModal from '../admin/CreditPaymentModal'
 
 /**
  * Terminal de ventas del POS.
@@ -44,6 +46,9 @@ export default function SalesTerminal() {
   const [isHeldSalesOpen, setIsHeldSalesOpen] = useState(false)
   // Estado del modal de consulta de inventario (F9) - Task 29
   const [isInventoryLookupOpen, setIsInventoryLookupOpen] = useState(false)
+  // Estado del modal de búsqueda de clientes para abonos
+  const [isCreditSearchOpen, setIsCreditSearchOpen] = useState(false)
+  const [creditCustomer, setCreditCustomer] = useState(null)
   // Contador de ventas pausadas para el badge del botón
   const [heldCount, setHeldCount] = useState(0)
 
@@ -606,6 +611,17 @@ export default function SalesTerminal() {
             <kbd className="ml-1 px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-xs">F10</kbd>
           </button>
 
+          {/* Botón de abono directo desde POS */}
+          <button
+            onClick={() => setIsCreditSearchOpen(true)}
+            className="w-full py-2 rounded-lg border border-amber-700/50 text-amber-400
+              hover:bg-amber-900/30 hover:border-amber-600 transition-colors text-xs
+              flex items-center justify-center gap-2"
+          >
+            <span>📋</span>
+            <span>Registrar Abono</span>
+          </button>
+
           {/* Botones de Hold & Resume — Task 19 */}
           <div className="flex gap-2">
             {/* Pausar venta — deshabilitado si el carrito está vacío */}
@@ -768,6 +784,36 @@ export default function SalesTerminal() {
         <InventoryLookupModal
           onClose={() => setIsInventoryLookupOpen(false)}
           searchRef={searchRef}
+        />
+      )}
+
+      {/* Modal de búsqueda de clientes para abono */}
+      {isCreditSearchOpen && (
+        <CustomerCreditSearchModal
+          onSelect={(customer) => {
+            setIsCreditSearchOpen(false)
+            setCreditCustomer(customer)
+          }}
+          onClose={() => {
+            setIsCreditSearchOpen(false)
+            searchRef.current?.focus()
+          }}
+        />
+      )}
+
+      {/* Modal de abono multi-método */}
+      {creditCustomer && (
+        <CreditPaymentModal
+          customer={creditCustomer}
+          userId={currentUser?.id}
+          onClose={() => {
+            setCreditCustomer(null)
+            searchRef.current?.focus()
+          }}
+          onSuccess={() => {
+            setCreditCustomer(null)
+            searchRef.current?.focus()
+          }}
         />
       )}
     </div>

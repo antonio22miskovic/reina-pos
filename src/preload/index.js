@@ -267,6 +267,13 @@ const api = {
   getCustomerByTaxId: (payload) => ipcRenderer.invoke('customers:get-by-tax-id', payload),
 
   /**
+  /**
+   * Busca clientes con deuda por nombre, cédula o teléfono.
+   * @param {{ query: string }} payload
+   */
+  searchDebtors: (payload) => ipcRenderer.invoke('customers:search-debtors', payload),
+
+  /**
    * Lista clientes paginados con filtros por nombre y taxId.
    * @param {{ page?, pageSize?, filters?: { name?, taxId? } }} payload
    */
@@ -285,10 +292,16 @@ const api = {
   getCustomerSales: (payload) => ipcRenderer.invoke('customers:get-sales', payload),
 
   /**
-   * Registra un pago al saldo pendiente de un cliente.
-   * @param {{ customerId: string, amountUsd: number }} payload
+   * Retorna detalles completos de crédito de un cliente: ventas, items y abonos.
+   * @param {{ customerId: string }} payload
    */
-  payCustomerBalance: (payload) => ipcRenderer.invoke('customers:pay-balance', payload),
+  getCreditDetail: (payload) => ipcRenderer.invoke('customers:get-credit-detail', payload),
+
+  /**
+   * Registra un abono multi-método al crédito de un cliente.
+   * @param {{ customerId: string, userId: string, exchangeRate: number, payments: Array }} payload
+   */
+  payCredit: (payload) => ipcRenderer.invoke('customers:pay-credit', payload),
 
   // ── Task 14: Hardware (balanza serial) ────────────────────────────────────
 

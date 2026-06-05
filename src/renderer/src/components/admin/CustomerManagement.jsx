@@ -1,6 +1,8 @@
 ﻿import { useState, useEffect, useCallback } from 'react'
 import { formatUSD } from '../../utils/currency'
+import { useAppStore } from '../../store/appStore'
 import Pagination from '../ui/Pagination'
+import CreditPaymentModal from './CreditPaymentModal'
 
 const DEFAULT_PAGE_SIZE = 20
 
@@ -32,13 +34,11 @@ export default function CustomerManagement() {
   const [isSaving, setIsSaving]         = useState(false)
   const [saveError, setSaveError]       = useState(null)
 
-  // Pago de saldo
-  const [payingCustomer, setPayingCustomer] = useState(null)
-  const [payAmount, setPayAmount]           = useState('')
-  const [isPaying, setIsPaying]             = useState(false)
-  const [payError, setPayError]             = useState(null)
+  // Modal de gestión de crédito
+  const [creditCustomer, setCreditCustomer] = useState(null)
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const currentUser = useAppStore((s) => s.currentUser)
 
   const loadCustomers = useCallback(async (pg, ps, flt) => {
     setIsLoading(true)
@@ -108,25 +108,10 @@ export default function CustomerManagement() {
     }
   }
 
-  // Registra un pago de saldo
-  async function handlePayBalance(e) {
-    e.preventDefault()
-    const amount = parseFloat(payAmount)
-    if (!amount || amount <= 0) return
-    setIsPaying(true)
-    setPayError(null)
-    const res = await window.api.payCustomerBalance({
-      customerId: payingCustomer.id,
-      amountUsd: amount
-    })
-    setIsPaying(false)
-    if (res.success) {
-      setPayingCustomer(null)
-      setPayAmount('')
-      loadCustomers(page, pageSize, applied)
-    } else {
-      setPayError(res.error || 'Error al registrar el pago.')
-    }
+  // Callback cuando se completa un abono exitosamente
+  function handleCreditSuccess() {
+    setCreditCustomer(null)
+    loadCustomers(page, pageSize, applied)
   }
 
   const activeFilterCount = Object.entries(applied).filter(
@@ -314,7 +299,7 @@ export default function CustomerManagement() {
                           </button>
                           {c.balance > 0 && (
                             <button
-                              onClick={() => { setPayingCustomer(c); setPayAmount('') }}
+                              onClick={() => setCreditCustomer(c)}
                               className="px-2.5 py-1 rounded-lg bg-emerald-900/50 hover:bg-emerald-800/60
                                 text-emerald-300 text-xs transition-colors border border-emerald-800/40"
                             >
@@ -489,57 +474,14 @@ export default function CustomerManagement() {
         </div>
       )}
 
-      {/* Modal: Abonar saldo */}
-      {payingCustomer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm shadow-2xl">
-            <div className="px-5 py-4 border-b border-slate-700 flex items-center justify-between">
-              <div>
-                <p className="text-white font-semibold text-sm">Registrar Pago</p>
-                <p className="text-slate-400 text-xs mt-0.5">
-                  Saldo actual: <span className="text-red-400">{formatUSD(payingCustomer.balance)}</span>
-                </p>
-              </div>
-              <button onClick={() => setPayingCustomer(null)} className="text-slate-500 hover:text-white text-lg">✕</button>
-            </div>
-            <form onSubmit={handlePayBalance} className="p-5 flex flex-col gap-3">
-              <div className="flex flex-col gap-1">
-                <label className="text-xs text-slate-400 uppercase tracking-wider">Monto a Abonar (USD)</label>
-                <input
-                  type="number"
-                  min="0.01"
-                  max={payingCustomer.balance}
-                  step="0.01"
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                  placeholder="0.00"
-                  autoFocus
-                  className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white
-                    text-sm font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                />
-              </div>
-              {payError && <p className="text-red-400 text-xs">{payError}</p>}
-              <div className="flex gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setPayingCustomer(null)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-600 text-slate-300
-                    hover:bg-slate-700 transition-colors text-sm"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isPaying || !payAmount}
-                  className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white
-                    font-semibold text-sm transition-colors disabled:opacity-40"
-                >
-                  {isPaying ? 'Procesando...' : 'Confirmar Pago'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {/* Modal: Gestión de crédito */}
+      {creditCustomer && currentUser && (
+        <CreditPaymentModal
+          customer={creditCustomer}
+          userId={currentUser.id}
+          onClose={() => setCreditCustomer(null)}
+          onSuccess={handleCreditSuccess}
+        />
       )}
     </div>
   )
