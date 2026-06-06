@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildReceipt } from '../../../src/main/services/ThermalPrinterService'
+import { buildReceipt, buildReceiptWith, createHelpers } from '../../../src/main/services/ThermalPrinterService'
 import iconv from 'iconv-lite'
 
 const BASE_SALE = {
@@ -272,5 +272,102 @@ describe('buildReceipt', () => {
     expect(decoded.includes('Jabón Líquido para Traste...')).toBe(true)
     // El nombre completo NO debe aparecer
     expect(decoded.includes('Jabón Líquido para Trastes Limón 500ml Ultra')).toBe(false)
+  })
+
+  // ─── Tests de configuración variable ──────────────────────────────────────
+
+  describe('paperWidth=32 (58mm)', () => {
+    it('produce líneas de 32 caracteres en sep()', () => {
+      const buf = buildReceiptWith(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS, { paperWidth: 32 })
+      const decoded = iconv.decode(Buffer.from(buf), 'CP850')
+      // Buscar la línea de separación (---...)
+      const lines = decoded.split('\n')
+      const sepLines = lines.filter((l) => l.startsWith('---'))
+      expect(sepLines.length).toBeGreaterThan(0)
+      // Cada línea de separación debe tener exactamente 32 guiones
+      for (const sl of sepLines) {
+        // puede tener espacios por centrado, buscar la parte de guiones
+        const dashRun = sl.match(/-+/)?.[0] || ''
+        expect(dashRun.length).toBe(32)
+      }
+    })
+
+    it('itemLine usa maxName=18 para paperWidth=32', () => {
+      const longItem = [
+        { product_name: 'Jabón Líquido para Trastes 500ml', quantity: 1, unit_type: 'unit', price_usd: 3.5, total_usd: 3.5 }
+      ]
+      const buf = buildReceiptWith(BASE_SALE, longItem, BASE_PAYMENTS, BASE_BUSINESS, { paperWidth: 32 })
+      const decoded = iconv.decode(Buffer.from(buf), 'CP850')
+      // maxName = 32-14 = 18. name.slice(0, 15) + '...' → 'Jabón Líquido p...'
+      expect(decoded.includes('Jabón Líquido p...')).toBe(true)
+    })
+  })
+
+  describe('cutType', () => {
+    it('standard termina en FEED_3 + CUT (0x1D 0x56 0x00)', () => {
+      const buf = buildReceiptWith(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS, { cutType: 'standard' })
+      const len = buf.length
+      expect(buf[len - 3]).toBe(0x1D)
+      expect(buf[len - 2]).toBe(0x56)
+      expect(buf[len - 1]).toBe(0x00)
+    })
+
+    it('partial termina en FEED_3 + CUT parcial (0x1D 0x56 0x01)', () => {
+      const buf = buildReceiptWith(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS, { cutType: 'partial' })
+      const len = buf.length
+      expect(buf[len - 3]).toBe(0x1D)
+      expect(buf[len - 2]).toBe(0x56)
+      expect(buf[len - 1]).toBe(0x01)
+    })
+
+    it('none termina solo en FEED_3 sin CUT', () => {
+      const buf = buildReceiptWith(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS, { cutType: 'none' })
+      const len = buf.length
+      // Últimos bytes son FEED_3 (0x1B 0x64 0x03), no CUT
+      expect(buf[len - 3]).toBe(0x1B)
+      expect(buf[len - 2]).toBe(0x64)
+      expect(buf[len - 1]).toBe(0x03)
+    })
+  })
+
+  describe('encoding', () => {
+    it('latin1 codifica ñ como 0xF1', () => {
+      const spanishItem = [{
+        product_name: 'Piña', quantity: 1, unit_type: 'unit',
+        price_usd: 2, total_usd: 2
+      }]
+      const buf = buildReceiptWith(BASE_SALE, spanishItem, BASE_PAYMENTS, BASE_BUSINESS, { encoding: 'latin1' })
+      // Buscar el byte 0xF1 (ñ en Latin-1)
+      const idx = buf.indexOf(0xF1)
+      expect(idx).toBeGreaterThanOrEqual(0)
+    })
+
+    it('CP850 codifica ñ como 0xA4', () => {
+      const spanishItem = [{
+        product_name: 'Piña', quantity: 1, unit_type: 'unit',
+        price_usd: 2, total_usd: 2
+      }]
+      const buf = buildReceiptWith(BASE_SALE, spanishItem, BASE_PAYMENTS, BASE_BUSINESS, { encoding: 'CP850' })
+      // Buscar el byte 0xA4 (ñ en CP850)
+      const idx = buf.indexOf(0xA4)
+      expect(idx).toBeGreaterThanOrEqual(0)
+    })
+  })
+
+  describe('createHelpers', () => {
+    it('retorna helpers que usan el lineW configurado', () => {
+      const H = createHelpers({ paperWidth: 32 })
+      const sepBuf = H.sep()
+      const decoded = iconv.decode(Buffer.from(sepBuf), 'CP850')
+      const dashRun = decoded.match(/-+/)?.[0] || ''
+      expect(dashRun.length).toBe(32)
+    })
+
+    it('retorna helpers que usan el encoding configurado', () => {
+      const H = createHelpers({ encoding: 'latin1' })
+      const lnBuf = H.ln('Ñ')
+      // latin1: Ñ = 0xD1
+      expect(lnBuf.includes(0xD1)).toBe(true)
+    })
   })
 })

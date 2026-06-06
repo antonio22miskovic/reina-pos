@@ -195,7 +195,7 @@ function HardwareTab() {
 // ─── Impresora Térmica ESC/POS ────────────────────────────────────────────────
 
 function PrinterConfig() {
-  const [config, setConfig]         = useState({ enabled: false, ip: '', port: 9100 })
+  const [config, setConfig]         = useState({ enabled: false, ip: '', port: 9100, paperWidth: 42, encoding: 'CP850', cutType: 'standard' })
   const [isLoading, setIsLoading]   = useState(true)
   const [isSaving, setIsSaving]     = useState(false)
   const [testMsg, setTestMsg]       = useState(null)
@@ -213,7 +213,14 @@ function PrinterConfig() {
   async function handleSave() {
     setIsSaving(true)
     setSaveMsg(null)
-    const res = await window.api.setPrinterConfig(config)
+    const res = await window.api.setPrinterConfig({
+      enabled: config.enabled,
+      ip: config.ip,
+      port: config.port,
+      paperWidth: config.paperWidth,
+      encoding: config.encoding,
+      cutType: config.cutType
+    })
     setIsSaving(false)
     if (res.success) {
       setSaveMsg({ type: 'ok', text: 'Configuración guardada.' })
@@ -229,7 +236,13 @@ function PrinterConfig() {
       return
     }
     setTestMsg({ type: 'info', text: 'Enviando ticket de prueba...' })
-    const res = await window.api.testPrinter({ ip: config.ip.trim(), port: config.port })
+    const res = await window.api.testPrinter({
+      ip: config.ip.trim(),
+      port: config.port,
+      paperWidth: config.paperWidth,
+      encoding: config.encoding,
+      cutType: config.cutType
+    })
     if (res.success) {
       setTestMsg({ type: 'ok', text: '✅ Ticket de prueba impreso correctamente.' })
     } else {
@@ -291,6 +304,47 @@ function PrinterConfig() {
         Puerto estándar ESC/POS: <strong className="text-slate-400">9100</strong>.
         La impresora debe estar en la misma red y tener una IP fija.
       </p>
+
+      <div className="grid grid-cols-3 gap-3">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="printer-paper-width" className="text-xs text-slate-400 uppercase tracking-wider">Ancho de papel</label>
+          <select
+            id="printer-paper-width"
+            value={config.paperWidth}
+            onChange={(e) => setConfig((p) => ({ ...p, paperWidth: parseInt(e.target.value, 10) || 42 }))}
+            className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
+          >
+            <option value={42}>80 mm (42 cols)</option>
+            <option value={32}>58 mm (32 cols)</option>
+          </select>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="printer-encoding" className="text-xs text-slate-400 uppercase tracking-wider">Encoding</label>
+          <select
+            id="printer-encoding"
+            value={config.encoding}
+            onChange={(e) => setConfig((p) => ({ ...p, encoding: e.target.value }))}
+            className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
+          >
+            <option value="CP850">CP850 (Español)</option>
+            <option value="CP437">CP437 (Europa)</option>
+            <option value="latin1">ISO-8859-1 (Latin-1)</option>
+          </select>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="printer-cut-type" className="text-xs text-slate-400 uppercase tracking-wider">Tipo de corte</label>
+          <select
+            id="printer-cut-type"
+            value={config.cutType}
+            onChange={(e) => setConfig((p) => ({ ...p, cutType: e.target.value }))}
+            className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
+          >
+            <option value="standard">Estándar</option>
+            <option value="partial">Corte parcial</option>
+            <option value="none">Sin corte</option>
+          </select>
+        </div>
+      </div>
 
       <div className="flex gap-3">
         <button onClick={handleSave} disabled={isSaving}

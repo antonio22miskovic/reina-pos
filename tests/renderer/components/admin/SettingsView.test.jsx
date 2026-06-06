@@ -15,7 +15,7 @@ import SettingsView from '../../../../src/renderer/src/components/admin/Settings
 
 const MOCK_PRINTER_CONFIG = {
   success: true,
-  data: { enabled: false, ip: '', port: 9100 }
+  data: { enabled: false, ip: '', port: 9100, paperWidth: 42, encoding: 'CP850', cutType: 'standard' }
 }
 
 const MOCK_BIZ_INFO = {
@@ -108,7 +108,10 @@ describe('PrinterConfig — interacciones', () => {
       expect(global.window.api.setPrinterConfig).toHaveBeenCalledWith({
         enabled: false,
         ip: '',
-        port: 9100
+        port: 9100,
+        paperWidth: 42,
+        encoding: 'CP850',
+        cutType: 'standard'
       })
     })
   })
@@ -123,7 +126,10 @@ describe('PrinterConfig — interacciones', () => {
       expect(global.window.api.setPrinterConfig).toHaveBeenCalledWith({
         enabled: false,
         ip: '10.0.0.50',
-        port: 9100
+        port: 9100,
+        paperWidth: 42,
+        encoding: 'CP850',
+        cutType: 'standard'
       })
     })
   })
@@ -211,6 +217,80 @@ describe('PrinterConfig — mensajes de feedback', () => {
     fireEvent.click(saveBtn)
     await waitFor(() => {
       expect(screen.getByText('Error de base de datos')).toBeTruthy()
+    })
+  })
+
+  it('envía paperWidth, encoding y cutType al guardar', async () => {
+    await switchToHardwareTab()
+    const saveBtn = screen.getByText('💾 Guardar')
+    fireEvent.click(saveBtn)
+    await waitFor(() => {
+      expect(global.window.api.setPrinterConfig).toHaveBeenCalledWith({
+        enabled: false,
+        ip: '',
+        port: 9100,
+        paperWidth: 42,
+        encoding: 'CP850',
+        cutType: 'standard'
+      })
+    })
+  })
+
+  it('cambia ancho de papel a 58mm y lo persiste', async () => {
+    await switchToHardwareTab()
+    const select = screen.getByLabelText('Ancho de papel')
+    fireEvent.change(select, { target: { value: '32' } })
+    const saveBtn = screen.getByText('💾 Guardar')
+    fireEvent.click(saveBtn)
+    await waitFor(() => {
+      expect(global.window.api.setPrinterConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ paperWidth: 32 })
+      )
+    })
+  })
+
+  it('cambia encoding a CP437 y lo persiste', async () => {
+    await switchToHardwareTab()
+    const select = screen.getByLabelText('Encoding')
+    fireEvent.change(select, { target: { value: 'CP437' } })
+    const saveBtn = screen.getByText('💾 Guardar')
+    fireEvent.click(saveBtn)
+    await waitFor(() => {
+      expect(global.window.api.setPrinterConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ encoding: 'CP437' })
+      )
+    })
+  })
+
+  it('cambia corte a parcial y lo persiste', async () => {
+    await switchToHardwareTab()
+    const select = screen.getByLabelText('Tipo de corte')
+    fireEvent.change(select, { target: { value: 'partial' } })
+    const saveBtn = screen.getByText('💾 Guardar')
+    fireEvent.click(saveBtn)
+    await waitFor(() => {
+      expect(global.window.api.setPrinterConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ cutType: 'partial' })
+      )
+    })
+  })
+
+  it('envía paperWidth y encoding a testPrinter', async () => {
+    global.window.api.getPrinterConfig = vi.fn().mockResolvedValue({
+      success: true,
+      data: { enabled: true, ip: '192.168.1.100', port: 9100, paperWidth: 32, encoding: 'CP437', cutType: 'partial' }
+    })
+    await switchToHardwareTab()
+    const testBtn = screen.getByText('🖨️ Probar impresión')
+    fireEvent.click(testBtn)
+    await waitFor(() => {
+      expect(global.window.api.testPrinter).toHaveBeenCalledWith({
+        ip: '192.168.1.100',
+        port: 9100,
+        paperWidth: 32,
+        encoding: 'CP437',
+        cutType: 'partial'
+      })
     })
   })
 })

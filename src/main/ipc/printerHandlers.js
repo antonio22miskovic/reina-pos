@@ -2,20 +2,17 @@ import { ipcMain } from 'electron'
 import { databaseManager } from '../db/databaseManager'
 import { thermalPrinter } from '../services/ThermalPrinterService'
 
-/**
- * Registra los handlers IPC para la impresora térmica ESC/POS por TCP/IP.
- */
 export function registerPrinterHandlers() {
   // -------------------------------------------------------------------------
   // printer:get-config
-  // Retorna la configuración actual de la impresora térmica.
   // -------------------------------------------------------------------------
   ipcMain.handle('printer:get-config', () => {
     try {
       const db = databaseManager.getDb()
       const config = db
         .prepare(
-          `SELECT printer_enabled, printer_ip, printer_port
+          `SELECT printer_enabled, printer_ip, printer_port,
+                  printer_paper_width, printer_encoding, printer_cut_type
            FROM business_settings LIMIT 1`
         )
         .get() ?? {}
@@ -24,7 +21,10 @@ export function registerPrinterHandlers() {
         data: {
           enabled: Boolean(config.printer_enabled),
           ip: config.printer_ip ?? '',
-          port: config.printer_port ?? 9100
+          port: config.printer_port ?? 9100,
+          paperWidth: config.printer_paper_width ?? 42,
+          encoding: config.printer_encoding ?? 'CP850',
+          cutType: config.printer_cut_type ?? 'standard'
         }
       }
     } catch (error) {
@@ -35,19 +35,22 @@ export function registerPrinterHandlers() {
 
   // -------------------------------------------------------------------------
   // printer:set-config
-  // Guarda la configuración de la impresora térmica.
   // -------------------------------------------------------------------------
   ipcMain.handle('printer:set-config', (_event, payload) => {
     try {
       const db = databaseManager.getDb()
       db.prepare(
         `UPDATE business_settings
-         SET printer_enabled = ?, printer_ip = ?, printer_port = ?
+         SET printer_enabled = ?, printer_ip = ?, printer_port = ?,
+             printer_paper_width = ?, printer_encoding = ?, printer_cut_type = ?
          WHERE id = (SELECT id FROM business_settings LIMIT 1)`
       ).run(
         payload.enabled ? 1 : 0,
         payload.ip?.trim() || null,
-        parseInt(payload.port, 10) || 9100
+        parseInt(payload.port, 10) || 9100,
+        parseInt(payload.paperWidth, 10) || 42,
+        payload.encoding || 'CP850',
+        payload.cutType || 'standard'
       )
       return { success: true }
     } catch (error) {
@@ -58,8 +61,6 @@ export function registerPrinterHandlers() {
 
   // -------------------------------------------------------------------------
   // printer:print-receipt
-  // Imprime un ticket de venta en la impresora térmica.
-  // Obtiene los datos de la venta, la config de la impresora y envía ESC/POS.
   // -------------------------------------------------------------------------
   ipcMain.handle('printer:print-receipt', (_event, payload) => {
     if (!payload || !payload.saleId) {
@@ -70,7 +71,9 @@ export function registerPrinterHandlers() {
       const db = databaseManager.getDb()
 
       const config = db.prepare(
-        'SELECT printer_enabled, printer_ip, printer_port FROM business_settings LIMIT 1'
+        `SELECT printer_enabled, printer_ip, printer_port,
+                printer_paper_width, printer_encoding, printer_cut_type
+         FROM business_settings LIMIT 1`
       ).get()
       if (!config?.printer_enabled || !config?.printer_ip) {
         return { success: false, error: 'Impresora no configurada.' }
@@ -119,7 +122,11 @@ export function registerPrinterHandlers() {
         )
         .get()
 
-      thermalPrinter.print(sale, items, payments, business, config.printer_ip, config.printer_port)
+      thermalPrinter.print(sale, items, payments, business, config.printer_ip, config.printer_port, {
+        paperWidth: config.printer_paper_width || 42,
+        encoding: config.printer_encoding || 'CP850',
+        cutType: config.printer_cut_type || 'standard'
+      })
         .then(() => {
           console.log(`[printer] Ticket impreso OK — venta ${payload.saleId}`)
         })
@@ -136,7 +143,6 @@ export function registerPrinterHandlers() {
 
   // -------------------------------------------------------------------------
   // printer:test
-  // Imprime un ticket de prueba en la impresora configurada.
   // -------------------------------------------------------------------------
   ipcMain.handle('printer:test', async (_event, payload) => {
     if (!payload || !payload.ip?.trim()) {
@@ -152,7 +158,11 @@ export function registerPrinterHandlers() {
         )
         .get()
 
-      await thermalPrinter.test(payload.ip.trim(), parseInt(payload.port, 10) || 9100, business)
+      await thermalPrinter.test(payload.ip.trim(), parseInt(payload.port, 10) || 9100, business, {
+        paperWidth: parseInt(payload.paperWidth, 10) || 42,
+        encoding: payload.encoding || 'CP850',
+        cutType: payload.cutType || 'standard'
+      })
       return { success: true }
     } catch (error) {
       console.error('[printer:test] Error:', error)

@@ -514,6 +514,15 @@ class DatabaseManager {
       if (!bizNamesPrinter.includes('printer_port')) {
         this._db.exec('ALTER TABLE business_settings ADD COLUMN printer_port INTEGER NOT NULL DEFAULT 9100')
       }
+      if (!bizNamesPrinter.includes('printer_paper_width')) {
+        this._db.exec('ALTER TABLE business_settings ADD COLUMN printer_paper_width INTEGER NOT NULL DEFAULT 42')
+      }
+      if (!bizNamesPrinter.includes('printer_encoding')) {
+        this._db.exec("ALTER TABLE business_settings ADD COLUMN printer_encoding TEXT NOT NULL DEFAULT 'CP850'")
+      }
+      if (!bizNamesPrinter.includes('printer_cut_type')) {
+        this._db.exec("ALTER TABLE business_settings ADD COLUMN printer_cut_type TEXT NOT NULL DEFAULT 'standard'")
+      }
     })
 
     migrate()
