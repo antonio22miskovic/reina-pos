@@ -1,5 +1,71 @@
 ﻿# NEXA POS
 
+## `feat(printer): Indicador de conectividad en vivo — badge ✅/❌ en Settings`
+
+### Cambios
+- **`src/main/ipc/printerHandlers.js`**: Nuevo handler `printer:check-connection` — abre socket TCP simple (connect + destroy, timeout 3s, sin enviar ESC/POS), retorna `{ success: true }` si la impresora es reachable en IP:puerto
+- **`src/preload/index.js`**: Nuevo bridge `checkPrinterConnection`
+- **`SettingsView.jsx`**: 
+  - Nuevo componente `PrinterStatusBadge` con 4 estados visuales: Desconocido (⚫), Verificando (🟡 animado), Conectada (🟢), Sin conexión (🔴)
+  - Auto-check al montar el componente y al cambiar IP/puerto
+  - Re-check después de Guardar y cuando testPrinter falla
+- **Tests**: 5 tests nuevos de conectividad (25 total en SettingsView — 100% passing)
+
+### Commits
+- `15f6e4a` — feat(printer) indicador de conectividad en vivo (printer:check-connection)
+
+<br>
+
+## `feat(printer): Configuración avanzada — ancho de papel, encoding y tipo de corte`
+
+### Problema
+La impresora térmica siempre usaba ancho de 80mm (42 columnas), encoding CP850 y corte estándar. No había forma de configurar estos parámetros desde la UI.
+
+### Solución
+
+#### 1. Migración BD (databaseManager.js)
+- `business_settings`: ADD COLUMN `printer_enabled INTEGER DEFAULT 0`, `printer_ip TEXT`, `printer_port INTEGER DEFAULT 9100`, `printer_paper_width INTEGER DEFAULT 42`, `printer_encoding TEXT DEFAULT 'CP850'`, `printer_cut_type TEXT DEFAULT 'standard'`
+
+#### 2. printerHandlers.js
+- `printer:get-config` — Retorna las 6 columnas de configuración
+- `printer:set-config` — Persiste todas las columnas en la DB
+- `printer:print-receipt` — Lee venta+items+payments+business, construye ticket con opciones y lo envía vía TCP
+- `printer:test` — Ticket de prueba con configuración actual
+
+#### 3. ThermalPrinterService.js
+- `buildReceiptWith(sale, items, payments, business, opts)` — Acepta `{ paperWidth, encoding, cutType }`
+- `createHelpers(opts)` — Funciones de línea dinámicas (enc, ln, sep, center, rightVal, itemLine) que se adaptan al ancho/encoding
+- `cutCmd(type)` — Comando de corte: `standard` (GS V m), `partial` (GS V m n), `none` (sin corte)
+- `buildReceipt` (sin opts) mantiene defaults: 42 cols, CP850, standard
+
+#### 4. SettingsView PrinterConfig UI
+- 3 selectores accesibles (htmlFor/id): Ancho de papel (80/58mm), Encoding (CP850/CP437/latin1), Tipo de corte (standard/partial/none)
+- Botón Guardar + Botón Probar con feedback visual (éxito/error)
+- Estados disabled en Probar si IP vacía
+
+#### 5. Preload bridges
+- `getPrinterConfig`, `setPrinterConfig`, `printReceipt`, `testPrinter`
+
+#### 6. PaymentModal auto-print
+- Fire-and-forget `printReceipt({ saleId })` tras `processSale` exitoso (`.catch(() => {})`)
+- No bloquea el flujo de cobro si la impresora falla
+
+#### 7. Bugfix RIF fallback
+- `'J-000000000'` (11 chars con guión) → `'J000000000'` (10 chars sin guión) para evitar doble formateo
+
+### Tests (20 nuevos — Total: 58 printer tests)
+- `ThermalPrinterService.test.js`: 38 tests — buffer ESC/POS, INIT, CUT, FACT-*, RIF, items, payments, crédito, encoding CP850, truncamiento, defaults, paperWidth=32, cutType partial/none, encoding latin1, createHelpers
+- `SettingsView.test.jsx`: 20 tests — PrinterConfig render, toggle, save, test, feedback éxito/error, disabled state, paperWidth/encoding/cutType persistence, testPrinter con config avanzada
+- `printerHandlers.test.js`: 20 tests (skip por better-sqlite3)
+- `PaymentModal.test.jsx`: 5 tests — auto-print llama printReceipt(saleId), no llama si falla, catch silencioso
+
+### Commits
+- `8ad8e50` — feat(printer) configuración avanzada paperWidth/encoding/cutType (58 tests)
+- `03df080` — test(printer) 49 tests + bugfix RIF fallback
+- `51aab67` — feat(printer) impresión térmica ESC/POS TCP/IP
+
+<br>
+
 ## `feat(invoice): Módulo de configuración del negocio + factura simplificada venezolana`
 
 ### Problema
