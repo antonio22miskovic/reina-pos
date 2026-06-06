@@ -18,6 +18,7 @@ import { registerHardwareHandlers, closeScalePort } from './ipc/hardwareHandlers
 import { registerNetworkHandlers, initNetworkServices, stopNetworkServices } from './ipc/networkHandlers'
 import { registerUserHandlers } from './ipc/userHandlers'
 import { registerLicenseHandlers } from './ipc/licenseHandlers'
+import { registerPrinterHandlers } from './ipc/printerHandlers'
 
 function createWindow() {
   // Crea la ventana principal del navegador
@@ -146,6 +147,9 @@ app.whenReady().then(() => {
   // Registra hardware handlers después de crear la ventana para tener la referencia
   const mainWindow = BrowserWindow.getAllWindows()[0]
   registerHardwareHandlers(mainWindow)
+
+  // Task IMPRESORA: Registra los handlers IPC para la impresora térmica ESC/POS
+  registerPrinterHandlers()
 
   // Tasks 10-11: Registra handlers de red P2P e inicia los servicios según el rol
   registerNetworkHandlers(mainWindow)

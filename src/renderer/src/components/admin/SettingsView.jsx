@@ -185,6 +185,144 @@ function HardwareTab() {
           <span>🎲</span><span>{isSimulating ? 'Simulando peso...' : 'Simular Peso (Desarrollo)'}</span>
         </button>
       </div>
+
+      {/* ─── Impresora Térmica ESC/POS ─────────────────────────────────── */}
+      <PrinterConfig />
+    </div>
+  )
+}
+
+// ─── Impresora Térmica ESC/POS ────────────────────────────────────────────────
+
+function PrinterConfig() {
+  const [config, setConfig]         = useState({ enabled: false, ip: '', port: 9100 })
+  const [isLoading, setIsLoading]   = useState(true)
+  const [isSaving, setIsSaving]     = useState(false)
+  const [testMsg, setTestMsg]       = useState(null)
+  const [saveMsg, setSaveMsg]       = useState(null)
+
+  useEffect(() => { loadConfig() }, [])
+
+  async function loadConfig() {
+    setIsLoading(true)
+    const res = await window.api.getPrinterConfig()
+    setIsLoading(false)
+    if (res.success) setConfig(res.data)
+  }
+
+  async function handleSave() {
+    setIsSaving(true)
+    setSaveMsg(null)
+    const res = await window.api.setPrinterConfig(config)
+    setIsSaving(false)
+    if (res.success) {
+      setSaveMsg({ type: 'ok', text: 'Configuración guardada.' })
+    } else {
+      setSaveMsg({ type: 'err', text: res.error || 'Error al guardar.' })
+    }
+  }
+
+  async function handleTest() {
+    setTestMsg(null)
+    if (!config.ip.trim()) {
+      setTestMsg({ type: 'err', text: 'Ingresa la IP de la impresora.' })
+      return
+    }
+    setTestMsg({ type: 'info', text: 'Enviando ticket de prueba...' })
+    const res = await window.api.testPrinter({ ip: config.ip.trim(), port: config.port })
+    if (res.success) {
+      setTestMsg({ type: 'ok', text: '✅ Ticket de prueba impreso correctamente.' })
+    } else {
+      setTestMsg({ type: 'err', text: res.error || 'Error de conexión.' })
+    }
+  }
+
+  if (isLoading) {
+    return <div className="flex items-center justify-center py-8">
+      <span className="w-5 h-5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+    </div>
+  }
+
+  return (
+    <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-5 flex flex-col gap-4">
+      <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">
+        🖨️ Impresora Térmica
+      </h3>
+
+      <div className="flex items-center gap-3">
+        <label className="relative inline-flex items-center cursor-pointer">
+          <input
+            type="checkbox"
+            checked={config.enabled}
+            onChange={(e) => setConfig((p) => ({ ...p, enabled: e.target.checked }))}
+            className="sr-only peer"
+          />
+          <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none peer-focus:ring-1 peer-focus:ring-indigo-500 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600" />
+        </label>
+        <span className="text-sm text-slate-300">{config.enabled ? 'Impresora activa' : 'Impresora desactivada'}</span>
+      </div>
+
+      <div className="grid grid-cols-5 gap-3">
+        <div className="col-span-3 flex flex-col gap-1.5">
+          <label className="text-xs text-slate-400 uppercase tracking-wider">Dirección IP</label>
+          <input
+            type="text"
+            value={config.ip}
+            onChange={(e) => setConfig((p) => ({ ...p, ip: e.target.value }))}
+            placeholder="192.168.1.100"
+            className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2.5 text-white text-sm
+              placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
+          />
+        </div>
+        <div className="col-span-2 flex flex-col gap-1.5">
+          <label className="text-xs text-slate-400 uppercase tracking-wider">Puerto</label>
+          <input
+            type="number"
+            value={config.port}
+            onChange={(e) => setConfig((p) => ({ ...p, port: parseInt(e.target.value, 10) || 9100 }))}
+            placeholder="9100"
+            className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2.5 text-white text-sm
+              placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
+          />
+        </div>
+      </div>
+
+      <p className="text-xs text-slate-500">
+        Puerto estándar ESC/POS: <strong className="text-slate-400">9100</strong>.
+        La impresora debe estar en la misma red y tener una IP fija.
+      </p>
+
+      <div className="flex gap-3">
+        <button onClick={handleSave} disabled={isSaving}
+          className="flex-1 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition-colors disabled:opacity-40">
+          {isSaving ? 'Guardando...' : '💾 Guardar'}
+        </button>
+        <button onClick={handleTest} disabled={!config.ip.trim()}
+          className="flex-1 py-2.5 rounded-lg border border-emerald-700/50 bg-emerald-950/30 text-emerald-400 hover:bg-emerald-950/50 transition-colors text-sm font-medium disabled:opacity-40">
+          🖨️ Probar impresión
+        </button>
+      </div>
+
+      {saveMsg && (
+        <p className={`text-xs rounded-lg px-3 py-2 ${
+          saveMsg.type === 'ok'
+            ? 'bg-emerald-950/40 text-emerald-400 border border-emerald-800/40'
+            : 'bg-red-950/40 text-red-400 border border-red-800/40'
+        }`}>
+          {saveMsg.text}
+        </p>
+      )}
+      {testMsg && (
+        <p className={`text-xs rounded-lg px-3 py-2 ${
+          testMsg.type === 'ok'
+            ? 'bg-emerald-950/40 text-emerald-400 border border-emerald-800/40'
+            : testMsg.type === 'info'
+            ? 'bg-blue-950/40 text-blue-400 border border-blue-800/40'
+            : 'bg-red-950/40 text-red-400 border border-red-800/40'
+        }`}>
+          {testMsg.text}
+        </p>
+      )}
     </div>
   )
 }

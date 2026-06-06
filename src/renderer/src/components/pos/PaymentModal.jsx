@@ -165,6 +165,8 @@ export default function PaymentModal({
       const detailsRes = await window.api.getSaleDetails({ saleId: res.data.saleId })
       if (detailsRes.success) {
         setReceiptData(detailsRes.data)
+        // Intenta impresión térmica automática (fire-and-forget)
+        window.api.printReceipt({ saleId: res.data.saleId }).catch(() => {})
       } else {
         onSuccess(res.data)
       }

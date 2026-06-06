@@ -3578,3 +3578,40 @@ Llave de cierre extra `}` que cerraba prematuramente la función `registerSaleHa
 
 ### Solución
 Eliminada la llave de cierre extra. Ahora el archivo tiene 162 llaves de apertura y 162 de cierre (balanceado).
+
+
+## `feat(printer): Impresión térmica ESC/POS por TCP/IP`
+
+### Problema
+No existía soporte para impresión térmica directa. La única opción de impresión era `window.print()` (diálogo nativo del navegador). Las impresoras térmicas Rypos/Star/Epson con puerto Ethernet/WiFi no podían usarse sin depender de drivers del sistema.
+
+### Solución
+
+#### 1. ThermalPrinterService.js (nuevo)
+- Módulo ESC/POS que construye el buffer binario del ticket desde cero
+- 42 columnas (Font A en 80mm), encoding CP850 vía iconv-lite (soporte ñ/Ñ/acentos)
+- QR code de ejemplo (ESC/PC `GS k m`), corte automático (`GS V m`)
+- Métodos: `buildReceipt()`, `print()`, `test()` + `_send()` privado
+- socket TCP/IP raw, timeout 5s, error no bloqueante
+
+#### 2. Migración BD (databaseManager.js)
+- `business_settings`: ADD COLUMN `printer_enabled INTEGER DEFAULT 0`, `printer_ip TEXT`, `printer_port INTEGER DEFAULT 9100`
+
+#### 3. printerHandlers.js (nuevo)
+- `printer:get-config` — Retorna configuración actual (enabled, ip, port)
+- `printer:set-config` — Guarda configuración (enabled, ip, port)
+- `printer:print-receipt` — Busca venta + items + payments + business, envía ESC/POS
+- `printer:test` — Imprime ticket de prueba en la IP/puerto especificado
+
+#### 4. Preload bridges
+- `getPrinterConfig`, `setPrinterConfig`, `printReceipt`, `testPrinter`
+
+#### 5. SettingsView — Impresora Térmica en pestaña Hardware
+- Nuevo componente `PrinterConfig` con toggle on/off, IP, puerto
+- Botón 💾 Guardar + 🖨️ Probar impresión
+- Feedback visual de conexión (éxito/error)
+
+#### 6. PaymentModal — Auto-impresión automática
+- Tras procesar venta exitosa, llama `printReceipt({ saleId })` fire-and-forget
+- Si no hay impresora configurada o falla, no bloquea la venta
+- Botón 🖨️ Imprimir Ticket (window.print()) sigue disponible como fallback

@@ -501,6 +501,19 @@ class DatabaseManager {
       if (!salesNamesNum.includes('invoice_number')) {
         this._db.exec('ALTER TABLE sales ADD COLUMN invoice_number INTEGER')
       }
+
+      // Task IMPRESORA: Configuración de impresora térmica ESC/POS
+      const bizColsPrinter = this._db.pragma('table_info(business_settings)')
+      const bizNamesPrinter = bizColsPrinter.map((c) => c.name)
+      if (!bizNamesPrinter.includes('printer_enabled')) {
+        this._db.exec('ALTER TABLE business_settings ADD COLUMN printer_enabled INTEGER NOT NULL DEFAULT 0')
+      }
+      if (!bizNamesPrinter.includes('printer_ip')) {
+        this._db.exec('ALTER TABLE business_settings ADD COLUMN printer_ip TEXT')
+      }
+      if (!bizNamesPrinter.includes('printer_port')) {
+        this._db.exec('ALTER TABLE business_settings ADD COLUMN printer_port INTEGER NOT NULL DEFAULT 9100')
+      }
     })
 
     migrate()

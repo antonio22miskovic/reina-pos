@@ -533,7 +533,33 @@ const api = {
    * Activa o desactiva una oferta.
    * @param {{ id: number, is_active: 0|1 }} payload
    */
-  toggleOffer: (payload) => ipcRenderer.invoke('inventory:toggle-offer', payload)
+  toggleOffer: (payload) => ipcRenderer.invoke('inventory:toggle-offer', payload),
+
+  // ── Task IMPRESORA: Impresora térmica ESC/POS ────────────────────────────
+
+  /**
+   * Retorna la configuración actual de la impresora térmica.
+   * @returns {Promise<{ success, data: { enabled, ip, port } }>}
+   */
+  getPrinterConfig: () => ipcRenderer.invoke('printer:get-config'),
+
+  /**
+   * Guarda la configuración de la impresora térmica.
+   * @param {{ enabled: boolean, ip: string, port: number }} payload
+   */
+  setPrinterConfig: (payload) => ipcRenderer.invoke('printer:set-config', payload),
+
+  /**
+   * Imprime un ticket de venta en la impresora térmica.
+   * @param {{ saleId: string }} payload
+   */
+  printReceipt: (payload) => ipcRenderer.invoke('printer:print-receipt', payload),
+
+  /**
+   * Imprime un ticket de prueba para verificar la conexión.
+   * @param {{ ip: string, port: number }} payload
+   */
+  testPrinter: (payload) => ipcRenderer.invoke('printer:test', payload)
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.
