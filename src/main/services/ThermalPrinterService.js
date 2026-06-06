@@ -35,7 +35,7 @@ function ln(text) {
 }
 
 function sep(char) {
-  return ln(char.repeat(LINE_W))
+  return ln((char || '-').repeat(LINE_W))
 }
 
 function center(text) {
@@ -93,7 +93,7 @@ function buildReceipt(sale, items, payments, business) {
   buf.push(CMD.CENTER)
 
   const bizName = business?.business_name || 'Nexa POS'
-  const rifRaw = business?.rif || 'J-000000000'
+  const rifRaw = business?.rif || 'J000000000'
   buf.push(ln(bizName))
   buf.push(ln(`RIF: ${formatRif(rifRaw)}`))
   if (business?.business_address) buf.push(ln(business.business_address))
@@ -172,7 +172,7 @@ class ThermalPrinterService {
 
   async test(ip, port, business) {
     const bizName = business?.business_name || 'Nexa POS'
-    const rifRaw = business?.rif || 'J-000000000'
+  const rifRaw = business?.rif || 'J000000000'
     const buf = []
     buf.push(CMD.INIT)
     buf.push(CMD.CENTER)
@@ -222,3 +222,4 @@ class ThermalPrinterService {
 }
 
 export const thermalPrinter = new ThermalPrinterService()
+export { buildReceipt }
