@@ -192,6 +192,25 @@ function HardwareTab() {
   )
 }
 
+// ─── Badge de conectividad ─────────────────────────────────────────────────────
+
+const STATUS_PROPS = {
+  unknown:   { dot: 'bg-slate-500', text: 'Desconocido' },
+  checking:  { dot: 'bg-yellow-400 animate-pulse', text: 'Verificando...' },
+  connected: { dot: 'bg-emerald-400', text: 'Conectada' },
+  disconnected: { dot: 'bg-red-400', text: 'Sin conexión' }
+}
+
+function PrinterStatusBadge({ status }) {
+  const s = STATUS_PROPS[status] || STATUS_PROPS.unknown
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+      <span className={`inline-block w-2 h-2 rounded-full ${s.dot}`} />
+      {s.text}
+    </span>
+  )
+}
+
 // ─── Impresora Térmica ESC/POS ────────────────────────────────────────────────
 
 function PrinterConfig() {
@@ -200,6 +219,7 @@ function PrinterConfig() {
   const [isSaving, setIsSaving]     = useState(false)
   const [testMsg, setTestMsg]       = useState(null)
   const [saveMsg, setSaveMsg]       = useState(null)
+  const [connectionStatus, setConnectionStatus] = useState('unknown')
 
   useEffect(() => { loadConfig() }, [])
 
@@ -208,6 +228,21 @@ function PrinterConfig() {
     const res = await window.api.getPrinterConfig()
     setIsLoading(false)
     if (res.success) setConfig(res.data)
+  }
+
+  useEffect(() => {
+    if (config.enabled && config.ip.trim()) {
+      checkConnection()
+    } else {
+      setConnectionStatus('unknown')
+    }
+  }, [config.enabled, config.ip, config.port])
+
+  async function checkConnection() {
+    if (!config.ip.trim()) { setConnectionStatus('unknown'); return }
+    setConnectionStatus('checking')
+    const res = await window.api.checkPrinterConnection({ ip: config.ip.trim(), port: config.port })
+    setConnectionStatus(res.success ? 'connected' : 'disconnected')
   }
 
   async function handleSave() {
@@ -224,6 +259,7 @@ function PrinterConfig() {
     setIsSaving(false)
     if (res.success) {
       setSaveMsg({ type: 'ok', text: 'Configuración guardada.' })
+      checkConnection()
     } else {
       setSaveMsg({ type: 'err', text: res.error || 'Error al guardar.' })
     }
@@ -245,8 +281,10 @@ function PrinterConfig() {
     })
     if (res.success) {
       setTestMsg({ type: 'ok', text: '✅ Ticket de prueba impreso correctamente.' })
+      setConnectionStatus('connected')
     } else {
       setTestMsg({ type: 'err', text: res.error || 'Error de conexión.' })
+      checkConnection()
     }
   }
 
@@ -258,9 +296,12 @@ function PrinterConfig() {
 
   return (
     <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-5 flex flex-col gap-4">
-      <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">
-        🖨️ Impresora Térmica
-      </h3>
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">
+          🖨️ Impresora Térmica
+        </h3>
+        <PrinterStatusBadge status={connectionStatus} />
+      </div>
 
       <div className="flex items-center gap-3">
         <label className="relative inline-flex items-center cursor-pointer">

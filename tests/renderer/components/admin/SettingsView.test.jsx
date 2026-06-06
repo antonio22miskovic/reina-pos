@@ -36,6 +36,7 @@ beforeEach(() => {
     getPrinterConfig:   vi.fn().mockResolvedValue(MOCK_PRINTER_CONFIG),
     setPrinterConfig:   vi.fn().mockResolvedValue({ success: true }),
     testPrinter:        vi.fn().mockResolvedValue({ success: true }),
+    checkPrinterConnection: vi.fn().mockResolvedValue({ success: false }),
     getBusinessInfo:    vi.fn().mockResolvedValue(MOCK_BIZ_INFO),
     updateBusinessInfo: vi.fn().mockResolvedValue({ success: true }),
     getSerialPorts:     vi.fn().mockResolvedValue({ success: true, data: [] }),
@@ -164,6 +165,78 @@ describe('PrinterConfig — interacciones', () => {
     const testBtn = screen.getByText('🖨️ Probar impresión')
     expect(testBtn).toBeDisabled()
     expect(global.window.api.testPrinter).not.toHaveBeenCalled()
+  })
+})
+
+describe('PrinterConfig — badge de conectividad', () => {
+  it('muestra "Desconocido" cuando no hay IP configurada', async () => {
+    await switchToHardwareTab()
+    await waitFor(() => {
+      expect(screen.getByText('Desconocido')).toBeTruthy()
+    })
+  })
+
+  it('muestra "Sin conexión" cuando checkPrinterConnection falla', async () => {
+    global.window.api.getPrinterConfig = vi.fn().mockResolvedValue({
+      success: true,
+      data: { enabled: true, ip: '192.168.1.100', port: 9100 }
+    })
+    global.window.api.checkPrinterConnection = vi.fn().mockResolvedValue({ success: false })
+    await switchToHardwareTab()
+    await waitFor(() => {
+      expect(screen.getByText('Sin conexión')).toBeTruthy()
+    })
+  })
+
+  it('muestra "Conectada" cuando checkPrinterConnection retorna éxito', async () => {
+    global.window.api.getPrinterConfig = vi.fn().mockResolvedValue({
+      success: true,
+      data: { enabled: true, ip: '192.168.1.100', port: 9100 }
+    })
+    global.window.api.checkPrinterConnection = vi.fn().mockResolvedValue({ success: true })
+    await switchToHardwareTab()
+    await waitFor(() => {
+      expect(screen.getByText('Conectada')).toBeTruthy()
+    })
+  })
+
+  it('re-check después de guardar exitosamente', async () => {
+    global.window.api.getPrinterConfig = vi.fn().mockResolvedValue({
+      success: true,
+      data: { enabled: true, ip: '192.168.1.100', port: 9100 }
+    })
+    global.window.api.checkPrinterConnection = vi.fn().mockResolvedValue({ success: true })
+    await switchToHardwareTab()
+    await waitFor(() => {
+      expect(screen.getByText('Conectada')).toBeTruthy()
+    })
+    global.window.api.checkPrinterConnection.mockClear()
+    const saveBtn = screen.getByText('💾 Guardar')
+    fireEvent.click(saveBtn)
+    await waitFor(() => {
+      expect(global.window.api.checkPrinterConnection).toHaveBeenCalledWith({
+        ip: '192.168.1.100',
+        port: 9100
+      })
+    })
+  })
+
+  it('llama checkPrinterConnection cuando testPrinter falla', async () => {
+    global.window.api.getPrinterConfig = vi.fn().mockResolvedValue({
+      success: true,
+      data: { enabled: true, ip: '192.168.1.100', port: 9100 }
+    })
+    global.window.api.checkPrinterConnection = vi.fn().mockResolvedValue({ success: true })
+    global.window.api.testPrinter = vi.fn().mockResolvedValue({ success: false, error: 'error' })
+    await switchToHardwareTab()
+    await waitFor(() => expect(screen.getByText('Conectada')).toBeTruthy())
+
+    global.window.api.checkPrinterConnection.mockClear()
+    const testBtn = screen.getByText('🖨️ Probar impresión')
+    fireEvent.click(testBtn)
+    await waitFor(() => {
+      expect(global.window.api.checkPrinterConnection).toHaveBeenCalled()
+    })
   })
 })
 

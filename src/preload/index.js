@@ -559,7 +559,14 @@ const api = {
    * Imprime un ticket de prueba para verificar la conexión.
    * @param {{ ip: string, port: number }} payload
    */
-  testPrinter: (payload) => ipcRenderer.invoke('printer:test', payload)
+  testPrinter: (payload) => ipcRenderer.invoke('printer:test', payload),
+
+  /**
+   * Verifica si la impresora es reachable en IP:puerto vía TCP.
+   * @param {{ ip: string, port: number }} payload
+   * @returns {Promise<{ success: boolean, error?: string }>}
+   */
+  checkPrinterConnection: (payload) => ipcRenderer.invoke('printer:check-connection', payload)
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.

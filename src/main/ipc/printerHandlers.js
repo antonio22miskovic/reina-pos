@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import { Socket } from 'net'
 import { databaseManager } from '../db/databaseManager'
 import { thermalPrinter } from '../services/ThermalPrinterService'
 
@@ -168,5 +169,35 @@ export function registerPrinterHandlers() {
       console.error('[printer:test] Error:', error)
       return { success: false, error: error.message }
     }
+  })
+
+  // -------------------------------------------------------------------------
+  // printer:check-connection
+  // Verifica si la impresora es reachable en IP:puerto vía TCP.
+  // No envía comandos ESC/POS, solo conecta y cierra.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('printer:check-connection', async (_event, payload) => {
+    if (!payload || !payload.ip?.trim()) {
+      return { success: false, error: 'IP de la impresora es requerida.' }
+    }
+
+    return new Promise((resolve) => {
+      const socket = new Socket()
+      const timeout = setTimeout(() => {
+        socket.destroy()
+        resolve({ success: false, error: `Timeout: no hubo respuesta en 3s` })
+      }, 3000)
+
+      socket.connect(parseInt(payload.port, 10) || 9100, payload.ip.trim(), () => {
+        clearTimeout(timeout)
+        socket.destroy()
+        resolve({ success: true })
+      })
+
+      socket.on('error', (err) => {
+        clearTimeout(timeout)
+        resolve({ success: false, error: `No se pudo conectar: ${err.message}` })
+      })
+    })
   })
 }
