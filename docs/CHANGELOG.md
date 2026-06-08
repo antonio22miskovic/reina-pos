@@ -1,5 +1,71 @@
 ﻿# NEXA POS
 
+## `feat(void-code): Generación automática crypto-random + perfil con barcode en header`
+
+### Cambios
+- **`src/main/ipc/userHandlers.js`**: Función `generateVoidCode()` con `crypto.randomBytes(8)` → formato `SUP-XXXXXXXX` (64 bits entropía, impredecible)
+- Auto-generado al crear usuario admin si no se provee voidCode manual
+- Handler `users:update` acepta `regenerateVoidCode: true` para regenerar en cualquier momento
+- **`src/main/ipc/authHandlers.js`**: SELECT y login response ahora incluyen `void_code`
+- **`src/main/services/ThermalPrinterService.js`**: Comandos ESC/POS para Code 128: `GS k` (barcode), `GS h` (altura), `GS w` (ancho), `GS H` (texto legible). Método `printVoidBarcode()` imprime etiqueta centrada con barcode
+- **`src/main/ipc/printerHandlers.js`**: Nuevo handler `printer:print-void-barcode`
+- **`src/preload/index.js`**: Bridges `updateUser` y `printVoidBarcode`
+- **`src/renderer/src/components/Layout.jsx`**: Dropdown de perfil al hacer clic en usuario. Si es admin muestra `void_code` con botones **↻ Regenerar** (genera nuevo código) y **🖨️ Imprimir** (envía barcode a térmica). Cerrar sesión abajo
+- **`src/renderer/src/components/admin/UserManagement.jsx`**: Se eliminó input manual de void_code (ahora se auto-genera). En la columna Código, cada admin tiene botones **↻** (regenerar) y **🖨️** (imprimir barcode directo)
+- **`src/renderer/src/store/appStore.js`**: Nuevo action `setCurrentUser` para reactividad zustand al regenerar void_code
+
+### Commits
+- `be35b9f` — Implementa generación automática de void_code + perfil con barcode en header
+
+---
+
+## `feat(supervisor-auth): Autorización de supervisor con código de barras para eliminar items y vaciar carrito`
+
+### Cambios
+- **`src/renderer/src/components/pos/SupervisorAuthModal.jsx`**: Nuevo modal que pide código de supervisor escaneado como barcode. Verifica contra `users.void_code` con `role='admin'`. Soporta `isClearAll` para vaciar carrito completo
+- **`src/main/ipc/authHandlers.js`**: Nuevo handler `auth:verify-void-code`
+- **`src/main/ipc/supervisorHandlers.js`**: Nuevo handler `void:log-item` que registra en `void_log` con `voided_by` (user_id del supervisor)
+- **`src/main/db/databaseManager.js`**: Migración agrega `void_code` TEXT a `users` + tabla `void_log` + índice único `idx_users_void_code`
+- **`src/main/db/schema.js`**: `CREATE_VOID_LOG` agregado a migraciones + `ALL_TABLE_NAMES`
+- **`src/renderer/src/components/pos/SalesTerminal.jsx`**:
+  - Botón **−**: decrementa normal si `quantity > 1`, abre auth modal si `quantity === 1` (última unidad)
+  - Botón **✕**: siempre abre auth modal
+  - Botón **Vaciar**: abre SupervisorAuthModal, al autorizar itera items y logVoid por cada uno
+  - **ESC ya no vacía carrito**, solo limpia el buscador
+- **`src/preload/index.js`**: Bridges `verifyVoidCode` y `logVoid`
+- **`src/main/index.js`**: Registra `registerSupervisorHandlers`
+
+### Commits
+- `85e0fe0` — Implementa autorización de supervisor con código de barras para voids
+- `4f3cf10` — Ajusta ESC solo limpia buscador, Vaciar con auth supervisor
+
+---
+
+## `refactor(unit-type): Elimina is_weighable, unifica modales de peso/cantidad en QuantityModal`
+
+### Cambios
+- **`src/renderer/src/components/pos/QuantityModal.jsx`**: Nuevo componente que unifica `WeightModal` + `FractionalAmountModal`. Se adapta según `unitType`:
+  - `unit`: modo cantidad entera
+  - `kg`: modo balanza/peso con presets F1-F4 (0.5, 1, 2, 5)
+  - `lt`: modo litros con presets F1-F4
+  - Icono dinámico ⚖️/🧴 según unitType
+- **`WeightModal.jsx`** y **`FractionalAmountModal.jsx`** eliminados
+- **`src/main/ipc/productHandlers.js`**: `is_weighable` eliminado de INSERT y UPDATE
+- **`src/main/ipc/saleHandlers.js`**: `p.is_weighable` eliminado de SELECT
+- **`src/main/network/syncLogic.js`**: `is_weighable` eliminado de whitelist de sincronización
+- **`src/renderer/src/components/inventory/ProductManager.jsx`**: Toggle `is_weighable` eliminado del formulario
+- **`src/renderer/src/components/inventory/InventoryLookupModal.jsx`**: Badge `is_weighable → unit_type`, embebe QuantityModal
+- **`src/renderer/src/components/pos/PriceCheckModal.jsx`**: Badge y stock display con `unit_type`
+- **`src/renderer/src/components/pos/SalesTerminal.jsx`**: Routing `is_weighable → unit_type`
+- **Tabla productos**: `ORDER BY p.id DESC` (productos nuevos primero)
+- Tests y mocks actualizados: `PriceCheck.test.jsx`, `syncLogic.test.js`
+- Columna `is_weighable` permanece en BD pero no se escribe/lee en código
+
+### Commits
+- `4a37f84` — Elimina is_weighable, fusiona WeightModal + FractionalAmountModal en QuantityModal
+
+---
+
 ## `feat(printer): Indicador de conectividad en vivo — badge ✅/❌ en Settings`
 
 ### Cambios
