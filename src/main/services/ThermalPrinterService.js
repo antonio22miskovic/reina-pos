@@ -15,6 +15,33 @@ const CMD = {
   LF:          Buffer.from([0x0A])
 }
 
+/** GS H n — posición de texto legible en código de barras (0=ninguno, 1=arriba, 2=abajo, 3=ambos) */
+function barcodeTextPosition(n) {
+  return Buffer.from([0x1D, 0x48, n])
+}
+
+/** GS h n — altura del código de barras en dots */
+function barcodeHeight(n) {
+  return Buffer.from([0x1D, 0x68, n])
+}
+
+/** GS w n — ancho de módulo del código de barras (2-6) */
+function barcodeWidth(n) {
+  return Buffer.from([0x1D, 0x77, n])
+}
+
+/**
+ * GS k m n d1...dn — imprime código de barras.
+ * m = 73 para Code 128.
+ */
+function barcodeCode128(data) {
+  const buf = [0x1D, 0x6B, 0x49, data.length]
+  for (let i = 0; i < data.length; i++) {
+    buf.push(data.charCodeAt(i))
+  }
+  return Buffer.from(buf)
+}
+
 function cutCmd(type) {
   if (type === 'partial') return Buffer.from([0x1D, 0x56, 0x01])
   if (type === 'none') return null
@@ -210,6 +237,24 @@ class ThermalPrinterService {
   async print(sale, items, payments, business, ip, port, opts) {
     const data = buildReceiptWith(sale, items, payments, business, opts || {})
     await this._send(data, ip, port)
+  }
+
+  async printVoidBarcode(voidCode, ip, port, opts) {
+    const H = createHelpers(opts)
+    const buf = []
+    buf.push(CMD.INIT)
+    buf.push(CMD.CENTER)
+    buf.push(H.ln('Código de Autorización'))
+    buf.push(H.sep())
+    buf.push(H.ln(`  ${voidCode}  `))
+    buf.push(barcodeHeight(60))
+    buf.push(barcodeWidth(3))
+    buf.push(barcodeTextPosition(2))
+    buf.push(barcodeCode128(voidCode))
+    buf.push(CMD.FEED_3)
+    const cut = cutCmd((opts && opts.cutType) || 'standard')
+    if (cut) buf.push(cut)
+    await this._send(Buffer.concat(buf), ip, port)
   }
 
   async test(ip, port, business, opts) {

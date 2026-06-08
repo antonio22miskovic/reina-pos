@@ -25,7 +25,7 @@ export default function UserManagement() {
 
   // Modal de creación
   const [showCreate, setShowCreate] = useState(false)
-  const [form, setForm]             = useState({ username: '', password: '', role: 'cashier', voidCode: '' })
+  const [form, setForm]             = useState({ username: '', password: '', role: 'cashier' })
   const [isCreating, setIsCreating] = useState(false)
   const [createError, setCreateError] = useState(null)
 
@@ -53,7 +53,7 @@ export default function UserManagement() {
     setIsCreating(false)
     if (res.success) {
       setShowCreate(false)
-      setForm({ username: '', password: '', role: 'cashier', voidCode: '' })
+      setForm({ username: '', password: '', role: 'cashier' })
       loadUsers()
     } else {
       setCreateError(res.error)
@@ -151,13 +151,36 @@ export default function UserManagement() {
                         {roleCfg.label}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-center">
-                      {u.void_code ? (
-                        <span className="text-slate-400 text-xs font-mono">{u.void_code}</span>
-                      ) : (
-                        <span className="text-slate-600 text-xs">—</span>
-                      )}
-                    </td>
+                      <td className="px-4 py-3 text-center">
+                        {u.void_code ? (
+                          <span className="text-slate-400 text-xs font-mono">{u.void_code}</span>
+                        ) : (
+                          <span className="text-slate-600 text-xs">—</span>
+                        )}
+                        {u.role === 'admin' && (
+                          <>
+                            <button
+                              onClick={async () => {
+                                setActionError(null)
+                                const res = await window.api.updateUser({ userId: u.id, regenerateVoidCode: true })
+                                if (res.success) loadUsers()
+                                else setActionError(res.error)
+                              }}
+                              className="ml-2 px-1.5 py-0.5 rounded bg-slate-700 hover:bg-amber-700 text-slate-400 hover:text-white text-[10px] transition-colors"
+                              title="Regenerar código de autorización"
+                            >↻</button>
+                            <button
+                              onClick={async () => {
+                                setActionError(null)
+                                const res = await window.api.printVoidBarcode({ voidCode: u.void_code })
+                                if (!res.success) setActionError(res.error)
+                              }}
+                              className="ml-1 px-1.5 py-0.5 rounded bg-slate-700 hover:bg-indigo-700 text-slate-400 hover:text-white text-[10px] transition-colors"
+                              title="Imprimir código de barras"
+                            >🖨️</button>
+                          </>
+                        )}
+                      </td>
                     <td className="px-4 py-3 text-center">
                       <span className={`inline-block px-2 py-0.5 rounded-full text-xs border ${statusCfg.classes}`}>
                         {statusCfg.label}
@@ -228,9 +251,7 @@ export default function UserManagement() {
                   <label className="text-xs text-slate-400 uppercase tracking-wider">
                     🔐 Código de Autorización (barcode)
                   </label>
-                  <input type="text" value={form.voidCode} onChange={(e) => setForm((p) => ({ ...p, voidCode: e.target.value }))}
-                    placeholder="Ej: SUP-001"
-                    className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500" />
+                  <p className="text-slate-400 text-sm">Se generará automáticamente al crear el usuario.</p>
                   <p className="text-slate-500 text-xs">El supervisor pasa este código por el escáner para autorizar voids</p>
                 </div>
               )}

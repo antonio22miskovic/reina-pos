@@ -1,5 +1,5 @@
 ﻿import PropTypes from 'prop-types'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useAppStore } from '../store/appStore'
 import { formatRemainingTime, isTrialLicense, isExpiringSoon } from '../utils/licenseTime'
 
@@ -145,7 +145,48 @@ export default function Layout({ children }) {
   const currentUser = useAppStore((s) => s.currentUser)
   const currentRate = useAppStore((s) => s.currentRate)
   const logout      = useAppStore((s) => s.logout)
+  const setCurrentUser = useAppStore((s) => s.setCurrentUser)
   const netStatus   = useNetworkStatus()
+
+  // Dropdown de perfil
+  const [showProfile, setShowProfile] = useState(false)
+  const profileRef = useRef(null)
+  const [profileMsg, setProfileMsg] = useState('')
+
+  useEffect(() => {
+    function handleClick(e) {
+      if (profileRef.current && !profileRef.current.contains(e.target)) {
+        setShowProfile(false)
+      }
+    }
+    if (showProfile) document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [showProfile])
+
+  async function handleRegenerateVoidCode() {
+    setProfileMsg('')
+    const res = await window.api.updateUser({ userId: currentUser.id, regenerateVoidCode: true })
+    if (res.success) {
+      setCurrentUser({ ...currentUser, void_code: res.data.void_code })
+      setProfileMsg('✅ Código regenerado')
+    } else {
+      setProfileMsg('❌ ' + (res.error || 'Error'))
+    }
+  }
+
+  async function handlePrintVoidCode() {
+    setProfileMsg('')
+    if (!currentUser.void_code) {
+      setProfileMsg('❌ No hay código de autorización')
+      return
+    }
+    const res = await window.api.printVoidBarcode({ voidCode: currentUser.void_code })
+    if (res.success) {
+      setProfileMsg('✅ Código enviado a impresora')
+    } else {
+      setProfileMsg('❌ ' + (res.error || 'Error al imprimir'))
+    }
+  }
 
   const rateIsStale  = currentRate.rate > 0 && !isToday(currentRate.createdAt)
   const rateIsAbsent = currentRate.rate === 0
@@ -197,26 +238,67 @@ export default function Layout({ children }) {
 
           <div className="w-px h-5 bg-slate-700" />
 
-          {/* Información del usuario autenticado */}
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center">
-              <span className="text-white text-sm font-semibold uppercase">
-                {currentUser?.username?.[0] ?? '?'}
-              </span>
-            </div>
-            <div className="flex flex-col leading-tight">
-              <span className="text-white text-sm font-medium">{currentUser?.username}</span>
-              <span className="text-slate-400 text-xs capitalize">{currentUser?.role}</span>
-            </div>
-          </div>
+          {/* Perfil de usuario — dropdown */}
+          <div ref={profileRef} className="relative">
+            <button
+              onClick={() => setShowProfile(!showProfile)}
+              className="flex items-center gap-2 cursor-pointer focus:outline-none"
+            >
+              <div className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center">
+                <span className="text-white text-sm font-semibold uppercase">
+                  {currentUser?.username?.[0] ?? '?'}
+                </span>
+              </div>
+              <div className="flex flex-col leading-tight text-left">
+                <span className="text-white text-sm font-medium">{currentUser?.username}</span>
+                <span className="text-slate-400 text-xs capitalize">{currentUser?.role}</span>
+              </div>
+            </button>
 
-          <button
-            onClick={logout}
-            className="px-3 py-1.5 rounded-lg border border-slate-600 text-slate-300 text-sm
-              hover:bg-slate-700 hover:text-white transition-colors"
-          >
-            Logout
-          </button>
+            {showProfile && (
+              <div className="absolute right-0 mt-2 w-72 bg-slate-800 border border-slate-700 rounded-xl shadow-2xl z-50 p-4 flex flex-col gap-3">
+                <div className="flex items-center gap-3 pb-3 border-b border-slate-700">
+                  <div className="w-10 h-10 rounded-full bg-indigo-600 flex items-center justify-center flex-shrink-0">
+                    <span className="text-white text-lg font-semibold uppercase">
+                      {currentUser?.username?.[0] ?? '?'}
+                    </span>
+                  </div>
+                  <div>
+                    <p className="text-white font-medium text-sm">{currentUser?.username}</p>
+                    <p className="text-slate-400 text-xs capitalize">{currentUser?.role}</p>
+                  </div>
+                </div>
+
+                {currentUser?.role === 'admin' && (
+                  <div className="flex flex-col gap-2">
+                    <label className="text-xs text-slate-400 uppercase tracking-wider">🔐 Código de Autorización</label>
+                    <div className="bg-slate-900 rounded-lg px-3 py-2 text-white text-sm font-mono break-all select-all">
+                      {currentUser?.void_code || <span className="text-slate-500 italic">No asignado</span>}
+                    </div>
+                    <div className="flex gap-2">
+                      <button onClick={handleRegenerateVoidCode}
+                        className="flex-1 px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-amber-700 text-slate-300 hover:text-white text-xs transition-colors">
+                        ↻ Regenerar
+                      </button>
+                      <button
+                        onClick={handlePrintVoidCode}
+                        disabled={!currentUser?.void_code}
+                        className="flex-1 px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-indigo-700 text-slate-300 hover:text-white text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                        🖨️ Imprimir
+                      </button>
+                    </div>
+                    {profileMsg && <p className="text-xs text-slate-400">{profileMsg}</p>}
+                  </div>
+                )}
+
+                <button onClick={logout}
+                  className="w-full py-2 rounded-lg border border-slate-600 text-slate-300 text-sm
+                    hover:bg-slate-700 hover:text-white transition-colors">
+                  Cerrar Sesión
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 

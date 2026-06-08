@@ -172,6 +172,40 @@ export function registerPrinterHandlers() {
   })
 
   // -------------------------------------------------------------------------
+  // printer:print-void-barcode
+  // Imprime una etiqueta con código de barras Code 128 del void_code.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('printer:print-void-barcode', async (_event, payload) => {
+    if (!payload || !payload.voidCode?.trim()) {
+      return { success: false, error: 'voidCode es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+      const config = db.prepare(
+        `SELECT printer_enabled, printer_ip, printer_port,
+                printer_paper_width, printer_encoding, printer_cut_type
+         FROM business_settings LIMIT 1`
+      ).get()
+      if (!config?.printer_enabled || !config?.printer_ip) {
+        return { success: false, error: 'Impresora no configurada.' }
+      }
+
+      await thermalPrinter.printVoidBarcode(payload.voidCode.trim(), config.printer_ip, config.printer_port, {
+        paperWidth: config.printer_paper_width || 42,
+        encoding: config.printer_encoding || 'CP850',
+        cutType: config.printer_cut_type || 'standard'
+      })
+
+      console.log(`[printer] Código de autorización impreso: ${payload.voidCode}`)
+      return { success: true }
+    } catch (error) {
+      console.error('[printer:print-void-barcode] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
   // printer:check-connection
   // Verifica si la impresora es reachable en IP:puerto vía TCP.
   // No envía comandos ESC/POS, solo conecta y cierra.

@@ -71,10 +71,8 @@ export function registerAuthHandlers() {
       // Normaliza el username a minúsculas para búsqueda case-insensitive
       const normalizedUsername = payload.username.trim().toLowerCase()
 
-      // Busca el usuario por username; solo trae los campos necesarios
-      // Incluye status para verificar que la cuenta esté activa
       const user = db
-        .prepare('SELECT id, username, password_hash, role, status FROM users WHERE username = ?')
+        .prepare('SELECT id, username, password_hash, role, status, void_code FROM users WHERE username = ?')
         .get(normalizedUsername)
 
       // Si el usuario no existe, ejecuta bcrypt.compare con un hash ficticio
@@ -99,13 +97,13 @@ export function registerAuthHandlers() {
         return { success: false, error: INVALID_CREDENTIALS_MSG }
       }
 
-      // Login exitoso: retorna solo los datos públicos del usuario, nunca el hash
       return {
         success: true,
         data: {
           id: user.id,
           username: user.username,
-          role: user.role
+          role: user.role,
+          void_code: user.void_code ?? null
         }
       }
     } catch (error) {

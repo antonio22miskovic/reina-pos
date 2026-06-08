@@ -454,6 +454,12 @@ const api = {
   updateUserStatus: (payload) => ipcRenderer.invoke('users:update-status', payload),
 
   /**
+   * Actualiza datos de un usuario (void_code, etc.).
+   * @param {{ userId: string, regenerateVoidCode?: boolean, voidCode?: string|null }} payload
+   */
+  updateUser: (payload) => ipcRenderer.invoke('users:update', payload),
+
+  /**
    * Resetea la contraseña de un usuario.
    * @param {{ userId: string, newPassword: string }} payload
    */
@@ -581,7 +587,13 @@ const api = {
    * @param {{ ip: string, port: number }} payload
    * @returns {Promise<{ success: boolean, error?: string }>}
    */
-  checkPrinterConnection: (payload) => ipcRenderer.invoke('printer:check-connection', payload)
+  checkPrinterConnection: (payload) => ipcRenderer.invoke('printer:check-connection', payload),
+
+  /**
+   * Imprime código de barras Code 128 para autorización de supervisor.
+   * @param {{ voidCode: string }} payload
+   */
+  printVoidBarcode: (payload) => ipcRenderer.invoke('printer:print-void-barcode', payload)
 }
 
 // Expone las APIs al renderer de forma segura usando contextBridge.

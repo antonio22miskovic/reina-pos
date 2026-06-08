@@ -42,6 +42,9 @@ export const useAppStore = create((set, get) => ({
   // Limpia la sesión, el turno activo y regresa al login
   logout: () => set({ currentUser: null, activeShift: null, activeCustomer: null, view: 'login' }),
 
+  // Actualiza el usuario actual (ej: después de regenerar void_code)
+  setCurrentUser: (user) => set({ currentUser: user }),
+
   // Actualiza la tasa de cambio en el store
   setCurrentRate: (rateData) => set({ currentRate: rateData }),
 

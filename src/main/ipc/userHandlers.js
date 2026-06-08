@@ -1,7 +1,16 @@
 import { ipcMain } from 'electron'
 import { v4 as uuidv4 } from 'uuid'
+import crypto from 'crypto'
 import bcrypt from 'bcryptjs'
 import { databaseManager } from '../db/databaseManager'
+
+/**
+ * Genera un código de autorización criptográficamente aleatorio.
+ * Formato: SUP-XXXXXXXX (16 caracteres hex).
+ */
+function generateVoidCode() {
+  return 'SUP-' + crypto.randomBytes(8).toString('hex').toUpperCase()
+}
 
 /**
  * Roles válidos para un usuario del sistema.
@@ -68,15 +77,18 @@ export function registerUserHandlers() {
       const passwordHash = await bcrypt.hash(payload.password, BCRYPT_ROUNDS)
       const id = uuidv4()
 
-      // Inserta el usuario — status usa el DEFAULT 'active' de la columna
+      // Auto-genera void_code para admins si no se proporciona
+      const voidCode = payload.voidCode?.trim()
+        || (payload.role === 'admin' ? generateVoidCode() : null)
+
       db.prepare(
         `INSERT INTO users (id, username, password_hash, role, void_code)
          VALUES (?, ?, ?, ?, ?)`
-      ).run(id, normalizedUsername, passwordHash, payload.role, payload.voidCode?.trim() || null)
+      ).run(id, normalizedUsername, passwordHash, payload.role, voidCode)
 
       return {
         success: true,
-        data: { id, username: normalizedUsername, role: payload.role, status: 'active', void_code: payload.voidCode?.trim() || null }
+        data: { id, username: normalizedUsername, role: payload.role, status: 'active', void_code: voidCode }
       }
     } catch (error) {
       console.error('[users:create] Error:', error)
@@ -155,6 +167,45 @@ export function registerUserHandlers() {
       return { success: true }
     } catch (error) {
       console.error('[users:change-password] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // users:update
+  // Actualiza datos de un usuario (solo cambios permitidos).
+  // Si payload.regenerateVoidCode es true, genera uno nuevo automáticamente.
+  // Si payload.voidCode se pasa como string, se usa ese valor.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('users:update', (_event, payload) => {
+    if (!payload || typeof payload.userId !== 'string' || !payload.userId.trim()) {
+      return { success: false, error: 'El userId es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+
+      const user = db.prepare('SELECT id, role, void_code FROM users WHERE id = ?').get(payload.userId)
+      if (!user) return { success: false, error: 'Usuario no encontrado.' }
+
+      let newVoidCode = user.void_code
+
+      // Generar automáticamente si se solicita
+      if (payload.regenerateVoidCode) {
+        newVoidCode = generateVoidCode()
+      } else if (payload.voidCode !== undefined) {
+        // Usar el valor proporcionado (puede ser string o null para limpiar)
+        newVoidCode = payload.voidCode?.trim() || null
+      }
+
+      db.prepare('UPDATE users SET void_code = ? WHERE id = ?').run(newVoidCode, payload.userId)
+
+      return {
+        success: true,
+        data: { id: payload.userId, void_code: newVoidCode }
+      }
+    } catch (error) {
+      console.error('[users:update] Error:', error)
       return { success: false, error: error.message }
     }
   })
