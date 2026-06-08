@@ -243,14 +243,34 @@ describe('printer:print-receipt', () => {
     db.prepare('INSERT INTO customers (id, identification_number, full_name, tax_id, phone, email, blocked) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
       customerId, 'V-12345678', 'Juan Pérez', 'V12345678', '0412-1112233', 'juan@mail.com', 0
     )
+    const shiftId = uuidv4()
+    const productId = uuidv4()
+    const categoryId = uuidv4()
+
     db.prepare(
-      `INSERT INTO sales (id, user_id, customer_id, shift_id, subtotal_usd, total_usd, exchange_rate, total_bs)
+      `INSERT INTO cash_shifts (id, user_id, opening_time, status)
+       VALUES (?, ?, ?, ?)`
+    ).run(shiftId, userId, new Date().toISOString(), 'open')
+
+    db.prepare(
+      `INSERT INTO categories (id, name, updated_at)
+       VALUES (?, ?, ?)`
+    ).run(categoryId, 'Test Category', new Date().toISOString())
+
+    db.prepare(
+      `INSERT INTO products (id, category_id, barcode, name, unit_type, price_usd, stock, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(saleId, userId, customerId, uuidv4(), 100, 100, 46.8, 4680)
+    ).run(productId, categoryId, '123456789', 'Test Product', 'unit', 10, 100, new Date().toISOString())
+
+    db.prepare(
+      `INSERT INTO sales (id, user_id, customer_id, shift_id, total_usd, exchange_rate, total_bs, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(saleId, userId, customerId, shiftId, 100, 46.8, 4680, new Date().toISOString())
+
     db.prepare(
       `INSERT INTO sale_items (id, sale_id, product_id, quantity, price_usd, total_usd)
        VALUES (?, ?, ?, ?, ?, ?)`
-    ).run(uuidv4(), saleId, uuidv4(), 2, 50, 100)
+    ).run(uuidv4(), saleId, productId, 2, 50, 100)
 
     setPrinterConfig({ enabled: true, ip: '192.168.1.100', port: 9100 })
 
