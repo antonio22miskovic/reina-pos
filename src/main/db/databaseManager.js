@@ -432,11 +432,13 @@ class DatabaseManager {
       }
 
       // Agrega void_code a users (código de barras para autorizar voids)
+      // NOTA: SQLite no permite UNIQUE en ALTER TABLE ADD COLUMN, se crea índice aparte.
       const userCols2 = this._db.pragma('table_info(users)')
       const userNames2 = userCols2.map((c) => c.name)
       if (!userNames2.includes('void_code')) {
-        this._db.exec('ALTER TABLE users ADD COLUMN void_code TEXT UNIQUE')
+        this._db.exec('ALTER TABLE users ADD COLUMN void_code TEXT')
       }
+      this._db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_void_code ON users(void_code)')
 
       // Crea void_log si no existe
       this._db.exec(`

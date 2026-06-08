@@ -40,6 +40,7 @@ export default function SalesTerminal() {
   const [paymentModalOpen, setPaymentModalOpen] = useState(false)
   const [pendingProduct, setPendingProduct] = useState(null) // { product, scaleConnected? }
   const [voidPendingItem, setVoidPendingItem] = useState(null) // item del carrito a eliminar
+  const [clearAllPending, setClearAllPending] = useState(false) // true = modal de vaciar todo
   const [isPriceCheckOpen, setIsPriceCheckOpen] = useState(false)
   // Estado del modal de ventas pausadas
   const [isHeldSalesOpen, setIsHeldSalesOpen] = useState(false)
@@ -217,7 +218,7 @@ export default function SalesTerminal() {
     searchRef.current?.focus()
   }
 
-  // ESC: limpiar buscador o carrito
+  // ESC: solo limpia el buscador, nunca toca el carrito
   useHotkeys(
     'escape',
     (e) => {
@@ -225,8 +226,6 @@ export default function SalesTerminal() {
       if (query) {
         setQuery('')
         setResults([])
-      } else if (cart.length > 0) {
-        handleClearCart()
       }
     },
     { enableOnFormTags: true }
@@ -474,10 +473,10 @@ export default function SalesTerminal() {
           </h3>
           {cart.length > 0 && (
             <button
-              onClick={handleClearCart}
+              onClick={() => setClearAllPending(true)}
               className="text-xs text-red-400 hover:text-red-300 transition-colors"
             >
-              Vaciar (ESC)
+              Vaciar
             </button>
           )}
         </div>
@@ -532,7 +531,13 @@ export default function SalesTerminal() {
                   ) : (
                     <>
                       <button
-                        onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                        onClick={() => {
+                          if (item.quantity > 1) {
+                            updateQuantity(item.id, item.quantity - 1)
+                          } else {
+                            setVoidPendingItem(item)
+                          }
+                        }}
                         className="w-7 h-7 rounded-lg bg-slate-700 hover:bg-slate-600 text-white
                           text-sm font-bold transition-colors flex items-center justify-center"
                       >
@@ -693,12 +698,37 @@ export default function SalesTerminal() {
       {voidPendingItem && (
         <SupervisorAuthModal
           item={voidPendingItem}
+          isClearAll={false}
           onAuthorized={() => {
             removeFromCart(voidPendingItem.id)
             setVoidPendingItem(null)
           }}
           onCancel={() => {
             setVoidPendingItem(null)
+          }}
+        />
+      )}
+
+      {/* Modal de autorización de supervisor para vaciar carrito completo */}
+      {clearAllPending && (
+        <SupervisorAuthModal
+          item={{ name: `${cart.length} productos`, quantity: cart.length, unit_type: 'unit' }}
+          isClearAll={true}
+          onAuthorized={async (supervisor) => {
+            const items = [...cart]
+            for (const item of items) {
+              await window.api.logVoid({
+                productId: item.id,
+                productName: item.name,
+                quantity: item.quantity,
+                voidedBy: supervisor.id
+              })
+              removeFromCart(item.id)
+            }
+            setClearAllPending(false)
+          }}
+          onCancel={() => {
+            setClearAllPending(false)
           }}
         />
       )}

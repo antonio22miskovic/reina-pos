@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 
-export default function SupervisorAuthModal({ item, onAuthorized, onCancel }) {
+export default function SupervisorAuthModal({ item, onAuthorized, onCancel, isClearAll }) {
   const [code, setCode] = useState('')
   const [error, setError] = useState(null)
   const [isVerifying, setIsVerifying] = useState(false)
@@ -30,12 +30,14 @@ export default function SupervisorAuthModal({ item, onAuthorized, onCancel }) {
     const res = await window.api.verifyVoidCode({ voidCode: code.trim() })
 
     if (res.success) {
-      await window.api.logVoid({
-        productId: item.id,
-        productName: item.name,
-        quantity: item.quantity,
-        voidedBy: res.data.id
-      })
+      if (!isClearAll) {
+        await window.api.logVoid({
+          productId: item.id,
+          productName: item.name,
+          quantity: item.quantity,
+          voidedBy: res.data.id
+        })
+      }
       onAuthorized(res.data)
     } else {
       setError(res.error || 'Código inválido')
@@ -56,7 +58,7 @@ export default function SupervisorAuthModal({ item, onAuthorized, onCancel }) {
             <div>
               <p className="text-white font-semibold text-sm">Autorización de Supervisor</p>
               <p className="text-slate-400 text-xs mt-0.5">
-                Pase el código de supervisor para eliminar
+                {isClearAll ? 'Vaciar carrito completo' : 'Eliminar producto del carrito'}
               </p>
             </div>
           </div>
@@ -69,7 +71,9 @@ export default function SupervisorAuthModal({ item, onAuthorized, onCancel }) {
               <div className="min-w-0 flex-1">
                 <p className="text-white text-sm font-medium truncate">{item.name}</p>
                 <p className="text-slate-400 text-xs mt-0.5">
-                  Cantidad: {item.quantity.toFixed(3)} {item.unit_type === 'unit' ? 'uds' : item.unit_type}
+                  {isClearAll
+                    ? `Total: ${item.quantity} ítems en el carrito`
+                    : `Cantidad: ${item.quantity.toFixed(3)} ${item.unit_type === 'unit' ? 'uds' : item.unit_type}`}
                 </p>
               </div>
               <span className="text-red-400 text-lg font-mono font-bold ml-3">✕</span>
