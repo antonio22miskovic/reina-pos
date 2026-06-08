@@ -18,6 +18,7 @@ import { registerHardwareHandlers, closeScalePort } from './ipc/hardwareHandlers
 import { registerNetworkHandlers, initNetworkServices, stopNetworkServices } from './ipc/networkHandlers'
 import { registerUserHandlers } from './ipc/userHandlers'
 import { registerLicenseHandlers } from './ipc/licenseHandlers'
+import { registerSupervisorHandlers } from './ipc/supervisorHandlers'
 import { registerPrinterHandlers } from './ipc/printerHandlers'
 
 function createWindow() {
@@ -150,6 +151,9 @@ app.whenReady().then(() => {
 
   // Task IMPRESORA: Registra los handlers IPC para la impresora térmica ESC/POS
   registerPrinterHandlers()
+
+  // Void supervisor: Registra handlers para autorización con código de barras
+  registerSupervisorHandlers()
 
   // Tasks 10-11: Registra handlers de red P2P e inicia los servicios según el rol
   registerNetworkHandlers(mainWindow)

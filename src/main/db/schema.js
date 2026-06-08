@@ -194,6 +194,18 @@ const CREATE_PRODUCT_OFFERS = `
   );
 `
 
+// --- Registro de voids autorizados por supervisor ---
+const CREATE_VOID_LOG = `
+  CREATE TABLE IF NOT EXISTS void_log (
+    id           TEXT PRIMARY KEY,
+    product_id   TEXT NOT NULL,
+    product_name TEXT NOT NULL,
+    quantity     REAL NOT NULL,
+    voided_by    TEXT NOT NULL REFERENCES users(id),
+    voided_at    TEXT NOT NULL
+  );
+`
+
 /**
  * Lista ordenada de todas las sentencias de migración.
  */
@@ -211,7 +223,8 @@ export const MIGRATION_STATEMENTS = [
   CREATE_EXCHANGE_RATES_HISTORY,
   CREATE_PRODUCT_BUNDLES,
   CREATE_INVENTORY_MOVEMENTS,
-  CREATE_PRODUCT_OFFERS
+  CREATE_PRODUCT_OFFERS,
+  CREATE_VOID_LOG
 ]
 
 /**
@@ -232,5 +245,6 @@ export const ALL_TABLE_NAMES = [
   'exchange_rates_history',
   'product_bundles',
   'inventory_movements',
-  'product_offers'
+  'product_offers',
+  'void_log'
 ]

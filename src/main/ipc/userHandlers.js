@@ -29,7 +29,7 @@ export function registerUserHandlers() {
 
       const users = db
         .prepare(
-          `SELECT id, username, role, status
+          `SELECT id, username, role, status, void_code
            FROM users
            ORDER BY role ASC, username ASC`
         )
@@ -70,13 +70,13 @@ export function registerUserHandlers() {
 
       // Inserta el usuario — status usa el DEFAULT 'active' de la columna
       db.prepare(
-        `INSERT INTO users (id, username, password_hash, role)
-         VALUES (?, ?, ?, ?)`
-      ).run(id, normalizedUsername, passwordHash, payload.role)
+        `INSERT INTO users (id, username, password_hash, role, void_code)
+         VALUES (?, ?, ?, ?, ?)`
+      ).run(id, normalizedUsername, passwordHash, payload.role, payload.voidCode?.trim() || null)
 
       return {
         success: true,
-        data: { id, username: normalizedUsername, role: payload.role, status: 'active' }
+        data: { id, username: normalizedUsername, role: payload.role, status: 'active', void_code: payload.voidCode?.trim() || null }
       }
     } catch (error) {
       console.error('[users:create] Error:', error)

@@ -6,6 +6,7 @@ import { formatUSD, formatVES } from '../../utils/currency'
 import PaymentModal from './PaymentModal'
 import CustomerHeader from './CustomerHeader'
 import QuantityModal from './QuantityModal'
+import SupervisorAuthModal from './SupervisorAuthModal'
 import PriceCheckModal from './PriceCheckModal'
 import HeldSalesModal from './HeldSalesModal'
 import ProductHelperCard from './ProductHelperCard' // Task 28
@@ -38,6 +39,7 @@ export default function SalesTerminal() {
   const [searchError, setSearchError] = useState(null)
   const [paymentModalOpen, setPaymentModalOpen] = useState(false)
   const [pendingProduct, setPendingProduct] = useState(null) // { product, scaleConnected? }
+  const [voidPendingItem, setVoidPendingItem] = useState(null) // item del carrito a eliminar
   const [isPriceCheckOpen, setIsPriceCheckOpen] = useState(false)
   // Estado del modal de ventas pausadas
   const [isHeldSalesOpen, setIsHeldSalesOpen] = useState(false)
@@ -558,7 +560,7 @@ export default function SalesTerminal() {
                 </div>
 
                 <button
-                  onClick={() => removeFromCart(item.id)}
+                  onClick={() => setVoidPendingItem(item)}
                   className="text-red-400 hover:text-red-300 text-xs flex-shrink-0"
                 >
                   ✕
@@ -683,6 +685,20 @@ export default function SalesTerminal() {
           onClose={() => {
             setPaymentModalOpen(false)
             searchRef.current?.focus()
+          }}
+        />
+      )}
+
+      {/* Modal de autorización de supervisor para eliminar items */}
+      {voidPendingItem && (
+        <SupervisorAuthModal
+          item={voidPendingItem}
+          onAuthorized={() => {
+            removeFromCart(voidPendingItem.id)
+            setVoidPendingItem(null)
+          }}
+          onCancel={() => {
+            setVoidPendingItem(null)
           }}
         />
       )}

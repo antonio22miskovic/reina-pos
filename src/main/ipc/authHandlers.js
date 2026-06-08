@@ -20,6 +20,38 @@ const MAX_FIELD_LENGTH = 256
  */
 export function registerAuthHandlers() {
   // -------------------------------------------------------------------------
+  // auth:verify-void-code
+  // Recibe { voidCode } desde el renderer.
+  // Busca un usuario admin con ese void_code y status active.
+  // Retorna los datos del supervisor si es válido.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('auth:verify-void-code', (_event, payload) => {
+    if (!payload || typeof payload.voidCode !== 'string' || !payload.voidCode.trim()) {
+      return { success: false, error: 'Código de supervisor requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+      const user = db
+        .prepare(
+          `SELECT id, username, role FROM users
+           WHERE void_code = ? AND role = 'admin' AND status = 'active'`
+        )
+        .get(payload.voidCode.trim())
+
+      if (!user) {
+        return { success: false, error: 'Código de supervisor inválido.' }
+      }
+
+      return { success: true, data: { id: user.id, username: user.username } }
+    } catch (error) {
+      console.error('[auth:verify-void-code] Error:', error)
+      return { success: false, error: 'Error al verificar código de supervisor.' }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // -------------------------------------------------------------------------
   // auth:login
   // Recibe { username, password } desde el renderer.
   // Valida los inputs, busca el usuario en la DB y compara el hash con bcrypt.

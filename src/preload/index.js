@@ -378,6 +378,21 @@ const api = {
   // ── Tasks 10-11: Red P2P ──────────────────────────────────────────────────
 
   /**
+  /**
+   * Verifica un código de supervisor (barcode) para autorizar voids.
+   * @param {{ voidCode: string }} payload
+   * @returns {Promise<{ success: boolean, data?: { id, username }, error?: string }>}
+   */
+  verifyVoidCode: (payload) => ipcRenderer.invoke('auth:verify-void-code', payload),
+
+  /**
+   * Registra en void_log la anulación de un item del carrito.
+   * @param {{ productId: string, productName: string, quantity: number, voidedBy: string }} payload
+   * @returns {Promise<{ success: boolean, data?: { id }, error?: string }>}
+   */
+  logVoid: (payload) => ipcRenderer.invoke('void:log-item', payload),
+
+  /**
    * Retorna la configuración de red actual (role, port, node_id).
    */
   getNetworkConfig: () => ipcRenderer.invoke('network:get-config'),

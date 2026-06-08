@@ -25,7 +25,7 @@ export default function UserManagement() {
 
   // Modal de creación
   const [showCreate, setShowCreate] = useState(false)
-  const [form, setForm]             = useState({ username: '', password: '', role: 'cashier' })
+  const [form, setForm]             = useState({ username: '', password: '', role: 'cashier', voidCode: '' })
   const [isCreating, setIsCreating] = useState(false)
   const [createError, setCreateError] = useState(null)
 
@@ -53,7 +53,7 @@ export default function UserManagement() {
     setIsCreating(false)
     if (res.success) {
       setShowCreate(false)
-      setForm({ username: '', password: '', role: 'cashier' })
+      setForm({ username: '', password: '', role: 'cashier', voidCode: '' })
       loadUsers()
     } else {
       setCreateError(res.error)
@@ -121,6 +121,7 @@ export default function UserManagement() {
               <tr className="border-b border-slate-700 text-slate-400 text-xs uppercase tracking-wider bg-slate-800/40">
                 <th className="text-left px-4 py-3">Usuario</th>
                 <th className="text-center px-4 py-3">Rol</th>
+                <th className="text-center px-4 py-3">Código</th>
                 <th className="text-center px-4 py-3">Estado</th>
                 <th className="text-center px-4 py-3">Acciones</th>
               </tr>
@@ -149,6 +150,13 @@ export default function UserManagement() {
                       <span className={`inline-block px-2 py-0.5 rounded-full text-xs border ${roleCfg.classes}`}>
                         {roleCfg.label}
                       </span>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      {u.void_code ? (
+                        <span className="text-slate-400 text-xs font-mono">{u.void_code}</span>
+                      ) : (
+                        <span className="text-slate-600 text-xs">—</span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-center">
                       <span className={`inline-block px-2 py-0.5 rounded-full text-xs border ${statusCfg.classes}`}>
@@ -215,6 +223,17 @@ export default function UserManagement() {
                   <option value="admin">Administrador</option>
                 </select>
               </div>
+              {form.role === 'admin' && (
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs text-slate-400 uppercase tracking-wider">
+                    🔐 Código de Autorización (barcode)
+                  </label>
+                  <input type="text" value={form.voidCode} onChange={(e) => setForm((p) => ({ ...p, voidCode: e.target.value }))}
+                    placeholder="Ej: SUP-001"
+                    className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500" />
+                  <p className="text-slate-500 text-xs">El supervisor pasa este código por el escáner para autorizar voids</p>
+                </div>
+              )}
               {createError && <p className="text-red-400 text-xs bg-red-950/40 border border-red-800/40 rounded-lg px-3 py-2">{createError}</p>}
               <div className="flex gap-2 pt-1">
                 <button type="button" onClick={() => setShowCreate(false)}

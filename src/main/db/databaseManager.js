@@ -431,6 +431,25 @@ class DatabaseManager {
         `)
       }
 
+      // Agrega void_code a users (código de barras para autorizar voids)
+      const userCols2 = this._db.pragma('table_info(users)')
+      const userNames2 = userCols2.map((c) => c.name)
+      if (!userNames2.includes('void_code')) {
+        this._db.exec('ALTER TABLE users ADD COLUMN void_code TEXT UNIQUE')
+      }
+
+      // Crea void_log si no existe
+      this._db.exec(`
+        CREATE TABLE IF NOT EXISTS void_log (
+          id         TEXT PRIMARY KEY,
+          product_id TEXT NOT NULL,
+          product_name TEXT NOT NULL,
+          quantity   REAL NOT NULL,
+          voided_by  TEXT NOT NULL REFERENCES users(id),
+          voided_at  TEXT NOT NULL
+        )
+      `)
+
       // Reparación de FKs corruptas: la migración anterior (RENAME TO) hizo que
       // SQLite reescribiera REFERENCES products(id) → REFERENCES "products_old"(id)
       // en el DDL de todas las tablas que tenían FK a products. Esto dejó FKs

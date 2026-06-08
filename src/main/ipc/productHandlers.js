@@ -192,7 +192,7 @@ export function registerProductHandlers() {
       let dataQuery =
         'SELECT p.id, p.category_id, c.name AS category_name, p.barcode, p.name, p.description, p.unit_type, p.price_usd, p.stock, p.min_stock, p.status, p.is_combo, p.image_path, p.use_case, p.warehouse_location, p.search_tags, CASE WHEN p.is_combo=0 AND p.stock<=p.min_stock THEN 1 ELSE 0 END AS is_low_stock ' +
         baseQuery +
-        ' ORDER BY p.name ASC'
+        ' ORDER BY p.id DESC'
       let rows
       if (pageSize) {
         const offset = (page - 1) * pageSize
