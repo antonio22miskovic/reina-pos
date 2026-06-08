@@ -1,42 +1,24 @@
-﻿import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 
-/**
- * Modal de captura de peso para productos pesables (is_weighable=1).
- *
- * Comportamiento según estado de la balanza:
- *
- *   scaleConnected=true  → Modo balanza: espera el peso del hardware.
- *                          El cajero NO puede confirmar sin peso de la balanza.
- *                          Puede editar el valor recibido antes de confirmar.
- *                          Botón "Ingreso Manual" disponible como fallback.
- *
- *   scaleConnected=false → Modo manual: abre directamente con el input activo.
- *                          El cajero escribe el peso con el teclado.
- *                          No muestra spinner de espera.
- *
- * Props:
- *   productName    - Nombre del producto que se está pesando
- *   priceUsd       - Precio por kg del producto
- *   scaleConnected - true si hay balanza conectada, false si no
- *   onConfirm      - Callback(weight: number) al confirmar
- *   onCancel       - Callback al cancelar
- */
-export default function WeightModal({ productName, priceUsd, scaleConnected, onConfirm, onCancel }) {
-  // Peso recibido de la balanza (null = aún no llegó)
+const PRESETS = [0.5, 1, 2, 5]
+
+const UNIT_CONFIG = {
+  kg: { icon: '⚖️', title: 'Captura de Peso', label: 'kg', hasScale: true },
+  lt: { icon: '🧴', title: 'Venta a Granel', label: 'lt', hasScale: false }
+}
+
+export default function QuantityModal({ unitType, productName, priceUsd, scaleConnected, onConfirm, onCancel }) {
+  const cfg = UNIT_CONFIG[unitType] || UNIT_CONFIG.kg
+
   const [scaleWeight, setScaleWeight] = useState(null)
-  // Valor del input (string para manejar decimales mientras se escribe)
   const [inputValue, setInputValue]   = useState('')
-  // true = modo manual activo (sin balanza o fallback)
-  const [isManual, setIsManual]       = useState(!scaleConnected)
-  // Error del puerto serie
+  const [isManual, setIsManual]       = useState(!scaleConnected || !cfg.hasScale)
   const [scaleError, setScaleError]   = useState(null)
-  // true = esperando primer dato de la balanza
-  const [isWaiting, setIsWaiting]     = useState(scaleConnected)
+  const [isWaiting, setIsWaiting]     = useState(scaleConnected && cfg.hasScale)
 
   const inputRef = useRef(null)
 
-  // Peso efectivo para el cálculo: manual tiene prioridad si está activo
   const effectiveWeight = isManual
     ? (parseFloat(inputValue) || 0)
     : (scaleWeight ?? 0)
@@ -44,15 +26,13 @@ export default function WeightModal({ productName, priceUsd, scaleConnected, onC
   const subtotal   = Math.round(effectiveWeight * priceUsd * 100) / 100
   const canConfirm = effectiveWeight > 0
 
-  // Suscribe al evento de peso solo si hay balanza conectada
   useEffect(() => {
-    if (!scaleConnected) return
+    if (!scaleConnected || !cfg.hasScale) return
 
     const unsub = window.api.onWeightUpdate((w) => {
       setScaleWeight(w)
       setIsWaiting(false)
       setScaleError(null)
-      // Sincroniza el input con el peso recibido para que el cajero pueda editarlo
       setInputValue(w.toFixed(3))
     })
 
@@ -61,51 +41,52 @@ export default function WeightModal({ productName, priceUsd, scaleConnected, onC
       setIsWaiting(false)
     })
 
-    return () => {
-      unsub()
-      unsubErr()
-    }
-  }, [scaleConnected])
+    return () => { unsub(); unsubErr() }
+  }, [scaleConnected, cfg.hasScale])
 
-  // Enfoca el input al montar si es modo manual, o cuando se activa el modo manual
   useEffect(() => {
-    if (isManual) {
-      setTimeout(() => inputRef.current?.focus(), 50)
-    }
+    if (isManual) setTimeout(() => inputRef.current?.focus(), 50)
   }, [isManual])
 
-  // Enter: confirma si hay peso válido
   useHotkeys('enter', (e) => {
     e.preventDefault()
     if (canConfirm) handleConfirm()
   }, { enableOnFormTags: false })
 
-  // ESC: cancela
   useHotkeys('escape', (e) => {
     e.preventDefault()
     onCancel()
   }, { enableOnFormTags: true })
+
+  useHotkeys('f1', (e) => { e.preventDefault(); handlePresetConfirm(PRESETS[0]) })
+  useHotkeys('f2', (e) => { e.preventDefault(); handlePresetConfirm(PRESETS[1]) })
+  useHotkeys('f3', (e) => { e.preventDefault(); handlePresetConfirm(PRESETS[2]) })
+  useHotkeys('f4', (e) => { e.preventDefault(); handlePresetConfirm(PRESETS[3]) })
 
   function handleConfirm() {
     if (!canConfirm) return
     onConfirm(Math.round(effectiveWeight * 1000) / 1000)
   }
 
-  // Cambia a modo manual y pre-llena con el peso de la balanza si ya llegó
-  function handleSwitchToManual() {
-    setIsManual(true)
-    if (scaleWeight !== null && !inputValue) {
-      setInputValue(scaleWeight.toFixed(3))
-    }
+  function handlePresetConfirm(value) {
+    onConfirm(value)
   }
 
-  // ── Determina el estado visual del display ────────────────────────────────
+  function handlePresetClick(value) {
+    setInputValue(value.toString())
+  }
+
+  function handleSwitchToManual() {
+    setIsManual(true)
+    if (scaleWeight !== null && !inputValue) setInputValue(scaleWeight.toFixed(3))
+  }
+
   const displayState = (() => {
     if (isManual)                          return 'manual'
     if (scaleError)                        return 'error'
     if (isWaiting)                         return 'waiting'
     if (scaleWeight !== null)              return 'received'
-    return 'waiting'
+    return 'manual'
   })()
 
   const displayBg = {
@@ -119,31 +100,32 @@ export default function WeightModal({ productName, priceUsd, scaleConnected, onC
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
       <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm shadow-2xl">
 
-        {/* Header */}
         <div className="px-6 py-4 border-b border-slate-700">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <span className="text-2xl">⚖️</span>
+              <span className="text-2xl">{cfg.icon}</span>
               <div>
-                <p className="text-white font-semibold text-sm">Captura de Peso</p>
-                <p className="text-slate-400 text-xs mt-0.5 truncate max-w-[180px]">{productName}</p>
+                <p className="text-white font-semibold text-sm">{cfg.title}</p>
+                <p className="text-slate-400 text-xs mt-0.5 truncate max-w-[200px]">
+                  {productName} (${priceUsd.toFixed(2)} / {cfg.label})
+                </p>
               </div>
             </div>
-            {/* Badge de estado de la balanza */}
-            <div className={`flex items-center gap-1.5 px-2 py-1 rounded-full text-xs
-              ${scaleConnected
-                ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800/50'
-                : 'bg-slate-800 text-slate-500 border border-slate-700'}`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${scaleConnected ? 'bg-emerald-400' : 'bg-slate-600'}`} />
-              {scaleConnected ? 'Balanza conectada' : 'Sin balanza'}
-            </div>
+            {cfg.hasScale && (
+              <div className={`flex items-center gap-1.5 px-2 py-1 rounded-full text-xs
+                ${scaleConnected
+                  ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800/50'
+                  : 'bg-slate-800 text-slate-500 border border-slate-700'}`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${scaleConnected ? 'bg-emerald-400' : 'bg-slate-600'}`} />
+                {scaleConnected ? 'Balanza conectada' : 'Sin balanza'}
+              </div>
+            )}
           </div>
         </div>
 
         <div className="px-6 py-5 flex flex-col gap-4">
 
-          {/* Display principal */}
           <div className={`rounded-xl p-5 text-center border ${displayBg}`}>
 
             {displayState === 'waiting' && (
@@ -167,7 +149,6 @@ export default function WeightModal({ productName, priceUsd, scaleConnected, onC
             {displayState === 'received' && (
               <>
                 <p className="text-emerald-400 text-xs mb-2 uppercase tracking-wider">Peso detectado</p>
-                {/* Input editable con el peso recibido */}
                 <div className="flex items-center justify-center gap-2">
                   <input
                     ref={inputRef}
@@ -180,7 +161,7 @@ export default function WeightModal({ productName, priceUsd, scaleConnected, onC
                       text-white text-3xl font-mono text-center focus:outline-none focus:ring-2
                       focus:ring-emerald-500"
                   />
-                  <span className="text-slate-400 text-xl font-mono">kg</span>
+                  <span className="text-slate-400 text-xl font-mono">{cfg.label}</span>
                 </div>
                 <p className="text-slate-600 text-xs mt-2">Puedes editar el valor si es necesario</p>
               </>
@@ -189,7 +170,7 @@ export default function WeightModal({ productName, priceUsd, scaleConnected, onC
             {displayState === 'manual' && (
               <>
                 <p className="text-indigo-300 text-xs mb-2 uppercase tracking-wider">
-                  {scaleConnected ? 'Ingreso Manual (fallback)' : 'Ingreso Manual'}
+                  {cfg.hasScale && scaleConnected ? 'Ingreso Manual (fallback)' : `Cantidad (${cfg.label})`}
                 </p>
                 <div className="flex items-center justify-center gap-2">
                   <input
@@ -205,18 +186,34 @@ export default function WeightModal({ productName, priceUsd, scaleConnected, onC
                       text-white text-3xl font-mono text-center focus:outline-none focus:ring-2
                       focus:ring-indigo-500"
                   />
-                  <span className="text-slate-400 text-xl font-mono">kg</span>
+                  <span className="text-slate-400 text-xl font-mono">{cfg.label}</span>
                 </div>
-                <p className="text-slate-600 text-xs mt-2">Escribe el peso y presiona Enter</p>
+                <p className="text-slate-600 text-xs mt-2">Escribe la cantidad y presiona Enter</p>
               </>
             )}
           </div>
 
-          {/* Subtotal calculado */}
+          {isManual && (
+            <div className="grid grid-cols-4 gap-2">
+              {PRESETS.map((value, idx) => (
+                <button
+                  key={value}
+                  onClick={() => handlePresetClick(value)}
+                  className="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700
+                    hover:border-indigo-600 text-white text-sm font-mono font-semibold transition-colors
+                    flex flex-col items-center gap-0.5"
+                >
+                  <span>{value} {cfg.label}</span>
+                  <span className="text-slate-500 text-xs">F{idx + 1}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {canConfirm && (
             <div className="flex items-center justify-between bg-slate-800/50 rounded-lg px-4 py-2.5">
               <span className="text-slate-400 text-sm">
-                {effectiveWeight.toFixed(3)} kg × ${priceUsd.toFixed(2)}/kg
+                {effectiveWeight.toFixed(3)} {cfg.label} × ${priceUsd.toFixed(2)}/{cfg.label}
               </span>
               <span className="text-white font-mono font-bold text-lg">
                 ${subtotal.toFixed(2)}
@@ -225,10 +222,8 @@ export default function WeightModal({ productName, priceUsd, scaleConnected, onC
           )}
         </div>
 
-        {/* Footer */}
         <div className="px-6 pb-6 flex flex-col gap-2">
-          {/* Botón de ingreso manual: solo si hay balanza y no está ya en modo manual */}
-          {scaleConnected && !isManual && (
+          {cfg.hasScale && scaleConnected && !isManual && (
             <button
               onClick={handleSwitchToManual}
               className="w-full py-2 rounded-lg border border-slate-600 text-slate-400
@@ -253,8 +248,8 @@ export default function WeightModal({ productName, priceUsd, scaleConnected, onC
                 font-bold text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {canConfirm
-                ? `Confirmar ${effectiveWeight.toFixed(3)} kg (Enter)`
-                : 'Ingresa el peso'}
+                ? `Confirmar ${effectiveWeight.toFixed(3)} ${cfg.label} (Enter)`
+                : `Ingresa la cantidad`}
             </button>
           </div>
         </div>

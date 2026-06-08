@@ -4,6 +4,7 @@ import { useAppStore } from '../../store/appStore'
 import { useCartStore } from '../../store/cartStore'
 import { formatUSD, formatVES } from '../../utils/currency'
 import ImageZoom from '../ImageZoom'
+import QuantityModal from './QuantityModal'
 
 /**
  * InventoryLookupModal — Modal de consulta de inventario.
@@ -19,7 +20,7 @@ export default function InventoryLookupModal({ onClose, searchRef }) {
   // Tasa de cambio activa para calcular el precio en Bs
   const currentRate = useAppStore((s) => s.currentRate)
   const addToCart = useCartStore((s) => s.addToCart)
-  const openWeightModal = useCartStore((s) => s.setWeighingProduct)
+  const [pendingProduct, setPendingProduct] = useState(null) // { product, scaleConnected? }
 
   // Estado del buscador interno del modal
   const [query, setQuery] = useState('')
@@ -145,16 +146,22 @@ export default function InventoryLookupModal({ onClose, searchRef }) {
     
     const product = results[selectedIndex]
     
-    // Si es un producto pesable, abrir el modal de peso
-    if (product.is_weighable) {
-      openWeightModal(product)
+    if (product.unit_type === 'unit') {
+      addToCart(product, 1)
       handleClose()
       return
     }
     
-    // Agregar al carrito
-    addToCart(product, 1)
-    handleClose()
+    // kg o lt — abre QuantityModal
+    if (product.unit_type === 'kg') {
+      window.api.getScaleStatus().then((res) => {
+        setPendingProduct({ product, scaleConnected: res.success && res.data.connected })
+      }).catch(() => {
+        setPendingProduct({ product, scaleConnected: false })
+      })
+    } else {
+      setPendingProduct({ product, scaleConnected: false })
+    }
   }
 
   // Cerrar el modal y restaurar foco
@@ -195,7 +202,7 @@ export default function InventoryLookupModal({ onClose, searchRef }) {
     }
     return (
       <span className="text-slate-300 font-mono text-sm">
-        {product.is_weighable ? `${product.stock} kg` : `${product.stock} uds`}
+        {product.unit_type !== 'unit' ? `${product.stock} ${product.unit_type}` : `${product.stock} uds`}
       </span>
     )
   }
@@ -404,9 +411,9 @@ export default function InventoryLookupModal({ onClose, searchRef }) {
                     <span className="text-xs px-1.5 py-0.5 rounded bg-blue-900/50 text-blue-300 border border-blue-700">
                       Combo
                     </span>
-                  ) : !!product.is_weighable ? (
+                  ) : product.unit_type !== 'unit' ? (
                     <span className="text-xs px-1.5 py-0.5 rounded bg-amber-900/50 text-amber-300 border border-amber-700">
-                      ⚖️ kg
+                      ⚖️ {product.unit_type}
                     </span>
                   ) : (
                     <span className="text-xs px-1.5 py-0.5 rounded bg-slate-700/50 text-slate-400 border border-slate-600">
@@ -460,6 +467,24 @@ export default function InventoryLookupModal({ onClose, searchRef }) {
           </div>
         </div>
       </div>
+
+      {/* ── Modal de cantidad (kg/lt) ── */}
+      {pendingProduct && (
+        <QuantityModal
+          unitType={pendingProduct.product.unit_type}
+          productName={pendingProduct.product.name}
+          priceUsd={pendingProduct.product.price_usd}
+          scaleConnected={pendingProduct.scaleConnected}
+          onConfirm={(quantity) => {
+            addToCart({ ...pendingProduct.product, quantity })
+            setPendingProduct(null)
+            handleClose()
+          }}
+          onCancel={() => {
+            setPendingProduct(null)
+          }}
+        />
+      )}
 
       {/* ── Modal de Zoom de Imagen ── */}
       <ImageZoom

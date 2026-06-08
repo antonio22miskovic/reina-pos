@@ -29,7 +29,7 @@ const TAX_TYPES = [
 const EMPTY_FORM = {
   category_id: "", barcode: "", name: "", description: "",
   unit_type: "unit", price_usd: "", stock: "", min_stock: "5",
-  status: "active", is_combo: false, is_weighable: false, 
+  status: "active", is_combo: false, 
   tax_type: "G", // Task 24: Tipo de IVA por defecto
   components: [],
   // Task 28: Nuevos campos para identificación visual y almacén
@@ -225,7 +225,7 @@ export default function ProductManager() {
       min_stock: String(product.min_stock ?? 5), 
       status: product.status ?? "active", 
       is_combo: Boolean(product.is_combo), 
-      is_weighable: Boolean(product.is_weighable), 
+
       tax_type: product.tax_type || "G", 
       components: [],
       // Task 28: Cargar nuevos campos
@@ -321,7 +321,7 @@ export default function ProductManager() {
       min_stock: parseFloat(form.min_stock) || 5, 
       status: form.status, 
       is_combo: form.is_combo, 
-      is_weighable: form.is_weighable, 
+
       tax_type: form.tax_type, 
       components: form.is_combo ? form.components : [],
       // Task 28: Nuevos campos
@@ -444,7 +444,7 @@ export default function ProductManager() {
                   <tbody>
                     {products.map(p => (
                       <tr key={p.id} className="border-t border-slate-700/50 hover:bg-slate-700/20 transition-colors">
-                        <td className="px-4 py-3"><div className="flex items-center gap-2">{Boolean(p.is_combo) && <span className="text-xs px-1.5 py-0.5 rounded bg-indigo-900/50 text-indigo-300 border border-indigo-700 flex-shrink-0">Combo</span>}{Boolean(p.is_weighable) && <span className="text-xs px-1.5 py-0.5 rounded bg-amber-900/50 text-amber-300 border border-amber-700 flex-shrink-0">⚖️ kg</span>}<div><p className="text-white font-medium">{p.name}</p>{p.barcode && <p className="text-slate-500 text-xs font-mono">{p.barcode}</p>}</div></div></td>
+                        <td className="px-4 py-3"><div className="flex items-center gap-2">{Boolean(p.is_combo) && <span className="text-xs px-1.5 py-0.5 rounded bg-indigo-900/50 text-indigo-300 border border-indigo-700 flex-shrink-0">Combo</span>}{p.unit_type !== 'unit' && <span className="text-xs px-1.5 py-0.5 rounded bg-amber-900/50 text-amber-300 border border-amber-700 flex-shrink-0">⚖️ {p.unit_type}</span>}<div><p className="text-white font-medium">{p.name}</p>{p.barcode && <p className="text-slate-500 text-xs font-mono">{p.barcode}</p>}</div></div></td>
                         <td className="px-4 py-3 text-slate-400 text-xs">{p.category_name ?? "—"}</td>
                         <td className="px-4 py-3 text-right font-mono text-white">{formatUSD(p.price_usd)}</td>
                         <td className="px-4 py-3 text-right font-mono text-slate-300 text-xs">{currentRate.rate > 0 ? formatVES(toVES(p.price_usd, currentRate.rate)) : "—"}</td>
@@ -498,8 +498,7 @@ export default function ProductManager() {
             <h3 className="text-sm font-semibold text-white mb-4">{editingId ? "Editar Producto" : "Nuevo Producto"}</h3>
             <form onSubmit={handleSubmit} className="flex flex-col gap-3">
               <div className="flex items-center justify-between bg-indigo-900/20 border border-indigo-700/50 rounded-lg px-3 py-2.5"><div><p className="text-sm text-white font-medium">Es un Combo?</p><p className="text-xs text-slate-400">Agrupa varios productos con precio de oferta</p></div><button type="button" onClick={() => handleChange("is_combo", !form.is_combo)} className={"relative w-10 h-5 rounded-full transition-colors " + (form.is_combo ? "bg-indigo-500" : "bg-slate-600")} role="switch" aria-checked={form.is_combo}><span className={"absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform " + (form.is_combo ? "translate-x-5" : "translate-x-0")} /></button></div>
-              {/* Toggle: producto pesable por balanza */}
-              <div className="flex items-center justify-between bg-amber-900/20 border border-amber-700/50 rounded-lg px-3 py-2.5"><div><p className="text-sm text-white font-medium">⚖️ Se vende por peso?</p><p className="text-xs text-slate-400">El POS pedirá el peso al agregar al carrito</p></div><button type="button" onClick={() => handleChange("is_weighable", !form.is_weighable)} className={"relative w-10 h-5 rounded-full transition-colors " + (form.is_weighable ? "bg-amber-500" : "bg-slate-600")} role="switch" aria-checked={form.is_weighable}><span className={"absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform " + (form.is_weighable ? "translate-x-5" : "translate-x-0")} /></button></div>
+
               <div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Codigo de Barras {barcodeChecking && <span className="ml-2 text-slate-500 normal-case">verificando...</span>}</label><input type="text" tabIndex={1} autoFocus value={form.barcode} onChange={e => handleChange("barcode", e.target.value)} onKeyDown={handleBarcodeKeyDown} placeholder={form.is_combo ? "Ej: PROMO-1" : "Escanea o escribe"} className={"bg-slate-800 border rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 transition-colors font-mono " + (duplicateProduct ? "border-amber-500 focus:ring-amber-500" : "border-slate-600 focus:ring-indigo-500")} />{duplicateProduct && <div className="flex items-center justify-between p-2 bg-amber-900/30 border border-amber-700 rounded-lg"><p className="text-xs text-amber-300">! Ya registrado: <span className="font-semibold">{duplicateProduct.name}</span></p><button type="button" onClick={handleEditDuplicate} className="text-xs text-amber-300 hover:text-white underline ml-2 flex-shrink-0">Editar existente</button></div>}</div>
               <div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Nombre *</label><input ref={nameRef} type="text" tabIndex={2} value={form.name} onChange={e => handleChange("name", e.target.value)} placeholder={form.is_combo ? "Ej: Combo Desayuno" : "Ej: Harina PAN 1kg"} className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors" /></div>
               <div className="flex flex-col gap-1"><label className="text-xs font-medium text-slate-400 uppercase tracking-wider">Categoria *</label><select tabIndex={3} value={form.category_id} onChange={e => handleChange("category_id", e.target.value)} className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors"><option value="">— Selecciona una categoria</option>{categories.map(c => (<option key={c.id} value={c.id}>{"  ".repeat(c.depth)}{c.depth > 0 ? "L " : ""}{c.name}</option>))}</select></div>

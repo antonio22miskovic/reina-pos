@@ -52,7 +52,6 @@ function makeProduct(overrides = {}) {
     min_stock: 5,
     status: 'active',
     is_combo: 0,
-    is_weighable: 0,
     updated_at: TS_OLD,
     ...overrides
   }
@@ -62,10 +61,10 @@ function insertProduct(product) {
   db.prepare(
     `INSERT INTO products
        (id, category_id, name, unit_type, price_usd, stock, min_stock, status,
-        is_combo, is_weighable, updated_at)
+        is_combo, updated_at)
      VALUES
        (@id, @category_id, @name, @unit_type, @price_usd, @stock, @min_stock, @status,
-        @is_combo, @is_weighable, @updated_at)`
+        @is_combo, @updated_at)`
   ).run(product)
 }
 

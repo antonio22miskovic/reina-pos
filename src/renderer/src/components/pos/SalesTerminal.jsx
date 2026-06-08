@@ -5,8 +5,7 @@ import { useCartStore } from '../../store/cartStore'
 import { formatUSD, formatVES } from '../../utils/currency'
 import PaymentModal from './PaymentModal'
 import CustomerHeader from './CustomerHeader'
-import WeightModal from './WeightModal'
-import FractionalAmountModal from './FractionalAmountModal'
+import QuantityModal from './QuantityModal'
 import PriceCheckModal from './PriceCheckModal'
 import HeldSalesModal from './HeldSalesModal'
 import ProductHelperCard from './ProductHelperCard' // Task 28
@@ -38,9 +37,7 @@ export default function SalesTerminal() {
   const [isSearching, setIsSearching] = useState(false)
   const [searchError, setSearchError] = useState(null)
   const [paymentModalOpen, setPaymentModalOpen] = useState(false)
-  const [weighingProduct, setWeighingProduct] = useState(null)
-  const [scaleConnected, setScaleConnected] = useState(false)
-  const [fractionalProduct, setFractionalProduct] = useState(null)
+  const [pendingProduct, setPendingProduct] = useState(null) // { product, scaleConnected? }
   const [isPriceCheckOpen, setIsPriceCheckOpen] = useState(false)
   // Estado del modal de ventas pausadas
   const [isHeldSalesOpen, setIsHeldSalesOpen] = useState(false)
@@ -310,16 +307,17 @@ export default function SalesTerminal() {
       const toAdd = exactBarcode ?? (searchResults.length === 1 ? searchResults[0] : null)
 
       if (toAdd) {
-        if (toAdd.is_weighable) {
+        if (toAdd.unit_type === 'unit') {
+          addToCart(toAdd)
+        } else if (toAdd.unit_type === 'kg') {
           window.api.getScaleStatus().then((res) => {
-            setScaleConnected(res.success && res.data.connected)
-            setWeighingProduct(toAdd)
+            setPendingProduct({ product: toAdd, scaleConnected: res.success && res.data.connected })
           }).catch(() => {
-            setScaleConnected(false)
-            setWeighingProduct(toAdd)
+            setPendingProduct({ product: toAdd, scaleConnected: false })
           })
         } else {
-          addToCart(toAdd)
+          // lt
+          setPendingProduct({ product: toAdd, scaleConnected: false })
         }
         e.target.value = ''
         setQuery('')
@@ -333,30 +331,26 @@ export default function SalesTerminal() {
   }
 
   function handleAddProduct(product) {
-    if (product.is_weighable) {
+    if (product.unit_type === 'unit') {
+      addToCart(product)
+      setQuery('')
+      setResults([])
+      searchRef.current?.focus()
+      return
+    }
+
+    if (product.unit_type === 'kg') {
       window.api.getScaleStatus().then((res) => {
-        setScaleConnected(res.success && res.data.connected)
-        setWeighingProduct(product)
+        setPendingProduct({ product, scaleConnected: res.success && res.data.connected })
       }).catch(() => {
-        setScaleConnected(false)
-        setWeighingProduct(product)
+        setPendingProduct({ product, scaleConnected: false })
       })
-      setQuery('')
-      setResults([])
-      return
+    } else {
+      // lt
+      setPendingProduct({ product, scaleConnected: false })
     }
-
-    if (product.unit_type === 'kg' || product.unit_type === 'lt') {
-      setFractionalProduct(product)
-      setQuery('')
-      setResults([])
-      return
-    }
-
-    addToCart(product)
     setQuery('')
     setResults([])
-    searchRef.current?.focus()
   }
 
   return (
@@ -414,9 +408,9 @@ export default function SalesTerminal() {
                     <span className="text-xs px-1.5 py-0.5 rounded bg-indigo-900/50 text-indigo-300 border border-indigo-700">
                       Combo
                     </span>
-                  ) : product.is_weighable ? (
+                  ) : product.unit_type !== 'unit' ? (
                     <span className="text-xs px-1.5 py-0.5 rounded bg-amber-900/50 text-amber-300 border border-amber-700">
-                      ⚖️ kg
+                      ⚖️ {product.unit_type}
                     </span>
                   ) : (
                     <span className="text-slate-500 text-xs">Stock: {product.stock}</span>
@@ -511,11 +505,11 @@ export default function SalesTerminal() {
                         <span className="text-emerald-400 font-semibold">
                           {formatUSD(item.final_price)}
                         </span>
-                        {' '}({item.is_weighable ? '/kg' : 'c/u'})
+                        {' '}({item.unit_type === 'unit' ? 'c/u' : `/${item.unit_type}`})
                       </>
                     ) : (
                       <>
-                        {formatUSD(item.price_usd)} {item.is_weighable ? '/kg' : 'c/u'}
+                        {formatUSD(item.price_usd)} {item.unit_type === 'unit' ? 'c/u' : `/${item.unit_type}`}
                       </>
                     )}
                   </p>
@@ -529,10 +523,9 @@ export default function SalesTerminal() {
 
                 {/* Controles de cantidad — para pesables muestra el peso en kg */}
                 <div className="flex items-center gap-1 flex-shrink-0">
-                  {item.is_weighable ? (
-                    // Producto pesable: muestra el peso y botón para re-pesar
+                  {item.unit_type !== 'unit' ? (
                     <span className="text-white text-sm font-mono font-semibold px-2">
-                      {item.quantity.toFixed(3)} kg
+                      {item.quantity.toFixed(3)} {item.unit_type}
                     </span>
                   ) : (
                     <>
@@ -694,35 +687,20 @@ export default function SalesTerminal() {
         />
       )}
 
-      {/* Modal de captura de peso — Task 14 */}
-      {weighingProduct && (
-        <WeightModal
-          productName={weighingProduct.name}
-          priceUsd={weighingProduct.price_usd}
-          scaleConnected={scaleConnected}
-          onConfirm={(weight) => {
-            addToCart({ ...weighingProduct, quantity: weight })
-            setWeighingProduct(null)
-            searchRef.current?.focus()
-          }}
-          onCancel={() => {
-            setWeighingProduct(null)
-            searchRef.current?.focus()
-          }}
-        />
-      )}
-
-      {/* Modal de venta a granel — Task 31 */}
-      {fractionalProduct && (
-        <FractionalAmountModal
-          product={fractionalProduct}
+      {/* Modal de cantidad (kg/lt) — unifica WeightModal y FractionalAmountModal */}
+      {pendingProduct && (
+        <QuantityModal
+          unitType={pendingProduct.product.unit_type}
+          productName={pendingProduct.product.name}
+          priceUsd={pendingProduct.product.price_usd}
+          scaleConnected={pendingProduct.scaleConnected}
           onConfirm={(quantity) => {
-            addToCart({ ...fractionalProduct, quantity })
-            setFractionalProduct(null)
+            addToCart({ ...pendingProduct.product, quantity })
+            setPendingProduct(null)
             searchRef.current?.focus()
           }}
           onCancel={() => {
-            setFractionalProduct(null)
+            setPendingProduct(null)
             searchRef.current?.focus()
           }}
         />

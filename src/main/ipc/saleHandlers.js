@@ -627,8 +627,8 @@ export function registerSaleHandlers() {
       const products = db
         .prepare(
           `
-        SELECT p.id, p.name, p.barcode, p.price_usd, p.stock, p.unit_type,
-               p.is_combo, p.is_weighable,
+         SELECT p.id, p.name, p.barcode, p.price_usd, p.stock, p.unit_type,
+               p.is_combo,
                p.image_path, p.use_case, p.warehouse_location, p.search_tags,
                c.name AS category_name
         FROM products p

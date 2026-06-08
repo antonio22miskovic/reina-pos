@@ -188,9 +188,9 @@ export default function PriceCheckModal({ onClose }) {
                         Combo
                       </span>
                     )}
-                    {product.is_weighable && (
+                    {product.unit_type !== 'unit' && (
                       <span className="text-xs px-1.5 py-0.5 rounded bg-amber-900/50 text-amber-300 border border-amber-700">
-                        ⚖️ kg
+                        ⚖️ {product.unit_type}
                       </span>
                     )}
                     {product.category_name && (
@@ -215,8 +215,8 @@ export default function PriceCheckModal({ onClose }) {
                   <p className={`font-mono text-xs mt-1 ${stockColor}`}>
                     {product.is_combo
                       ? 'Stock dinámico'
-                      : product.is_weighable
-                        ? `${product.stock} kg disp.`
+                      : product.unit_type !== 'unit'
+                        ? `${product.stock} ${product.unit_type} disp.`
                         : `${product.stock} uds disp.`}
                   </p>
                 </div>

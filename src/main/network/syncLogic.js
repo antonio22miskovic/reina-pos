@@ -19,7 +19,7 @@
 const SYNC_TABLES = {
   products: [
     'id', 'category_id', 'barcode', 'name', 'description', 'unit_type',
-    'price_usd', 'stock', 'min_stock', 'status', 'is_combo', 'is_weighable', 'updated_at'
+    'price_usd', 'stock', 'min_stock', 'status', 'is_combo', 'updated_at'
   ],
   customers: [
     'id', 'identification_number', 'tax_id', 'full_name', 'phone', 'email',

@@ -35,7 +35,6 @@ const MOCK_PRODUCT = {
   min_stock: 5,
   unit_type: 'unit',
   is_combo: 0,
-  is_weighable: 0,
   category_name: 'Harinas'
 }
 
