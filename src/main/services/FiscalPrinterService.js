@@ -32,7 +32,7 @@ export const TAX_CODE_MAP = {
 }
 
 // Métodos de pago que generan IGTF
-const IGTF_APPLICABLE_METHODS = ['CASH_USD']
+const IGTF_APPLICABLE_METHODS = ['CASH_USD', 'CRYPTO']
 
 /**
  * Formatea un precio a 10 dígitos sin puntos ni comas.

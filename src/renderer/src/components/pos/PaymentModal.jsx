@@ -12,6 +12,7 @@ import {
 import ReceiptTemplate from './ReceiptTemplate'
 import ZelleIcon from '../ui/ZelleIcon'
 import CasheaIcon from '../ui/CasheaIcon'
+import UsdtIcon from '../ui/UsdtIcon'
 
 // ─── Componente principal ─────────────────────────────────────────────────────
 
@@ -43,9 +44,11 @@ export default function PaymentModal({
     posVes: '',
     casheaVes: '',
     zelleUsd: '',
+    cryptoUsd: '',
     pagoMovilRef: '',
     posRef: '',
-    casheaRef: ''
+    casheaRef: '',
+    cryptoRef: ''
   })
 
   // Monto que el cliente pagará a crédito (solo si hay customerId)
@@ -77,9 +80,11 @@ export default function PaymentModal({
     posVes: parseVES(inputs.posVes),
     casheaVes: parseVES(inputs.casheaVes),
     zelleUsd: parseFloat(inputs.zelleUsd) || 0,
+    cryptoUsd: parseFloat(inputs.cryptoUsd) || 0,
     pagoMovilRef: inputs.pagoMovilRef,
     posRef: inputs.posRef,
-    casheaRef: inputs.casheaRef
+    casheaRef: inputs.casheaRef,
+    cryptoRef: inputs.cryptoRef
   }
 
   // Resumen de pago calculado en tiempo real
@@ -271,6 +276,17 @@ export default function PaymentModal({
             onChange={(v) => handleChange('zelleUsd', v)}
             faltaUsd={faltaUsd} faltaVes={faltaVes}
             onAutoFill={() => handleAutoFill('zelleUsd', false)}
+          />
+
+          {/* USDT / Crypto */}
+          <PaymentRow
+            label="USDT / Crypto" icon={<UsdtIcon className="w-5 h-5" />} currency="USD"
+            value={inputs.cryptoUsd}
+            onChange={(v) => handleChange('cryptoUsd', v)}
+            refValue={inputs.cryptoRef}
+            onRefChange={(v) => handleChange('cryptoRef', v)}
+            faltaUsd={faltaUsd} faltaVes={faltaVes}
+            onAutoFill={() => handleAutoFill('cryptoUsd', false)}
           />
 
           {/* Efectivo Bs */}

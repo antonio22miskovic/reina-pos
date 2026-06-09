@@ -12,7 +12,8 @@ const PAYMENT_METHOD_LABELS = {
   PAGO_MOVIL: 'Pago Móvil',
   ZELLE: 'Zelle',
   CARD: 'Punto de Venta',
-  CASHEA: 'Cashea'
+  CASHEA: 'Cashea',
+  CRYPTO: 'USDT / Crypto'
 }
 
 /**

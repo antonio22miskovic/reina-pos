@@ -544,6 +544,29 @@ class DatabaseManager {
       if (!bizNamesPrinter.includes('printer_cut_type')) {
         this._db.exec("ALTER TABLE business_settings ADD COLUMN printer_cut_type TEXT NOT NULL DEFAULT 'standard'")
       }
+
+      // CRYPTO: agrega 'CRYPTO' al CHECK de sale_payments.method
+      const spSql = this._db
+        .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='sale_payments'")
+        .get()
+      if (spSql && !spSql.sql.includes("'CRYPTO'")) {
+        this._db.exec(`
+          ALTER TABLE sale_payments RENAME TO sale_payments_old;
+          CREATE TABLE sale_payments (
+            id             TEXT PRIMARY KEY,
+            sale_id        TEXT NOT NULL REFERENCES sales(id),
+            method         TEXT NOT NULL CHECK(method IN ('CASH_USD','CASH_BS','PAGO_MOVIL','ZELLE','CARD','CASHEA','CRYPTO')),
+            amount_usd     REAL NOT NULL DEFAULT 0,
+            amount_bs      REAL NOT NULL DEFAULT 0,
+            exchange_rate  REAL NOT NULL DEFAULT 1,
+            reference_code TEXT,
+            igtf_amount    REAL NOT NULL DEFAULT 0,
+            created_at     TEXT NOT NULL
+          );
+          INSERT INTO sale_payments SELECT * FROM sale_payments_old;
+          DROP TABLE sale_payments_old;
+        `)
+      }
     })
 
     migrate()

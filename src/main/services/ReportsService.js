@@ -234,7 +234,8 @@ function getPaymentLabel(method) {
     'PAGO_MOVIL': 'Pago Móvil',
     'ZELLE': 'Zelle',
     'CARD': 'Tarjeta Débito/Crédito',
-    'CASHEA': 'Cashea'
+    'CASHEA': 'Cashea',
+    'CRYPTO': 'USDT / Crypto'
   }
   return labels[method] || method
 }

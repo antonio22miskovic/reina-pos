@@ -111,7 +111,7 @@ const CREATE_SALE_PAYMENTS = `
   CREATE TABLE IF NOT EXISTS sale_payments (
     id             TEXT PRIMARY KEY,
     sale_id        TEXT NOT NULL REFERENCES sales(id),
-    method         TEXT NOT NULL CHECK(method IN ('CASH_USD','CASH_BS','PAGO_MOVIL','ZELLE','CARD','CASHEA')),
+    method         TEXT NOT NULL CHECK(method IN ('CASH_USD','CASH_BS','PAGO_MOVIL','ZELLE','CARD','CASHEA','CRYPTO')),
     amount_usd     REAL NOT NULL DEFAULT 0,
     amount_bs      REAL NOT NULL DEFAULT 0,
     exchange_rate  REAL NOT NULL DEFAULT 1,

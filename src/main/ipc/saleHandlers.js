@@ -6,10 +6,10 @@ import { enrichProductsWithOffers, calculateIGTF } from '../services/ProductServ
 /**
  * Métodos de pago válidos para una venta.
  */
-const VALID_PAYMENT_METHODS = ['CASH_USD', 'CASH_BS', 'PAGO_MOVIL', 'ZELLE', 'CARD', 'CASHEA']
+const VALID_PAYMENT_METHODS = ['CASH_USD', 'CASH_BS', 'PAGO_MOVIL', 'ZELLE', 'CARD', 'CASHEA', 'CRYPTO']
 
 // Task 24: Métodos que generan IGTF (efectivo USD o cripto)
-const IGTF_APPLICABLE_METHODS = ['CASH_USD']
+const IGTF_APPLICABLE_METHODS = ['CASH_USD', 'CRYPTO']
 
 /**
  * Registra todos los handlers IPC para el motor de ventas.

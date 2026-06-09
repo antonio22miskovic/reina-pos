@@ -10,6 +10,7 @@ import {
   floatToVESString
 } from '../../utils/paymentCalculator'
 import ZelleIcon from '../ui/ZelleIcon'
+import UsdtIcon from '../ui/UsdtIcon'
 
 const PAYMENT_METHOD_LABELS = {
   CASH_USD: 'Efectivo USD',
@@ -17,7 +18,8 @@ const PAYMENT_METHOD_LABELS = {
   PAGO_MOVIL: 'Pago Móvil',
   ZELLE: 'Zelle',
   CARD: 'Punto de Venta',
-  CASHEA: 'Cashea'
+  CASHEA: 'Cashea',
+  CRYPTO: 'USDT / Crypto'
 }
 
 export default function CreditPaymentModal({ customer, userId, onClose, onSuccess }) {
@@ -32,8 +34,10 @@ export default function CreditPaymentModal({ customer, userId, onClose, onSucces
     pagoMovilVes: '',
     posVes: '',
     zelleUsd: '',
+    cryptoUsd: '',
     pagoMovilRef: '',
-    posRef: ''
+    posRef: '',
+    cryptoRef: ''
   })
   const [isProcessing, setIsProcessing] = useState(false)
   const [payError, setPayError] = useState(null)
@@ -75,8 +79,10 @@ export default function CreditPaymentModal({ customer, userId, onClose, onSucces
     pagoMovilVes: parseVES(inputs.pagoMovilVes),
     posVes: parseVES(inputs.posVes),
     zelleUsd: parseFloat(inputs.zelleUsd) || 0,
+    cryptoUsd: parseFloat(inputs.cryptoUsd) || 0,
     pagoMovilRef: inputs.pagoMovilRef,
-    posRef: inputs.posRef
+    posRef: inputs.posRef,
+    cryptoRef: inputs.cryptoRef
   }
 
   const summary = calculatePaymentSummary(numericInputs, balance, exchangeRate)
@@ -305,6 +311,15 @@ export default function CreditPaymentModal({ customer, userId, onClose, onSucces
                     onChange={(v) => handleChange('zelleUsd', v)}
                     faltaUsd={faltaUsd} faltaVes={faltaVes}
                     onAutoFill={() => handleAutoFill('zelleUsd', false)}
+                    exchangeRate={exchangeRate}
+                  />
+
+                  <PaymentRow
+                    label="USDT / Crypto" icon={<UsdtIcon className="w-5 h-5" />} currency="USD"
+                    value={inputs.cryptoUsd}
+                    onChange={(v) => handleChange('cryptoUsd', v)}
+                    faltaUsd={faltaUsd} faltaVes={faltaVes}
+                    onAutoFill={() => handleAutoFill('cryptoUsd', false)}
                     exchangeRate={exchangeRate}
                   />
 

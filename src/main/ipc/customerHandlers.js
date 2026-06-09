@@ -437,7 +437,7 @@ export function registerCustomerHandlers() {
 
       const totalPaidUsd = Math.round(
         payload.payments.reduce((sum, p) => {
-          if (p.method === 'CASH_USD' || p.method === 'ZELLE') {
+          if (p.method === 'CASH_USD' || p.method === 'ZELLE' || p.method === 'CRYPTO') {
             return sum + (p.amountUsd || 0)
           }
           return sum + ((p.amountVes || 0) / payload.exchangeRate)
@@ -454,7 +454,7 @@ export function registerCustomerHandlers() {
 
       const payCredit = db.transaction(() => {
         for (const payment of payload.payments) {
-          const amountUsd = payment.method === 'CASH_USD' || payment.method === 'ZELLE'
+          const amountUsd = payment.method === 'CASH_USD' || payment.method === 'ZELLE' || payment.method === 'CRYPTO'
             ? (payment.amountUsd || 0)
             : Math.round(((payment.amountVes || 0) / payload.exchangeRate) * 100) / 100
           const amountVes = payment.method === 'CASH_BS' || payment.method === 'PAGO_MOVIL' || payment.method === 'CARD' || payment.method === 'CASHEA'
