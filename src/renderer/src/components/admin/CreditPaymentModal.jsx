@@ -9,6 +9,7 @@ import {
   formatVESInput,
   floatToVESString
 } from '../../utils/paymentCalculator'
+import ZelleIcon from '../ui/ZelleIcon'
 
 const PAYMENT_METHOD_LABELS = {
   CASH_USD: 'Efectivo USD',
@@ -299,7 +300,7 @@ export default function CreditPaymentModal({ customer, userId, onClose, onSucces
                   />
 
                   <PaymentRow
-                    label="Zelle" icon="⚡" currency="USD"
+                    label="Zelle" icon={<ZelleIcon className="w-5 h-5" />} currency="USD"
                     value={inputs.zelleUsd}
                     onChange={(v) => handleChange('zelleUsd', v)}
                     faltaUsd={faltaUsd} faltaVes={faltaVes}

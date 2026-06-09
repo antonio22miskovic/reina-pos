@@ -10,6 +10,8 @@ import {
   floatToVESString
 } from '../../utils/paymentCalculator'
 import ReceiptTemplate from './ReceiptTemplate'
+import ZelleIcon from '../ui/ZelleIcon'
+import CasheaIcon from '../ui/CasheaIcon'
 
 // ─── Componente principal ─────────────────────────────────────────────────────
 
@@ -264,7 +266,7 @@ export default function PaymentModal({
 
           {/* Zelle USD */}
           <PaymentRow
-            label="Zelle" icon="⚡" currency="USD"
+            label="Zelle" icon={<ZelleIcon className="w-5 h-5" />} currency="USD"
             value={inputs.zelleUsd}
             onChange={(v) => handleChange('zelleUsd', v)}
             faltaUsd={faltaUsd} faltaVes={faltaVes}
@@ -308,7 +310,7 @@ export default function PaymentModal({
 
           {/* Cashea */}
           <PaymentRow
-            label="Cashea" icon="🛍️" currency="VES"
+            label="Cashea" icon={<CasheaIcon className="w-5 h-5" />} currency="VES"
             value={inputs.casheaVes}
             onChange={(v) => handleVESChange('casheaVes', v)}
             rate={exchangeRate}
