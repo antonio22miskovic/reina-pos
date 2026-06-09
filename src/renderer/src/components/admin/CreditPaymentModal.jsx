@@ -15,7 +15,8 @@ const PAYMENT_METHOD_LABELS = {
   CASH_BS: 'Efectivo Bs',
   PAGO_MOVIL: 'Pago Móvil',
   ZELLE: 'Zelle',
-  CARD: 'Punto de Venta'
+  CARD: 'Punto de Venta',
+  CASHEA: 'Cashea'
 }
 
 export default function CreditPaymentModal({ customer, userId, onClose, onSuccess }) {

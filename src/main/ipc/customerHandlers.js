@@ -457,7 +457,7 @@ export function registerCustomerHandlers() {
           const amountUsd = payment.method === 'CASH_USD' || payment.method === 'ZELLE'
             ? (payment.amountUsd || 0)
             : Math.round(((payment.amountVes || 0) / payload.exchangeRate) * 100) / 100
-          const amountVes = payment.method === 'CASH_BS' || payment.method === 'PAGO_MOVIL' || payment.method === 'CARD'
+          const amountVes = payment.method === 'CASH_BS' || payment.method === 'PAGO_MOVIL' || payment.method === 'CARD' || payment.method === 'CASHEA'
             ? (payment.amountVes || 0)
             : Math.round((payment.amountUsd || 0) * payload.exchangeRate * 100) / 100
 

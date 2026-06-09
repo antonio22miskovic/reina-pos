@@ -34,13 +34,14 @@ export function usdToVes(amountUsd, rate) {
  * @param {number} inputs.cashVes - Efectivo en Bs.
  * @param {number} inputs.pagoMovilVes - Pago Móvil en Bs.
  * @param {number} inputs.posVes - Punto de venta (tarjeta) en Bs.
+ * @param {number} inputs.casheaVes - Cashea en Bs.
  * @param {number} inputs.zelleUsd - Zelle en USD.
  * @param {number} subtotalUsd - Total a cobrar en USD.
  * @param {number} rate - Tasa BCV activa.
  * @returns {{ totalPaidUsd, differenceUsd, changeUsd, changeVes, isPaid }}
  */
 export function calculatePaymentSummary(inputs, subtotalUsd, rate) {
-  const { cashUsd = 0, cashVes = 0, pagoMovilVes = 0, posVes = 0, zelleUsd = 0 } = inputs
+  const { cashUsd = 0, cashVes = 0, pagoMovilVes = 0, posVes = 0, casheaVes = 0, zelleUsd = 0 } = inputs
 
   // Suma todos los pagos convertidos a USD
   const totalPaidUsd = Math.round((
@@ -48,7 +49,8 @@ export function calculatePaymentSummary(inputs, subtotalUsd, rate) {
     zelleUsd +
     vesToUsd(cashVes, rate) +
     vesToUsd(pagoMovilVes, rate) +
-    vesToUsd(posVes, rate)
+    vesToUsd(posVes, rate) +
+    vesToUsd(casheaVes, rate)
   ) * 100) / 100
 
   // Diferencia: positiva = vuelto, negativa = falta dinero
@@ -78,7 +80,7 @@ export function calculatePaymentSummary(inputs, subtotalUsd, rate) {
  * @returns {Array<{ method, amountUsd, amountVes, referenceCode? }>}
  */
 export function buildPaymentsArray(inputs, rate) {
-  const { cashUsd = 0, cashVes = 0, pagoMovilVes = 0, posVes = 0, zelleUsd = 0, pagoMovilRef = '', posRef = '' } = inputs
+  const { cashUsd = 0, cashVes = 0, pagoMovilVes = 0, posVes = 0, casheaVes = 0, zelleUsd = 0, pagoMovilRef = '', posRef = '', casheaRef = '' } = inputs
   const payments = []
 
   if (cashUsd > 0) {
@@ -101,6 +103,14 @@ export function buildPaymentsArray(inputs, rate) {
       amountUsd: vesToUsd(posVes, rate),
       amountVes: posVes,
       referenceCode: posRef || null
+    })
+  }
+  if (casheaVes > 0) {
+    payments.push({
+      method: 'CASHEA',
+      amountUsd: vesToUsd(casheaVes, rate),
+      amountVes: casheaVes,
+      referenceCode: casheaRef || null
     })
   }
   if (zelleUsd > 0) {

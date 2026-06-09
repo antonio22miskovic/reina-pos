@@ -39,9 +39,11 @@ export default function PaymentModal({
     cashVes: '',
     pagoMovilVes: '',
     posVes: '',
+    casheaVes: '',
     zelleUsd: '',
     pagoMovilRef: '',
-    posRef: ''
+    posRef: '',
+    casheaRef: ''
   })
 
   // Monto que el cliente pagará a crédito (solo si hay customerId)
@@ -71,9 +73,11 @@ export default function PaymentModal({
     cashVes: parseVES(inputs.cashVes),
     pagoMovilVes: parseVES(inputs.pagoMovilVes),
     posVes: parseVES(inputs.posVes),
+    casheaVes: parseVES(inputs.casheaVes),
     zelleUsd: parseFloat(inputs.zelleUsd) || 0,
     pagoMovilRef: inputs.pagoMovilRef,
-    posRef: inputs.posRef
+    posRef: inputs.posRef,
+    casheaRef: inputs.casheaRef
   }
 
   // Resumen de pago calculado en tiempo real
@@ -250,7 +254,7 @@ export default function PaymentModal({
 
           {/* Efectivo USD */}
           <PaymentRow
-            label="Efectivo USD" icon="��" currency="USD"
+            label="Efectivo USD" icon="💵" currency="USD"
             inputRef={firstInputRef}
             value={inputs.cashUsd}
             onChange={(v) => handleChange('cashUsd', v)}
@@ -300,6 +304,18 @@ export default function PaymentModal({
             onRefChange={(v) => handleChange('posRef', v)}
             faltaUsd={faltaUsd} faltaVes={faltaVes}
             onAutoFill={() => handleAutoFill('posVes', true)}
+          />
+
+          {/* Cashea */}
+          <PaymentRow
+            label="Cashea" icon="🛍️" currency="VES"
+            value={inputs.casheaVes}
+            onChange={(v) => handleVESChange('casheaVes', v)}
+            rate={exchangeRate}
+            refValue={inputs.casheaRef}
+            onRefChange={(v) => handleChange('casheaRef', v)}
+            faltaUsd={faltaUsd} faltaVes={faltaVes}
+            onAutoFill={() => handleAutoFill('casheaVes', true)}
           />
 
           {/* Crédito / Fiado — toggle switch con card consistente */}
