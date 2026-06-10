@@ -78,8 +78,8 @@ const TaxSummaryCards = ({ data, loading = false }) => {
   return (
     <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
       <TaxCard label="IVA General (G) - 16%" value={data.ivaGeneral} color="blue" />
-      <TaxCard label="IVA Reducida (R) - 12%" value={data.ivaReducida} color="yellow" />
-      <TaxCard label="IVA Adicional (A) - 8%" value={data.ivaAdicional} color="purple" />
+      <TaxCard label="IVA Reducida (R) - 8%" value={data.ivaReducida} color="yellow" />
+      <TaxCard label="IVA Adicional (A) - 31%" value={data.ivaAdicional} color="purple" />
       <TaxCard label="Exento (E)" value={data.exento} color="gray" />
       <TaxCard label="IGTF (3%)" value={data.igtf} color="green" />
     </div>

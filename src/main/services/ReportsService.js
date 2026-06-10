@@ -24,17 +24,9 @@
  */
 
 import { databaseManager } from '../db/databaseManager'
+import { IVA_RATES, IGTF_RATE, IGTF_APPLICABLE_METHODS } from '../constants/taxRates'
 
-// Tasas de IVA definidas por la ley venezolana
-export const IVA_RATES = {
-  'G': 0.16,  // General 16%
-  'R': 0.08,  // Reducida 8%
-  'A': 0.31,  // Adicional 31%
-  'E': 0.00   // Exento 0%
-}
-
-// Tasa de IGTF (3% para pagos en efectivo USD)
-export const IGTF_RATE = 0.03
+export { IVA_RATES, IGTF_RATE }
 
 /**
  * Obtiene el libro de ventas filtrado por rango de fechas.
@@ -407,7 +399,8 @@ export async function getSalesSummary({ dateFrom, dateTo }) {
       )
       .all(dateFrom, dateTo)
 
-    // Total IGTF del período
+    // Total IGTF del período (todos los métodos que generan IGTF)
+    const placeholders = IGTF_APPLICABLE_METHODS.map(() => '?').join(', ')
     const igtfTotal = db
       .prepare(
         `
@@ -416,10 +409,10 @@ export async function getSalesSummary({ dateFrom, dateTo }) {
         JOIN sales s ON s.id = sp.sale_id
         WHERE s.created_at >= ? AND s.created_at < ?
           AND s.status = 'completed'
-          AND sp.method = 'CASH_USD'
+          AND sp.method IN (${placeholders})
         `
       )
-      .get(dateFrom, dateTo)
+      .get(dateFrom, dateTo, ...IGTF_APPLICABLE_METHODS)
 
     return {
       success: true,

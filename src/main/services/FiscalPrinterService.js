@@ -14,25 +14,16 @@
 import fs from 'fs'
 import path from 'path'
 import { v4 as uuidv4 } from 'uuid'
+import { IGTF_RATE, IGTF_APPLICABLE_METHODS, TAX_CODE_MAP, IVA_RATES } from '../constants/taxRates'
+
+export { TAX_CODE_MAP }
 
 // Constantes de formato
 const PRICE_DIGITS = 10    // 10 dígitos para precios
 const QTY_DIGITS = 8       // 8 dígitos para cantidad (5 enteros, 3 decimales)
-const IGTF_RATE = 0.03     // 3% IGTF
 
 // Ruta del spooler HKA (configurable)
 export const DEFAULT_SPOOLER_PATH = 'C:/HKA/IntSpooler/pnd'
-
-// Mapeo de tasas de IVA a códigos del spooler
-export const TAX_CODE_MAP = {
-  'G': 'i01',  // General 16%
-  'R': 'i02',  // Reducida 8%
-  'E': 'i00',  // Exento 0%
-  'A': 'i03'   // Adicional 31%
-}
-
-// Métodos de pago que generan IGTF
-const IGTF_APPLICABLE_METHODS = ['CASH_USD', 'CRYPTO']
 
 /**
  * Formatea un precio a 10 dígitos sin puntos ni comas.
@@ -250,11 +241,13 @@ export async function processFiscalPrint(saleDetails, options = {}) {
   }
   totalTaxUsd = Math.round(totalTaxUsd * 100) / 100
 
-  // Calcular IGTF si hay pago en efectivo USD
+  // Calcular IGTF solo sobre pagos con métodos que generan IGTF (CASH_USD, CRYPTO)
   let totalIgtfUsd = 0
-  const hasUsdCash = saleDetails.payments?.some(p => IGTF_APPLICABLE_METHODS.includes(p.method))
-  if (hasUsdCash) {
-    const totalPaidUsd = saleDetails.payments.reduce((sum, p) => sum + (p.amount_usd || 0), 0)
+  const hasIgtfPayments = saleDetails.payments?.some(p => IGTF_APPLICABLE_METHODS.includes(p.method))
+  if (hasIgtfPayments) {
+    const totalPaidUsd = saleDetails.payments
+      .filter(p => IGTF_APPLICABLE_METHODS.includes(p.method))
+      .reduce((sum, p) => sum + (p.amount_usd || 0), 0)
     totalIgtfUsd = calculateIGTF(totalPaidUsd)
   }
 
@@ -289,13 +282,7 @@ export async function processFiscalPrint(saleDetails, options = {}) {
  * @returns {number} Tasa decimal del IVA
  */
 function getTaxRate(taxType) {
-  const rates = {
-    'G': 0.16,  // General 16%
-    'R': 0.08,  // Reducida 8%
-    'E': 0.00,  // Exento 0%
-    'A': 0.31   // Adicional 31%
-  }
-  return rates[taxType] || 0.16
+  return IVA_RATES[taxType] ?? 0.16
 }
 
 /**

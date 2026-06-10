@@ -200,10 +200,18 @@ const api = {
   emitXReport: (payload) => ipcRenderer.invoke('shifts:emit-x-report', payload),
 
   /**
-   * Task 27: Obtiene el historial de turnos por rango de fecha
-   * @param {{ dateFrom: string, dateTo: string }} payload
+   * Obtiene el historial de turnos con paginación y filtros server-side.
+   * @param {{ dateFrom: string, dateTo: string, page?: number, pageSize?: number,
+   *           cashierName?: string, fiscalStatus?: string,
+   *           minTotalUsd?: number, maxTotalUsd?: number, zReportNumber?: number }} payload
    */
   getShiftHistory: (payload) => ipcRenderer.invoke('shifts:get-history', payload),
+
+  /**
+   * Obtiene el resumen completo de un turno cerrado (payments, IVA, IGTF).
+   * @param {{ shiftId: string }} payload
+   */
+  getShiftHistorySummary: (payload) => ipcRenderer.invoke('shifts:get-history-summary', payload),
 
   /**
    * Task 27: Obtiene datos diarios de ventas para gráficos

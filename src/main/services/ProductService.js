@@ -1,21 +1,12 @@
 import { databaseManager } from '../db/databaseManager'
+import { TAX_TYPES, IGTF_RATE } from '../constants/taxRates'
 
 /**
  * ProductService - Lógica de negocio para productos y ofertas programadas.
  * Maneja el cálculo de descuentos y la búsqueda de ofertas activas.
  */
 
-// Task 24: Alícuotas de IVA según tipo de producto
-export const TAX_TYPES = {
-  G: { name: 'General', percent: 16 },      // 16%
-  R: { name: 'Reducida', percent: 8 },      // 8%
-  E: { name: 'Exento', percent: 0 },        // 0%
-  A: { name: 'Adicional', percent: 31 }     // 31%
-}
-
-// Task 24: IGTF (Impuesto sobre Grandes Transacciones Financieras)
-// Aplica solo en pagos en efectivo USD o criptomonedas
-export const IGTF_RATE = 0.03 // 3%
+export { TAX_TYPES, IGTF_RATE }
 
 /**
  * Calcula el monto de IVA para un producto.

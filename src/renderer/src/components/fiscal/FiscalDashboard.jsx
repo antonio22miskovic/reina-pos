@@ -89,8 +89,8 @@ const FiscalDashboard = () => {
       }
 
       // Set shift history
-      if (shiftsResult.success && shiftsResult.data) {
-        setShifts(shiftsResult.data.map(shift => ({
+      if (shiftsResult.success && shiftsResult.data?.shifts) {
+        setShifts(shiftsResult.data.shifts.map(shift => ({
           id: shift.id,
           cashierName: shift.cashier_name,
           closeDate: shift.closing_time,

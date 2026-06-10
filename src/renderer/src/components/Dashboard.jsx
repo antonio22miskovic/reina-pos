@@ -8,6 +8,7 @@ import OfferManager from './inventory/OfferManager'
 import OpenShiftScreen from './shifts/OpenShiftScreen'
 import CloseShiftView from './shifts/CloseShiftView'
 import ShiftSummary from './shifts/ShiftSummary'
+import ShiftHistory from './shifts/ShiftHistory'
 import SalesHistory from './admin/SalesHistory'
 import DashboardHome from './admin/DashboardHome'
 import CustomerManagement from './admin/CustomerManagement'
@@ -116,8 +117,13 @@ export default function Dashboard() {
           </NavButton>
         )}
         {currentUser?.role === 'admin' && (
+          <NavButton active={section === 'shift-history'} onClick={() => navigateTo('shift-history')}>
+            Turnos
+          </NavButton>
+        )}
+        {currentUser?.role === 'admin' && (
           <NavButton active={section === 'history'} onClick={() => navigateTo('history')}>
-            📋 Historial
+            📋 Ventas
           </NavButton>
         )}
         {currentUser?.role === 'admin' && (
@@ -145,6 +151,7 @@ export default function Dashboard() {
         </div>
       )}
       {section === 'shift' && <ShiftSummary />}
+      {section === 'shift-history' && <ShiftHistory />}
       {section === 'currency' && <CurrencySettings />}
       {section === 'fiscal' && <FiscalDashboard />}
       {section === 'inventory' && <CategoryManager />}

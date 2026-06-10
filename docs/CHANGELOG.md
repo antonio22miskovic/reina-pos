@@ -1,5 +1,87 @@
 ﻿# NEXA POS
 
+## `fix(fiscal): reparación completa del módulo fiscal y centralización de tasas`
+
+### Cambios
+
+#### 1. 🔴 Crítico — Bug IGTF corregido en `FiscalPrinterService.js`
+- IGTF se calculaba sobre la **suma de TODOS los pagos** en vez de solo los métodos que generan IGTF
+- **Corregido:** filtra por `IGTF_APPLICABLE_METHODS` (`CASH_USD`, `CRYPTO`) antes de sumar
+
+#### 2. 🗄️ Centralización de constantes fiscales
+- **Nuevo:** `src/main/constants/taxRates.js` — fuente única para `TAX_TYPES`, `IVA_RATES`, `IGTF_RATE`, `IGTF_APPLICABLE_METHODS`, `TAX_CODE_MAP`, `VALID_PAYMENT_METHODS`
+- `ProductService.js`, `FiscalPrinterService.js`, `saleHandlers.js`, `ReportsService.js` ahora importan desde allí
+- Eliminadas definiciones duplicadas (estaban en **4 archivos distintos** con riesgo de inconsistencia)
+
+#### 3. 🔄 Reparación de datos corruptos en `sale_payments` (migración automática)
+- **Causa raíz:** La migración CRYPTO recreó `sale_payments` con `SELECT *` pero el orden de columnas entre tabla vieja y nueva difería: `created_at` ↔ `igtf_amount` estaban intercambiados
+- **Efecto:** `igtf_amount` almacenaba el año del timestamp (2026) y `created_at` tenía el valor real de IGTF como texto ("0.05")
+- **Fix:** Nueva migración detecta filas corruptas y reconstruye ambos campos automáticamente al iniciar la app
+
+#### 4. 📋 Historial de Turnos completo (`ShiftHistory.jsx`)
+- **Nuevo componente** con datatable (9 columnas), filtros server-side (7 filtros), paginación y modal de detalle
+- Columnas: Apertura, Cierre, Cajero, Total USD, Total Bs, Transacciones, # Z, Estado Fiscal, Acción
+- Filtros: rango fecha, cajero, estado fiscal, monto mín/máx, # reporte Z
+- Modal detalle con: cabecera turno, totals USD/Bs, desglose pagos + IGTF, breakdown IVA por tasa
+- Botón de navegación "Turnos" agregado en Dashboard (admin)
+
+#### 5. 🐛 Labels corregidos en `TaxSummaryCards.jsx`
+- `"IVA Reducida (R) - 12%"` → **`8%`** (era incorrecto)
+- `"IVA Adicional (A) - 8%"` → **`31%`** (era incorrecto)
+
+#### 6. 🖨️ IGTF visible en ticket de venta (`ReceiptTemplate.jsx`)
+- El ticket muestra IGTF por método de pago cuando aplica
+- `get-sale-details` ahora incluye `igtf_amount` en los pagos
+
+#### 7. 📊 Reportes — IGTF incluye CRYPTO
+- `ReportsService.js`: query de IGTF ahora filtra por `IGTF_APPLICABLE_METHODS` (incluye `CRYPTO`, no solo `CASH_USD`)
+- Test actualizados: verifica que `CRYPTO` genera IGTF
+
+### Commits
+- (commit actual) — fix(fiscal): repara módulo fiscal, centraliza tasas, agrega historial de turnos y corrige datos corruptos
+
+---
+
+## `feat(payment): Cashea, USDT/Crypto y logos SVG como métodos de pago`
+
+### Cambios
+
+#### 1. Cashea como método de pago manual (Fase 1)
+- **`paymentCalculator.js`**: `casheaVes` + `casheaRef` en inputs, sumado al total como VES, bloque `CASHEA` en `buildPaymentsArray`
+- **`PaymentModal.jsx`**: Bloque visual 🛍️ Cashea con monto Bs y campo referencia
+- **`customerHandlers.js`**: `CASHEA` incluido como pago VES en crédito
+- **`CustomerManagement.jsx`** / **`CreditPaymentModal.jsx`**: `CASHEA: 'Cashea'` en PAYMENT_METHOD_LABELS
+
+#### 2. Logos SVG para métodos de pago
+- **`ZelleIcon.jsx`**: Logo SVG oficial de Zelle (púrpura, de logo.wine)
+- **`CasheaIcon.jsx`**: Icono SVG de Cashea (Arcticons, trazo `currentColor`)
+- **`UsdtIcon.jsx`**: Logo oficial de Tether (₮ verde, de Wikimedia Commons)
+- **`PaymentModal.jsx`**: Reemplazados emojis ⚡, 🛍️ por componentes SVG
+- **`CreditPaymentModal.jsx`**: Reemplazado ⚡ por `<ZelleIcon />`
+- **Icono Efectivo USD**: Corregido de `��` (mojibake) a `💵`
+
+#### 3. USDT/Crypto como método de pago
+- **`paymentCalculator.js`**: `cryptoUsd` + `cryptoRef` en inputs, suma directa como USD, bloque `CRYPTO` en `buildPaymentsArray`
+- **`PaymentModal.jsx`**: Bloque USDT / Crypto con monto USD + campo TXID
+- **`CreditPaymentModal.jsx`**: Estado + `numericInputs` + bloque PaymentRow + `CRYPTO` en labels
+- **`customerHandlers.js`**: `CRYPTO` en check de métodos USD (NO en VES)
+- **`saleHandlers.js`**: `'CRYPTO'` en `VALID_PAYMENT_METHODS` e `IGTF_APPLICABLE_METHODS`
+- **`FiscalPrinterService.js`**: `'CRYPTO'` en `IGTF_APPLICABLE_METHODS`
+- **`schema.js`**: `'CRYPTO'` en CHECK constraint de `sale_payments.method`
+- **`databaseManager.js`**: Migración automática rename→create→copy→drop para actualizar CHECK
+- **8 archivos de labels**: `ThermalPrinterService`, `ReceiptTemplate`, `ReportsService`, `DashboardHome`, `ShiftSummary`, `ZReportTemplate`, `CustomerManagement`, `CreditPaymentModal` — todos con `CRYPTO: 'USDT / Crypto'`
+
+#### 4. Fix scroll en PaymentModal
+- **`PaymentModal.jsx`**: `max-h-[90vh]` en el contenedor principal para evitar desbordamiento en pantallas pequeñas
+
+### Commits
+- `9c55a31` — feat(payment): agrega Cashea como método de pago manual + fix icono Efectivo USD
+- `ddebae7` — feat(ui): reemplaza emojis ⚡🛍️ por logos SVG de Zelle y Cashea en PaymentModal
+- `ae9c89e` — feat(payment): agrega USDT/Crypto como método de pago con IGTF + logo Tether
+- `7e043a6` — fix(ui): agrega max-h-[90vh] al modal de pago para evitar desbordamiento en pantallas pequeñas
+
+---
+
 ## `feat(void-code): Generación automática crypto-random + perfil con barcode en header`
 
 ### Cambios

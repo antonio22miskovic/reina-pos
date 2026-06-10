@@ -567,6 +567,34 @@ class DatabaseManager {
           DROP TABLE sale_payments_old;
         `)
       }
+
+      // Repara datos corruptos de sale_payments causados por SELECT * con
+      // distinto orden de columnas entre la tabla vieja y la nueva.
+      // La migración CRYPTO recreó la tabla intercambiando created_at ↔ igtf_amount
+      // en el orden posicional, pero el INSERT INTO ... SELECT * copió por posición.
+      // Detecta filas corruptas: created_at (texto) no parece fecha ISO (sin guiones)
+      // y igtf_amount (real) es anómalamente grande.
+      const spCols = this._db.pragma('table_info(sale_payments)')
+      const spNames = spCols.map((c) => c.name)
+      if (spNames.includes('igtf_amount') && spNames.includes('created_at')) {
+        const corrupted = this._db.prepare(
+          `SELECT COUNT(*) AS cnt FROM sale_payments
+           WHERE created_at NOT LIKE '%-%'
+             AND CAST(igtf_amount AS REAL) > 100`
+        ).get()
+        if (corrupted && corrupted.cnt > 0) {
+          this._db.exec(`
+            UPDATE sale_payments SET
+              igtf_amount = ROUND(CAST(created_at AS REAL), 2),
+              created_at = COALESCE(
+                (SELECT s.created_at FROM sales s WHERE s.id = sale_id),
+                datetime('now')
+              )
+            WHERE created_at NOT LIKE '%-%'
+              AND CAST(igtf_amount AS REAL) > 100
+          `)
+        }
+      }
     })
 
     migrate()

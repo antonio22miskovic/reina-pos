@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { calculateTax, calculateIGTF, TAX_TYPES, IGTF_RATE, enrichWithOffer } from '../../../src/main/services/ProductService'
+import { IGTF_APPLICABLE_METHODS } from '../../../src/main/constants/taxRates'
 
 describe('Task 24: Fiscal Tax Core', () => {
   describe('calculateTax', () => {
@@ -146,12 +147,16 @@ describe('Task 24: Fiscal Tax Core', () => {
       expect(igtf).toBe(3) // 100 * 0.03 = 3
     })
 
+    it('debería generar IGTF para CASH_USD y CRYPTO', () => {
+      expect(IGTF_APPLICABLE_METHODS).toContain('CASH_USD')
+      expect(IGTF_APPLICABLE_METHODS).toContain('CRYPTO')
+    })
+
     it('no debería generar IGTF para otros métodos de pago', () => {
-      const paymentMethods = ['CASH_BS', 'PAGO_MOVIL', 'ZELLE', 'CARD', 'CASHEA']
-      const igtfMethods = ['CASH_USD']
+      const nonIgtfMethods = ['CASH_BS', 'PAGO_MOVIL', 'ZELLE', 'CARD', 'CASHEA']
       
-      paymentMethods.forEach(method => {
-        expect(igtfMethods.includes(method)).toBe(false)
+      nonIgtfMethods.forEach(method => {
+        expect(IGTF_APPLICABLE_METHODS.includes(method)).toBe(false)
       })
     })
   })

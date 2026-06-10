@@ -2,14 +2,7 @@ import { ipcMain } from 'electron'
 import { v4 as uuidv4 } from 'uuid'
 import { databaseManager } from '../db/databaseManager'
 import { enrichProductsWithOffers, calculateIGTF } from '../services/ProductService'
-
-/**
- * Métodos de pago válidos para una venta.
- */
-const VALID_PAYMENT_METHODS = ['CASH_USD', 'CASH_BS', 'PAGO_MOVIL', 'ZELLE', 'CARD', 'CASHEA', 'CRYPTO']
-
-// Task 24: Métodos que generan IGTF (efectivo USD o cripto)
-const IGTF_APPLICABLE_METHODS = ['CASH_USD', 'CRYPTO']
+import { IGTF_APPLICABLE_METHODS, VALID_PAYMENT_METHODS } from '../constants/taxRates'
 
 /**
  * Registra todos los handlers IPC para el motor de ventas.
@@ -265,10 +258,10 @@ export function registerSaleHandlers() {
         )
         .all(payload.saleId)
 
-      // Pagos usados en la venta
+      // Pagos usados en la venta (incluye IGTF para el ticket)
       const payments = db
         .prepare(
-          `SELECT method, amount_usd, amount_bs, reference_code
+          `SELECT method, amount_usd, amount_bs, reference_code, igtf_amount
            FROM sale_payments
            WHERE sale_id = ?
            ORDER BY method ASC`

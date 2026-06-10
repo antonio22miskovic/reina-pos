@@ -489,7 +489,8 @@ export function registerShiftHandlers() {
 
   // -------------------------------------------------------------------------
   // shifts:get-history
-  // Obtiene el historial de turnos por rango de fecha
+  // Obtiene el historial de turnos con paginación y filtros server-side.
+  // Calcula totales desde la tabla sales (no usa columnas muertas).
   // -------------------------------------------------------------------------
   ipcMain.handle('shifts:get-history', (_event, payload) => {
     if (!payload || !payload.dateFrom || !payload.dateTo) {
@@ -498,33 +499,218 @@ export function registerShiftHandlers() {
 
     try {
       const db = databaseManager.getDb()
+      const page = Math.max(1, payload.page ?? 1)
+      const pageSize = Math.min(100, Math.max(1, payload.pageSize ?? 20))
+      const offset = (page - 1) * pageSize
 
+      // Construye filtros dinámicos
+      const conditions = ['cs.closing_time IS NOT NULL', 'cs.closing_time >= @dateFrom', 'cs.closing_time < @dateTo']
+      const params = {
+        dateFrom: payload.dateFrom,
+        dateTo: payload.dateTo + ' 23:59:59'
+      }
+
+      if (payload.cashierName) {
+        conditions.push('u.username LIKE @cashierName')
+        params.cashierName = `%${payload.cashierName}%`
+      }
+
+      if (payload.fiscalStatus && payload.fiscalStatus !== 'all') {
+        conditions.push('cs.fiscal_closure_status = @fiscalStatus')
+        params.fiscalStatus = payload.fiscalStatus
+      }
+
+      if (payload.zReportNumber) {
+        conditions.push('cs.z_report_number = @zReportNumber')
+        params.zReportNumber = parseInt(payload.zReportNumber, 10)
+      }
+
+      // Filtros por monto requieren subquery (calculados desde sales)
+      const havingClauses = []
+      if (payload.minTotalUsd) {
+        havingClauses.push(`COALESCE(SUM(CASE WHEN s.status = 'completed' THEN s.total_usd ELSE 0 END), 0) >= @minTotalUsd`)
+        params.minTotalUsd = parseFloat(payload.minTotalUsd)
+      }
+      if (payload.maxTotalUsd) {
+        havingClauses.push(`COALESCE(SUM(CASE WHEN s.status = 'completed' THEN s.total_usd ELSE 0 END), 0) <= @maxTotalUsd`)
+        params.maxTotalUsd = parseFloat(payload.maxTotalUsd)
+      }
+
+      const whereClause = conditions.join(' AND ')
+      const havingClause = havingClauses.length > 0 ? 'HAVING ' + havingClauses.join(' AND ') : ''
+
+      // Query de totales (COUNT con GROUP BY requiere subquery)
+      const countSql = `
+        SELECT COUNT(*) AS total FROM (
+          SELECT cs.id
+          FROM cash_shifts cs
+          JOIN users u ON u.id = cs.user_id
+          LEFT JOIN sales s ON s.shift_id = cs.id
+          WHERE ${whereClause}
+          GROUP BY cs.id
+          ${havingClause}
+        )`
+      const countResult = db.prepare(countSql).get(params)
+      const total = countResult?.total || 0
+
+      // Query principal con paginación
       const shifts = db
         .prepare(
           `
-          SELECT 
+          SELECT
             cs.id,
             cs.user_id,
             u.username AS cashier_name,
             cs.opening_time,
             cs.closing_time,
             cs.z_report_number,
-            cs.total_sales_usd,
-            cs.total_sales_ves,
             cs.fiscal_closure_status,
-            cs.status
+            cs.status,
+            COALESCE(SUM(CASE WHEN s.status = 'completed' THEN s.total_usd ELSE 0 END), 0) AS total_sales_usd,
+            COALESCE(SUM(CASE WHEN s.status = 'completed' THEN s.total_bs ELSE 0 END), 0) AS total_sales_ves,
+            COUNT(CASE WHEN s.status = 'completed' THEN 1 END) AS total_transactions
           FROM cash_shifts cs
           JOIN users u ON u.id = cs.user_id
-          WHERE cs.closing_time >= ? AND cs.closing_time < ?
-            AND cs.status = 'closed'
+          LEFT JOIN sales s ON s.shift_id = cs.id
+          WHERE ${whereClause}
+          GROUP BY cs.id
+          ${havingClause}
           ORDER BY cs.closing_time DESC
+          LIMIT @limit OFFSET @offset
           `
         )
-        .all(payload.dateFrom, payload.dateTo + ' 23:59:59')
+        .all({ ...params, limit: pageSize, offset })
 
-      return { success: true, data: shifts }
+      return { success: true, data: { shifts, total } }
     } catch (error) {
       console.error('[shifts:get-history] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // shifts:get-history-summary
+  // Retorna el resumen completo de un turno cerrado para el modal de detalle:
+  // incluye ventas por método, breakdown de IVA e IGTF.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('shifts:get-history-summary', (_event, payload) => {
+    if (!payload || typeof payload.shiftId !== 'string' || !payload.shiftId.trim()) {
+      return { success: false, error: 'El shiftId es requerido.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+
+      // Información del turno
+      const shift = db
+        .prepare(
+          `SELECT cs.id, cs.opening_time, cs.closing_time, cs.initial_cash_usd,
+                  cs.initial_cash_ves, cs.final_cash_usd, cs.final_cash_ves,
+                  cs.z_report_number, cs.fiscal_closure_status, cs.status,
+                  u.username AS cashier_name
+           FROM cash_shifts cs
+           JOIN users u ON u.id = cs.user_id
+           WHERE cs.id = ?`
+        )
+        .get(payload.shiftId)
+
+      if (!shift) return { success: false, error: 'El turno no existe.' }
+
+      // Totales de ventas
+      const totals = db
+        .prepare(
+          `SELECT
+             ROUND(COALESCE(SUM(total_usd), 0), 2) AS total_sales_usd,
+             ROUND(COALESCE(SUM(total_bs),  0), 2) AS total_sales_ves,
+             COUNT(*) AS total_transactions
+           FROM sales
+           WHERE shift_id = ? AND status = 'completed'`
+        )
+        .get(payload.shiftId)
+
+      // Desglose por método de pago (montos y e IGTF por separado)
+      const paymentsByMethod = db
+        .prepare(
+          `SELECT
+             sp.method,
+             ROUND(SUM(sp.amount_usd), 2) AS total_usd,
+             ROUND(SUM(sp.amount_bs),  2) AS total_ves
+           FROM sale_payments sp
+           JOIN sales s ON s.id = sp.sale_id
+           WHERE s.shift_id = ? AND s.status = 'completed'
+           GROUP BY sp.method
+           ORDER BY sp.method ASC`
+        )
+        .all(payload.shiftId)
+
+      // IGTF por método (query separada para evitar cross-join)
+      const igtfByMethod = db
+        .prepare(
+          `SELECT
+             sp.method,
+             ROUND(SUM(sp.igtf_amount), 2) AS total_igtf
+           FROM sale_payments sp
+           JOIN sales s ON s.id = sp.sale_id
+           WHERE s.shift_id = ? AND s.status = 'completed'
+             AND sp.igtf_amount > 0
+           GROUP BY sp.method`
+        )
+        .all(payload.shiftId)
+
+      // Merge IGTF en paymentsByMethod
+      const igtfMap = {}
+      for (const row of igtfByMethod) {
+        igtfMap[row.method] = row.total_igtf
+      }
+      for (const pm of paymentsByMethod) {
+        pm.total_igtf = igtfMap[pm.method] || 0
+      }
+
+      // Breakdown de IVA por tipo
+      const ivaBreakdown = db
+        .prepare(
+          `SELECT
+             p.tax_type,
+             ROUND(COALESCE(SUM(si.total_usd), 0), 2) AS base,
+             ROUND(COALESCE(SUM(si.total_usd *
+               CASE p.tax_type
+                 WHEN 'G' THEN 0.16
+                 WHEN 'R' THEN 0.08
+                 WHEN 'A' THEN 0.31
+                 ELSE 0
+               END), 0), 2) AS monto
+           FROM sale_items si
+           JOIN products p ON p.id = si.product_id
+           JOIN sales s ON s.id = si.sale_id
+           WHERE s.shift_id = ? AND s.status = 'completed'
+           GROUP BY p.tax_type`
+        )
+        .all(payload.shiftId)
+
+      // IGTF total
+      const igtfTotal = db
+        .prepare(
+          `SELECT ROUND(COALESCE(SUM(sp.igtf_amount), 0), 2) AS total
+           FROM sale_payments sp
+           JOIN sales s ON s.id = sp.sale_id
+           WHERE s.shift_id = ? AND s.status = 'completed'`
+        )
+        .get(payload.shiftId)
+
+      return {
+        success: true,
+        data: {
+          shift,
+          totalSalesUsd: totals.total_sales_usd,
+          totalSalesVes: totals.total_sales_ves,
+          totalTransactions: totals.total_transactions,
+          paymentsByMethod,
+          ivaBreakdown,
+          igtfTotal: igtfTotal.total
+        }
+      }
+    } catch (error) {
+      console.error('[shifts:get-history-summary] Error:', error)
       return { success: false, error: error.message }
     }
   })

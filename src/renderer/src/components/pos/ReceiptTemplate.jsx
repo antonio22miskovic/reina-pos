@@ -212,6 +212,17 @@ export default function ReceiptTemplate({ sale, items = [], payments = [], busin
         </div>
       ))}
 
+      {/* ── IGTF (si aplica) ── */}
+      {payments.some(p => p.igtf_amount > 0) && (
+        <div style={styles.divider} />
+      )}
+      {payments.filter(p => p.igtf_amount > 0).map((p, i) => (
+        <div key={`igtf-${i}`} style={{ ...styles.summaryRow, color: '#c00', fontSize: '11px' }}>
+          <span>IGTF (3%) s/{PAYMENT_LABELS[p.method] || p.method}</span>
+          <span>{fmtUsd(p.igtf_amount)}</span>
+        </div>
+      ))}
+
       {/* ── Crédito (si aplica) ── */}
       {sale.is_credit === 1 && sale.credit_amount_usd > 0 && (
         <>
