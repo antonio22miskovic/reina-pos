@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from './store/appStore'
+import { useThemeStore } from './store/themeStore'
 import SetupWizard from './components/SetupWizard'
 import LoginScreen from './components/LoginScreen'
 import Dashboard from './components/Dashboard'
@@ -8,6 +9,12 @@ import LicenseLockScreen from './components/auth/LicenseLockScreen'
 export default function App() {
   const view    = useAppStore((s) => s.view)
   const setView = useAppStore((s) => s.setView)
+  const theme = useThemeStore((s) => s.theme)
+
+  // Sincroniza el tema actual al <html> para que las variables CSS se activen
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+  }, [theme])
 
   // Estado de la licencia — null = verificando, objeto = resultado
   const [licenseStatus, setLicenseStatus] = useState(null)

@@ -1,6 +1,7 @@
 ﻿import PropTypes from 'prop-types'
 import { useState, useEffect, useRef } from 'react'
 import { useAppStore } from '../store/appStore'
+import { useThemeStore } from '../store/themeStore'
 import { formatRemainingTime, isTrialLicense, isExpiringSoon } from '../utils/licenseTime'
 
 /**
@@ -147,6 +148,8 @@ export default function Layout({ children }) {
   const logout      = useAppStore((s) => s.logout)
   const setCurrentUser = useAppStore((s) => s.setCurrentUser)
   const netStatus   = useNetworkStatus()
+  const theme = useThemeStore((s) => s.theme)
+  const cycleTheme = useThemeStore((s) => s.cycleTheme)
 
   // Dropdown de perfil
   const [showProfile, setShowProfile] = useState(false)
@@ -235,6 +238,19 @@ export default function Layout({ children }) {
             <span className={`text-sm font-mono font-medium ${rateColorClass}`}>{rateLabel}</span>
             {rateIsStale && <span className="text-amber-400 text-xs">&#9888;</span>}
           </div>
+
+          <div className="w-px h-5 bg-slate-700" />
+
+          {/* Selector de tema */}
+          <button
+            onClick={cycleTheme}
+            title={
+              theme === 'dark' ? 'Modo oscuro' : theme === 'light' ? 'Modo claro' : 'Modo sepia'
+            }
+            className="text-lg leading-none cursor-pointer transition-transform hover:scale-110"
+          >
+            {theme === 'dark' ? '🌙' : theme === 'light' ? '☀️' : '📜'}
+          </button>
 
           <div className="w-px h-5 bg-slate-700" />
 

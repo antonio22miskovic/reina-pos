@@ -1,6 +1,27 @@
 ﻿# NEXA POS
 
-## `fix(fiscal): reparación completa del módulo fiscal y centralización de tasas`
+## `feat(ui): sistema de temas oscuro/claro/sepia + creación masiva de categorías`
+
+### Cambios
+
+#### 1. 🎨 Sistema de temas (oscuro/claro/sepia)
+- **Nuevo store:** `src/renderer/src/store/themeStore.js` — zustand con persistencia a localStorage, ciclo dark→light→sepia
+- **Aplicación:** `App.jsx` sincroniza `data-theme` en `<html>` → Tailwind v4 adapta todos los componentes vía CSS variables
+- **Variables CSS:** Sobreescritura de `--color-slate-*` y `--color-white` en `main.css` para los 3 temas
+- **Toggle en header:** Botón 🌙/☀️/📜 en `Layout.jsx` (entre BCV y perfil) que cicla los temas
+- **Sin cambios en componentes:** Los ~150 componentes existentes se adaptan automáticamente
+
+#### 2. 📦 Creación masiva de categorías de inventario
+- **Nuevo handler IPC:** `inventory:bulk-create-categories` en `categoryHandlers.js` — transacción única para lotes de hasta 50 categorías
+- **Nuevo bridge:** `bulkCreateCategories` en `preload/index.js`
+- **"Cargar por defecto":** Botón que crea 9 categorías predefinidas (Alimentos, Electrónicos, Ropa, etc.) con 1 clic
+- **"Carga rápida":** Modal con textarea (1 nombre por línea) para creación en lote
+
+### Commits
+- `5b81cfb` — feat: bulk category creation with defaults + textarea batch modal
+- (commit actual) — feat(ui): sistema de temas oscuro/claro/sepia
+
+---
 
 ### Cambios
 

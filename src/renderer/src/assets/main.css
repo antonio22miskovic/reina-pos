@@ -1,9 +1,52 @@
 @import 'tailwindcss';
 
-/* Estilos base heredados del boilerplate, mantenidos para compatibilidad */
+/* ── Temas ────────────────────────────────────────────────────────────────
+   Se sobreescriben las variables CSS de Tailwind v4 para cambiar la paleta
+   visual sin tocar ningún componente. Los colores acento (indigo, red, etc.)
+   se mantienen igual en todos los temas para preservar contraste.
+   ──────────────────────────────────────────────────────────────────────── */
+
+/* Oscuro (por defecto) — valores nativos de Tailwind v4 */
+:root,
+[data-theme='dark'] {
+}
+
+/* Claro */
+[data-theme='light'] {
+  --color-slate-950: #f8fafc;
+  --color-slate-900: #f1f5f9;
+  --color-slate-800: #e2e8f0;
+  --color-slate-700: #cbd5e1;
+  --color-slate-600: #94a3b8;
+  --color-white:    #0f172a;
+  --color-slate-100: #1e293b;
+  --color-slate-50:  #334155;
+  --color-slate-400: #64748b;
+  --color-slate-500: #475569;
+  --color-slate-300: #64748b;
+  --color-slate-200: #475569;
+}
+
+/* Sepia */
+[data-theme='sepia'] {
+  --color-slate-950: #f5e6c8;
+  --color-slate-900: #f0e0c0;
+  --color-slate-800: #ebd9b6;
+  --color-slate-700: #d4c4a8;
+  --color-slate-600: #c4b498;
+  --color-white:    #3e2723;
+  --color-slate-100: #5d4037;
+  --color-slate-50:  #6d4c41;
+  --color-slate-400: #8d6e63;
+  --color-slate-500: #795548;
+  --color-slate-300: #a1887f;
+  --color-slate-200: #bcaaa4;
+}
+
+/* Estilos base — usan variables para adaptarse al tema activo */
 body {
-  background-color: #0f172a;
-  color: #f1f5f9;
+  background-color: var(--color-slate-950, #0f172a);
+  color: var(--color-slate-100, #f1f5f9);
   font-family:
     Inter,
     -apple-system,
