@@ -1,5 +1,26 @@
 ﻿# NEXA POS
 
+## `feat(ui): navegación minimalista con grupos e íconos + header reorganizado`
+
+### Cambios
+
+#### 1. 🧭 Navegación del Dashboard rediseñada
+- **4 grupos visuales** con separadores (•): POS, Inventario, Administración, Sistema
+- **Íconos agregados** a los 6 items que faltaban: 🔒 Cerrar Turno, 🕐 Turnos, 📁 Categorías, 🏷️ Productos, 🎯 Ofertas, 💱 Moneda/BCV
+- **Estilo minimalista:** botones sin borde, solo texto + ícono, active con fondo sutil (`bg-slate-700/50`)
+- **`NavButton` simplificado:** paddings reducidos, sin borde relleno, whitespace-nowrap para evitar saltos feos
+
+#### 2. 🎯 Header más ordenado
+- Elementos reorganizados: Tema → Licencia → Red → BCV → Perfil (orden lógico de izquierda a derecha)
+- Separadores consistentes (`w-px h-4 bg-slate-700`) entre grupos
+- `LicenseStatusIndicator` simplificado: de badge con borde a texto inline
+- BCV rate usa `text-xs` para uniformidad
+
+### Commits
+- `57fdfe4` — feat(ui): navegación minimalista con grupos e íconos + header reorganizado
+
+---
+
 ## `feat(ui): sistema de temas oscuro/claro/sepia + creación masiva de categorías`
 
 ### Cambios
@@ -19,9 +40,11 @@
 
 ### Commits
 - `5b81cfb` — feat: bulk category creation with defaults + textarea batch modal
-- (commit actual) — feat(ui): sistema de temas oscuro/claro/sepia
+- `ab43718` — feat(ui): sistema de temas oscuro/claro/sepia con toggle en header
 
 ---
+
+## `fix(fiscal): reparación completa del módulo fiscal y centralización de tasas`
 
 ### Cambios
 
@@ -59,7 +82,7 @@
 - Test actualizados: verifica que `CRYPTO` genera IGTF
 
 ### Commits
-- (commit actual) — fix(fiscal): repara módulo fiscal, centraliza tasas, agrega historial de turnos y corrige datos corruptos
+- `fd66be6` — fix(fiscal): repara modulo fiscal, centraliza tasas, agrega historial de turnos
 
 ---
 

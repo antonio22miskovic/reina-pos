@@ -79,67 +79,64 @@ export default function Dashboard() {
 
   return (
     <Layout>
-      <nav className="flex gap-2 mb-4 border-b border-slate-700 pb-3 flex-wrap">
-        {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'home'} onClick={() => navigateTo('home')}>
-            📊 Inicio
-          </NavButton>
-        )}
+      <nav className="flex items-center gap-1 mb-4 border-b border-slate-700 pb-3 flex-wrap">
+        {/* ── Punto de Venta ── */}
         <NavButton active={section === 'pos'} onClick={() => navigateTo('pos')}>
           🛒 Terminal POS
         </NavButton>
         <NavButton active={section === 'shift'} onClick={() => navigateTo('shift')}>
-          Cerrar Turno
+          🔒 Cerrar Turno
         </NavButton>
         {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'currency'} onClick={() => navigateTo('currency')}>
-            Moneda / BCV
-          </NavButton>
-        )}
-        {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'fiscal'} onClick={() => navigateTo('fiscal')}>
-            📊 Fiscal
-          </NavButton>
-        )}
-        {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'inventory'} onClick={() => navigateTo('inventory')}>
-            Categorias
-          </NavButton>
-        )}
-        {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'products'} onClick={() => navigateTo('products')}>
-            Productos
-          </NavButton>
-        )}
-        {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'offers'} onClick={() => navigateTo('offers')}>
-            Ofertas
-          </NavButton>
-        )}
-        {currentUser?.role === 'admin' && (
           <NavButton active={section === 'shift-history'} onClick={() => navigateTo('shift-history')}>
-            Turnos
+            🕐 Turnos
           </NavButton>
         )}
+
         {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'history'} onClick={() => navigateTo('history')}>
-            📋 Ventas
-          </NavButton>
-        )}
-        {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'customers'} onClick={() => navigateTo('customers')}>
-            👥 Clientes
-          </NavButton>
-        )}
-        {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'settings'} onClick={() => navigateTo('settings')}>
-            ⚙️ Hardware
-          </NavButton>
-        )}
-        {currentUser?.role === 'admin' && (
-          <NavButton active={section === 'users'} onClick={() => navigateTo('users')}>
-            👤 Usuarios
-          </NavButton>
+          <>
+            <span className="w-1 h-1 rounded-full bg-slate-600 mx-2 flex-shrink-0" />
+
+            {/* ── Inventario ── */}
+            <NavButton active={section === 'inventory'} onClick={() => navigateTo('inventory')}>
+              📁 Categorías
+            </NavButton>
+            <NavButton active={section === 'products'} onClick={() => navigateTo('products')}>
+              🏷️ Productos
+            </NavButton>
+            <NavButton active={section === 'offers'} onClick={() => navigateTo('offers')}>
+              🎯 Ofertas
+            </NavButton>
+
+            <span className="w-1 h-1 rounded-full bg-slate-600 mx-2 flex-shrink-0" />
+
+            {/* ── Administración ── */}
+            <NavButton active={section === 'home'} onClick={() => navigateTo('home')}>
+              📊 Inicio
+            </NavButton>
+            <NavButton active={section === 'currency'} onClick={() => navigateTo('currency')}>
+              💱 Moneda / BCV
+            </NavButton>
+            <NavButton active={section === 'history'} onClick={() => navigateTo('history')}>
+              📋 Ventas
+            </NavButton>
+            <NavButton active={section === 'customers'} onClick={() => navigateTo('customers')}>
+              👥 Clientes
+            </NavButton>
+            <NavButton active={section === 'users'} onClick={() => navigateTo('users')}>
+              👤 Usuarios
+            </NavButton>
+
+            <span className="w-1 h-1 rounded-full bg-slate-600 mx-2 flex-shrink-0" />
+
+            {/* ── Sistema ── */}
+            <NavButton active={section === 'settings'} onClick={() => navigateTo('settings')}>
+              ⚙️ Hardware
+            </NavButton>
+            <NavButton active={section === 'fiscal'} onClick={() => navigateTo('fiscal')}>
+              🖥️ Fiscal
+            </NavButton>
+          </>
         )}
       </nav>
 
@@ -169,8 +166,10 @@ function NavButton({ active, onClick, children }) {
   return (
     <button
       onClick={onClick}
-      className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors
-        ${active ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
+      className={`px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors rounded-md
+        ${active
+          ? 'text-white bg-slate-700/50'
+          : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800/30'}`}
     >
       {children}
     </button>

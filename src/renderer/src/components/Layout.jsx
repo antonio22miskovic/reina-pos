@@ -104,15 +104,12 @@ function LicenseStatusIndicator() {
     return null // La pantalla de bloqueo se muestra antes
   }
 
-  // Licencia vitalicia: no mostrar nada o badge sutil
+  // Licencia vitalicia: badge sutil
   if (licenseStatus.lifetime) {
     return (
-      <div className="mt-auto pt-4 border-t border-slate-700">
-        <div className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-900/30 border border-emerald-800/50">
-          <span className="text-emerald-400 text-xs">&#9733;</span>
-          <span className="text-emerald-300 text-xs font-medium">Versión Pro</span>
-        </div>
-      </div>
+      <span className="text-emerald-400 text-xs font-medium whitespace-nowrap flex items-center gap-1">
+        <span>&#9733;</span> Pro
+      </span>
     )
   }
 
@@ -123,18 +120,14 @@ function LicenseStatusIndicator() {
   if (!remainingText) return null
 
   return (
-    <div className="mt-auto pt-4 border-t border-slate-700">
-      <div
-        className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ${
-          expiringSoon
-            ? 'bg-amber-900/30 border border-amber-800/50 text-amber-300'
-            : 'bg-indigo-900/30 border border-indigo-800/50 text-indigo-300'
-        }`}
-      >
-        <span>{expiringSoon ? '⚠️' : '⏱️'}</span>
-        <span>Prueba: {remainingText}</span>
-      </div>
-    </div>
+    <span
+      className={`text-xs font-medium whitespace-nowrap flex items-center gap-1 ${
+        expiringSoon ? 'text-amber-300' : 'text-indigo-300'
+      }`}
+    >
+      <span>{expiringSoon ? '⚠️' : '⏱️'}</span>
+      <span>Prueba: {remainingText}</span>
+    </span>
   )
 }
 
@@ -213,46 +206,46 @@ export default function Layout({ children }) {
 
   return (
     <div className="min-h-screen bg-slate-900 flex flex-col">
-      <header className="bg-slate-800 border-b border-slate-700 px-6 py-3 flex items-center justify-between">
-        <span className="text-white font-bold text-lg tracking-tight">Nexa POS</span>
+      <header className="bg-slate-800 border-b border-slate-700 px-6 py-3 flex items-center justify-between gap-4">
+        <span className="text-white font-bold text-lg tracking-tight flex-shrink-0">Nexa POS</span>
 
-        <div className="flex items-center gap-5">
-          {/* Indicador de licencia (trial/pro) */}
-          <LicenseStatusIndicator />
-
-          {/* Indicador de red P2P */}
-          {netStatus && (
-            <>
-              <div className="w-px h-5 bg-slate-700" />
-              <NetworkIndicator status={netStatus} />
-            </>
-          )}
-
-          {/* Indicador de tasa BCV con tooltip de estado */}
-          <div title={rateTooltip} className="flex items-center gap-1.5 cursor-default">
-            <span
-              className={`w-2 h-2 rounded-full ${
-                rateIsAbsent ? 'bg-slate-500' : rateIsStale ? 'bg-amber-400' : 'bg-emerald-400'
-              }`}
-            />
-            <span className={`text-sm font-mono font-medium ${rateColorClass}`}>{rateLabel}</span>
-            {rateIsStale && <span className="text-amber-400 text-xs">&#9888;</span>}
-          </div>
-
-          <div className="w-px h-5 bg-slate-700" />
-
+        <div className="flex items-center gap-3 min-w-0">
           {/* Selector de tema */}
           <button
             onClick={cycleTheme}
             title={
               theme === 'dark' ? 'Modo oscuro' : theme === 'light' ? 'Modo claro' : 'Modo sepia'
             }
-            className="text-lg leading-none cursor-pointer transition-transform hover:scale-110"
+            className="text-lg leading-none cursor-pointer transition-transform hover:scale-110 flex-shrink-0"
           >
             {theme === 'dark' ? '🌙' : theme === 'light' ? '☀️' : '📜'}
           </button>
 
-          <div className="w-px h-5 bg-slate-700" />
+          <span className="w-px h-4 bg-slate-700 flex-shrink-0" />
+
+          {/* Indicador de licencia (trial/pro) */}
+          <LicenseStatusIndicator />
+
+          {/* Indicador de red P2P */}
+          {netStatus && (
+            <>
+              <span className="w-px h-4 bg-slate-700 flex-shrink-0" />
+              <NetworkIndicator status={netStatus} />
+            </>
+          )}
+
+          {/* Indicador de tasa BCV con tooltip de estado */}
+          <div title={rateTooltip} className="flex items-center gap-1.5 cursor-default flex-shrink-0">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                rateIsAbsent ? 'bg-slate-500' : rateIsStale ? 'bg-amber-400' : 'bg-emerald-400'
+              }`}
+            />
+            <span className={`text-xs font-mono font-medium ${rateColorClass}`}>{rateLabel}</span>
+            {rateIsStale && <span className="text-amber-400 text-xs">&#9888;</span>}
+          </div>
+
+          <span className="w-px h-4 bg-slate-700 flex-shrink-0" />
 
           {/* Perfil de usuario — dropdown */}
           <div ref={profileRef} className="relative">
