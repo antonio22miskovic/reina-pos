@@ -99,6 +99,12 @@ const api = {
    */
   deleteCategory: (payload) => ipcRenderer.invoke('inventory:delete-category', payload),
 
+  /**
+   * Crea múltiples categorías raíz en una sola transacción.
+   * @param {{ categories: Array<{ name, description?, color?, icon? }> }} payload
+   */
+  bulkCreateCategories: (payload) => ipcRenderer.invoke('inventory:bulk-create-categories', payload),
+
   // ── Tarea 5B: Productos ──────────────────────────────────────────────────
 
   /**

@@ -286,6 +286,69 @@ export function registerCategoryHandlers() {
   })
 
   // -------------------------------------------------------------------------
+  // inventory:bulk-create-categories
+  // Crea múltiples categorías raíz en una sola transacción.
+  // Acepta { categories: [{ name, description?, color?, icon? }] }.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('inventory:bulk-create-categories', (_event, payload) => {
+    if (!payload || !Array.isArray(payload.categories) || payload.categories.length === 0) {
+      return { success: false, error: 'Debe proporcionar al menos una categoría.' }
+    }
+
+    if (payload.categories.length > 50) {
+      return { success: false, error: 'Máximo 50 categorías por operación.' }
+    }
+
+    try {
+      const db = databaseManager.getDb()
+
+      // Validar todos los nombres antes de insertar
+      for (const cat of payload.categories) {
+        if (typeof cat.name !== 'string' || cat.name.trim().length === 0) {
+          return { success: false, error: 'Todas las categorías deben tener un nombre.' }
+        }
+        if (cat.name.trim().length > 100) {
+          return {
+            success: false,
+            error: `El nombre "${cat.name.trim().slice(0, 30)}…" supera los 100 caracteres.`
+          }
+        }
+      }
+
+      const now = new Date().toISOString()
+      const created = []
+
+      const insert = db.transaction(() => {
+        const stmt = db.prepare(`
+          INSERT INTO categories (id, name, description, parent_id, color, icon, updated_at)
+          VALUES (@id, @name, @description, @parent_id, @color, @icon, @updated_at)
+        `)
+
+        for (const cat of payload.categories) {
+          const id = uuidv4()
+          stmt.run({
+            id,
+            name: cat.name.trim(),
+            description: cat.description?.trim() ?? null,
+            parent_id: null,
+            color: cat.color ?? '#6366f1',
+            icon: cat.icon ?? '📦',
+            updated_at: now
+          })
+          created.push({ id, name: cat.name.trim() })
+        }
+      })
+
+      insert()
+
+      return { success: true, data: created }
+    } catch (error) {
+      console.error('[inventory:bulk-create-categories] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
   // inventory:delete-category
   // Elimina una categoría solo si no tiene subcategorías ni productos.
   // -------------------------------------------------------------------------

@@ -19,6 +19,18 @@ const PRESET_ICONS = ['📦', '🛒', '🍎', '🥩', '🧴', '👕', '💊', '�
 
 const EMPTY_FORM = { name: '', description: '', parent_id: '', color: '#6366f1', icon: '📦' }
 
+const DEFAULT_CATEGORIES = [
+  'Alimentos y Bebidas',
+  'Electrónicos',
+  'Ropa y Accesorios',
+  'Salud y Belleza',
+  'Hogar',
+  'Deportes',
+  'Juguetes y Ocio',
+  'Servicios',
+  'Otros'
+]
+
 // ─── Nodo del árbol ───────────────────────────────────────────────────────────
 
 function CategoryNode({ category, depth, onEdit, onDelete, onAddChild }) {
@@ -309,6 +321,11 @@ export default function CategoryManager() {
   const [error, setError] = useState(null)
   const [successMsg, setSuccessMsg] = useState(null)
   const [deleteError, setDeleteError] = useState(null)
+  const [showBulkModal, setShowBulkModal] = useState(false)
+  const [bulkText, setBulkText] = useState('')
+  const [bulkSubmitting, setBulkSubmitting] = useState(false)
+  const [bulkError, setBulkError] = useState(null)
+  const [bulkSuccess, setBulkSuccess] = useState(null)
 
   const loadCategories = useCallback(
     async (page = 1, search = activeSearch, size = pageSize) => {
@@ -454,6 +471,56 @@ export default function CategoryManager() {
     }
   }
 
+  function handleOpenBulk() {
+    setBulkText('')
+    setBulkError(null)
+    setBulkSuccess(null)
+    setShowBulkModal(true)
+  }
+
+  async function handleLoadDefaults() {
+    setError(null)
+    setSuccessMsg(null)
+    setDeleteError(null)
+    const categories = DEFAULT_CATEGORIES.map((name) => ({ name }))
+    const res = await window.api.bulkCreateCategories({ categories })
+    if (res.success) {
+      setSuccessMsg(`${res.data.length} categorías creadas.`)
+      await loadCategories()
+    } else {
+      setError(res.error ?? 'Error al cargar categorías por defecto.')
+    }
+  }
+
+  async function handleBulkSubmit(e) {
+    e.preventDefault()
+    setBulkError(null)
+    setBulkSuccess(null)
+
+    const lines = bulkText
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0)
+
+    if (lines.length === 0) {
+      setBulkError('Ingrese al menos un nombre de categoría.')
+      return
+    }
+
+    setBulkSubmitting(true)
+    const categories = lines.map((name) => ({ name }))
+    const res = await window.api.bulkCreateCategories({ categories })
+    setBulkSubmitting(false)
+
+    if (res.success) {
+      setBulkSuccess(`${res.data.length} categorías creadas.`)
+      setBulkText('')
+      await loadCategories()
+    } else {
+      setBulkError(res.error ?? 'Error al crear categorías.')
+    }
+  }
+
   const hasActiveFilters = activeSearch !== ''
 
   return (
@@ -466,13 +533,29 @@ export default function CategoryManager() {
             Jerarquía: Categoría › Subcategoría › Sección (máx. 3 niveles)
           </p>
         </div>
-        <button
-          onClick={handleNewRoot}
-          className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white
-            text-sm font-semibold transition-colors flex items-center gap-2"
-        >
-          <span className="text-lg leading-none">+</span> Nueva Categoría
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleLoadDefaults}
+            className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white
+              text-sm font-semibold transition-colors"
+          >
+            Cargar por defecto
+          </button>
+          <button
+            onClick={handleOpenBulk}
+            className="px-4 py-2 rounded-lg bg-slate-600 hover:bg-slate-500 text-white
+              text-sm font-semibold transition-colors"
+          >
+            Carga rápida
+          </button>
+          <button
+            onClick={handleNewRoot}
+            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white
+              text-sm font-semibold transition-colors flex items-center gap-2"
+          >
+            <span className="text-lg leading-none">+</span> Nueva Categoría
+          </button>
+        </div>
       </div>
 
       {/* Error de borrado */}
@@ -588,6 +671,57 @@ export default function CategoryManager() {
           </div>
         )}
       </div>
+
+      {/* Modal de carga rápida */}
+      {showBulkModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+          <div className="bg-slate-800 border border-slate-700 rounded-xl p-6 w-full max-w-lg mx-4 shadow-2xl">
+            <h3 className="text-lg font-semibold text-white mb-1">Carga rápida de categorías</h3>
+            <p className="text-xs text-slate-400 mb-4">
+              Escriba un nombre por línea. Se crearán como categorías raíz.
+            </p>
+
+            <form onSubmit={handleBulkSubmit}>
+              <textarea
+                value={bulkText}
+                onChange={(e) => setBulkText(e.target.value)}
+                placeholder={`Alimentos y Bebidas\nElectrónicos\nRopa y Accesorios\n...`}
+                rows={8}
+                className="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2
+                  text-white text-sm placeholder-slate-500 focus:outline-none
+                  focus:ring-2 focus:ring-indigo-500 transition-colors resize-none"
+              />
+
+              {bulkError && (
+                <p className="mt-2 text-sm text-red-400">{bulkError}</p>
+              )}
+              {bulkSuccess && (
+                <p className="mt-2 text-sm text-emerald-400">{bulkSuccess}</p>
+              )}
+
+              <div className="flex justify-end gap-2 mt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowBulkModal(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-600 text-slate-300
+                    text-sm hover:bg-slate-700 transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={bulkSubmitting}
+                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500
+                    text-white text-sm font-semibold transition-colors
+                    disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {bulkSubmitting ? 'Creando…' : 'Crear categorías'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
