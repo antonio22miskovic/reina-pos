@@ -241,7 +241,7 @@ export default function PaymentModal({
   // ── Vista de pago (pre-venta) ─────────────────────────────────────────────
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg flex flex-col shadow-2xl">
+      <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg flex flex-col shadow-2xl max-h-[90vh]">
 
         {/* Header: totales a cobrar */}
         <div className="bg-slate-800/80 rounded-t-2xl px-6 py-5 border-b border-slate-700">
