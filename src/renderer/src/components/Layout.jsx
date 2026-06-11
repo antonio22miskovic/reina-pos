@@ -326,7 +326,7 @@ export default function Layout({ children, currentSection }) {
         </div>
       </header>
 
-      <main className="flex-1 p-6 flex flex-col min-h-0 overflow-y-auto">{children}</main>
+      <main className="flex-1 px-6 py-4 flex flex-col min-h-0 overflow-y-auto">{children}</main>
     </div>
   )
 }
