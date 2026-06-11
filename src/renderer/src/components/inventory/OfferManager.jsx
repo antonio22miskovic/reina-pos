@@ -198,7 +198,7 @@ export default function OfferManager() {
   }
 
   return (
-    <div className="flex h-full gap-4 min-h-0">
+    <div className="flex flex-1 min-h-0 gap-4">
       {/* Panel izquierdo: selección de producto */}
       <div className="w-1/2 flex flex-col min-h-0">
         <h3 className="text-white font-semibold mb-3">Seleccionar Producto</h3>

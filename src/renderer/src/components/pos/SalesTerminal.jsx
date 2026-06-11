@@ -355,9 +355,9 @@ export default function SalesTerminal() {
   }
 
   return (
-    <div className="flex flex-col lg:flex-row h-full gap-4 min-h-0">
+    <div className="flex flex-col lg:flex-row flex-1 min-h-0 gap-4">
       {/* ── Panel izquierdo: buscador, resultados y preview de producto ── */}
-      <div className="flex flex-col gap-3 w-full lg:w-1/2 min-h-0">
+      <div className="flex flex-col flex-1 gap-3 w-full lg:w-1/2 min-h-0">
         {/* Buscador */}
         <div className="relative">
           <input
@@ -463,7 +463,7 @@ export default function SalesTerminal() {
       </div>
 
       {/* ── Panel derecho: carrito y totales ── */}
-      <div className="flex flex-col w-full lg:w-1/2 min-h-0">
+      <div className="flex flex-col flex-1 w-full lg:w-1/2 min-h-0">
         {/* Identificación de cliente */}
         <CustomerHeader />
         <div className="flex items-center justify-between mb-3">
