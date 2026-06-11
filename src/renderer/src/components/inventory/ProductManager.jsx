@@ -432,7 +432,7 @@ export default function ProductManager() {
         </div>
       </form>
 
-      <div className={`grid gap-4 ${showForm ? "grid-cols-1 xl:grid-cols-2" : "grid-cols-1"}`}>
+      <div className={`grid gap-4 ${showForm ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1"}`}>
         <div className="bg-slate-800/50 border border-slate-700 rounded-xl overflow-hidden">
           {products.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 gap-3"><span className="text-4xl">📦</span><p className="text-slate-500 text-sm">{hasActiveFilters ? "Sin resultados para los filtros aplicados." : "Sin productos aun."}</p>{!hasActiveFilters && <button onClick={handleNew} className="text-indigo-400 hover:text-indigo-300 text-sm underline">Crear el primero</button>}</div>

@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useAppStore } from '../store/appStore'
 import { useThemeStore } from '../store/themeStore'
 import { formatRemainingTime, isTrialLicense, isExpiringSoon } from '../utils/licenseTime'
+import Sidebar from './Sidebar'
 
 /**
  * Hook que carga y mantiene actualizado el estado de la red P2P.
@@ -135,7 +136,7 @@ function LicenseStatusIndicator() {
  * Layout principal de la aplicación autenticada.
  * Muestra la barra de navegación superior con indicador BCV, red P2P y usuario activo.
  */
-export default function Layout({ children }) {
+export default function Layout({ children, currentSection }) {
   const currentUser = useAppStore((s) => s.currentUser)
   const currentRate = useAppStore((s) => s.currentRate)
   const logout      = useAppStore((s) => s.logout)
@@ -143,6 +144,9 @@ export default function Layout({ children }) {
   const netStatus   = useNetworkStatus()
   const theme = useThemeStore((s) => s.theme)
   const cycleTheme = useThemeStore((s) => s.cycleTheme)
+
+  // Sidebar
+  const [sidebarOpen, setSidebarOpen] = useState(false)
 
   // Dropdown de perfil
   const [showProfile, setShowProfile] = useState(false)
@@ -206,10 +210,21 @@ export default function Layout({ children }) {
 
   return (
     <div className="min-h-screen bg-slate-900 flex flex-col">
-      <header className="bg-slate-800 border-b border-slate-700 px-6 py-3 flex items-center justify-between gap-4">
-        <span className="text-white font-bold text-lg tracking-tight flex-shrink-0">Nexa POS</span>
+      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} section={currentSection} />
 
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="bg-slate-800 border-b border-slate-700 px-6 py-3 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setSidebarOpen(true)}
+            className="text-slate-400 hover:text-white text-lg leading-none cursor-pointer transition-colors"
+            title="Abrir menú"
+          >
+            ☰
+          </button>
+          <span className="text-white font-bold text-lg tracking-tight flex-shrink-0">Nexa POS</span>
+        </div>
+
+        <div className="flex items-center gap-3 min-w-0 flex-wrap justify-end">
           {/* Selector de tema */}
           <button
             onClick={cycleTheme}
@@ -317,5 +332,6 @@ export default function Layout({ children }) {
 }
 
 Layout.propTypes = {
-  children: PropTypes.node.isRequired
+  children: PropTypes.node.isRequired,
+  currentSection: PropTypes.string
 }

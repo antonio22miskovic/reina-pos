@@ -15,7 +15,7 @@ export default function SettingsView() {
   const [activeTab, setActiveTab] = useState('business')
 
   return (
-    <div className="max-w-2xl mx-auto flex flex-col gap-6">
+    <div className="max-w-4xl mx-auto flex flex-col gap-6">
       <div>
         <h2 className="text-xl font-bold text-white">Configuración del Sistema</h2>
         <p className="text-slate-400 text-sm mt-1">Hardware y sincronización en la nube.</p>
