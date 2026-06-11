@@ -85,16 +85,48 @@ export default function Dashboard() {
         </div>
       )}
       {section === 'shift' && <ShiftSummary />}
-      {section === 'shift-history' && <ShiftHistory />}
+      {section === 'shift-history' && (
+        <div className="flex-1 min-h-0">
+          <ShiftHistory />
+        </div>
+      )}
       {section === 'currency' && <CurrencySettings />}
-      {section === 'fiscal' && <FiscalDashboard />}
-      {section === 'inventory' && <CategoryManager />}
-      {section === 'products' && <ProductManager />}
-      {section === 'offers' && <OfferManager />}
-      {section === 'history' && <SalesHistory />}
-      {section === 'customers' && <CustomerManagement />}
+      {section === 'fiscal' && (
+        <div className="flex-1 min-h-0">
+          <FiscalDashboard />
+        </div>
+      )}
+      {section === 'inventory' && (
+        <div className="flex-1 min-h-0">
+          <CategoryManager />
+        </div>
+      )}
+      {section === 'products' && (
+        <div className="flex-1 min-h-0">
+          <ProductManager />
+        </div>
+      )}
+      {section === 'offers' && (
+        <div className="flex-1 min-h-0">
+          <OfferManager />
+        </div>
+      )}
+      {section === 'history' && (
+        <div className="flex-1 min-h-0">
+          <SalesHistory />
+        </div>
+      )}
+      {section === 'customers' && (
+        <div className="flex-1 min-h-0">
+          <CustomerManagement />
+        </div>
+      )}
       {section === 'settings' && <SettingsView />}
-      {section === 'users' && currentUser?.role === 'admin' && <UserManagement />}
+      {section === 'users' && currentUser?.role === 'admin' && (
+        <div className="flex-1 min-h-0">
+          <UserManagement />
+        </div>
+      )}
     </Layout>
   )
 }
