@@ -57,7 +57,7 @@ function createWindow() {
 // Se ejecuta cuando Electron termina su inicializaciÃ³n y estÃ¡ listo para crear ventanas
 app.whenReady().then(() => {
   // Establece el identificador del modelo de aplicaciÃ³n para Windows
-  electronApp.setAppUserModelId('com.electron')
+  electronApp.setAppUserModelId('com.reinapos.app')
 
   // Habilita atajos de teclado por defecto segÃºn el entorno (F12 abre DevTools en dev).
   // F10 queda libre para el modal de consulta de precios del POS.

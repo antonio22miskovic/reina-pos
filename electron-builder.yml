@@ -1,4 +1,4 @@
-appId: com.electron.app
+appId: com.reinapos.app
 productName: reina-pos
 directories:
   buildResources: build
