@@ -1,15 +1,15 @@
 /**
- * Schema SQL completo de Nexa POS.
- * Cada sentencia usa CREATE TABLE IF NOT EXISTS para que la migración
- * sea idempotente y segura de ejecutar en cada arranque de la aplicación.
+ * Schema SQL completo de Reina POS.
+ * Cada sentencia usa CREATE TABLE IF NOT EXISTS para que la migraciÃ³n
+ * sea idempotente y segura de ejecutar en cada arranque de la aplicaciÃ³n.
  *
  * Tipos SQLite usados:
- *   TEXT    → strings, UUIDs, fechas ISO-8601, enums
- *   INTEGER → booleanos (0/1), conteos
- *   REAL    → valores monetarios y tasas de cambio
+ *   TEXT    â†’ strings, UUIDs, fechas ISO-8601, enums
+ *   INTEGER â†’ booleanos (0/1), conteos
+ *   REAL    â†’ valores monetarios y tasas de cambio
  */
 
-// --- Configuración del negocio y licencia ---
+// --- ConfiguraciÃ³n del negocio y licencia ---
 const CREATE_BUSINESS_SETTINGS = `
   CREATE TABLE IF NOT EXISTS business_settings (
     id                  TEXT PRIMARY KEY,
@@ -21,7 +21,7 @@ const CREATE_BUSINESS_SETTINGS = `
     max_nodes           INTEGER NOT NULL DEFAULT 1,
     enable_credit_system INTEGER NOT NULL DEFAULT 0 CHECK(enable_credit_system IN (0, 1)),
     enable_cloud_sync   INTEGER NOT NULL DEFAULT 0 CHECK(enable_cloud_sync IN (0, 1)),
-    last_clock_check    TEXT               -- Anti-rollback: última verificación de reloj (ISO 8601)
+    last_clock_check    TEXT               -- Anti-rollback: Ãºltima verificaciÃ³n de reloj (ISO 8601)
   );
 `
 
@@ -50,7 +50,7 @@ const CREATE_CASH_SHIFTS = `
   );
 `
 
-// --- Categorías jerárquicas de inventario (parent_id permite sub-categorías) ---
+// --- CategorÃ­as jerÃ¡rquicas de inventario (parent_id permite sub-categorÃ­as) ---
 const CREATE_CATEGORIES = `
   CREATE TABLE IF NOT EXISTS categories (
     id          TEXT PRIMARY KEY,
@@ -94,7 +94,7 @@ const CREATE_SALES = `
   );
 `
 
-// --- Ítems de cada venta ---
+// --- Ãtems de cada venta ---
 const CREATE_SALE_ITEMS = `
   CREATE TABLE IF NOT EXISTS sale_items (
     id          TEXT PRIMARY KEY,
@@ -121,7 +121,7 @@ const CREATE_SALE_PAYMENTS = `
   );
 `
 
-// --- Clientes (usan UUIDv5 basado en número de identificación para evitar duplicados offline) ---
+// --- Clientes (usan UUIDv5 basado en nÃºmero de identificaciÃ³n para evitar duplicados offline) ---
 const CREATE_CUSTOMERS = `
   CREATE TABLE IF NOT EXISTS customers (
     id                    TEXT PRIMARY KEY,
@@ -130,7 +130,7 @@ const CREATE_CUSTOMERS = `
   );
 `
 
-// --- Libro mayor de créditos (fiados) ---
+// --- Libro mayor de crÃ©ditos (fiados) ---
 const CREATE_CUSTOMER_LEDGER = `
   CREATE TABLE IF NOT EXISTS customer_ledger (
     id            TEXT PRIMARY KEY,
@@ -143,7 +143,7 @@ const CREATE_CUSTOMER_LEDGER = `
   );
 `
 
-// --- Histórico de tasas de cambio BCV (auditoría completa) ---
+// --- HistÃ³rico de tasas de cambio BCV (auditorÃ­a completa) ---
 const CREATE_EXCHANGE_RATES_HISTORY = `
   CREATE TABLE IF NOT EXISTS exchange_rates_history (
     id         TEXT PRIMARY KEY,
@@ -181,7 +181,7 @@ const CREATE_INVENTORY_MOVEMENTS = `
 `
 
 // --- Task 23: Ofertas programadas de productos ---
-// Permite definir descuentos con fecha de inicio y fin para campañas促销.
+// Permite definir descuentos con fecha de inicio y fin para campaÃ±asä¿ƒé”€.
 const CREATE_PRODUCT_OFFERS = `
   CREATE TABLE IF NOT EXISTS product_offers (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -207,7 +207,7 @@ const CREATE_VOID_LOG = `
 `
 
 /**
- * Lista ordenada de todas las sentencias de migración.
+ * Lista ordenada de todas las sentencias de migraciÃ³n.
  */
 export const MIGRATION_STATEMENTS = [
   CREATE_BUSINESS_SETTINGS,
@@ -229,7 +229,7 @@ export const MIGRATION_STATEMENTS = [
 
 /**
  * Nombres de todas las tablas del schema, usados en los tests para verificar
- * que la migración las creó correctamente.
+ * que la migraciÃ³n las creÃ³ correctamente.
  */
 export const ALL_TABLE_NAMES = [
   'business_settings',

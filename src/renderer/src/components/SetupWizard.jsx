@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { isValidVenezuelanRif, isValidPassword } from '../utils/validators'
 import { useAppStore } from '../store/appStore'
 
-// ─── Componente auxiliar: indicador de paso activo ───────────────────────────
+// â”€â”€â”€ Componente auxiliar: indicador de paso activo â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function StepIndicator({ current, total }) {
   return (
@@ -16,7 +16,7 @@ function StepIndicator({ current, total }) {
               ${i + 1 > current ? 'bg-slate-700 text-slate-400' : ''}
             `}
           >
-            {i + 1 < current ? '✓' : i + 1}
+            {i + 1 < current ? 'âœ“' : i + 1}
           </div>
           {i < total - 1 && (
             <div className={`w-12 h-0.5 ${i + 1 < current ? 'bg-indigo-500' : 'bg-slate-700'}`} />
@@ -27,20 +27,20 @@ function StepIndicator({ current, total }) {
   )
 }
 
-// ─── Componente auxiliar: campo de formulario con label y error ───────────────
+// â”€â”€â”€ Componente auxiliar: campo de formulario con label y error â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function Field({ label, error, children }) {
   return (
     <div className="flex flex-col gap-1">
       <label className="text-sm font-medium text-slate-300">{label}</label>
       {children}
-      {/* Mensaje de error con color rojo según las reglas de validación */}
+      {/* Mensaje de error con color rojo segÃºn las reglas de validaciÃ³n */}
       {error && <p className="text-xs text-red-400 mt-0.5">{error}</p>}
     </div>
   )
 }
 
-// ─── Step 1: Licencia ─────────────────────────────────────────────────────────
+// â”€â”€â”€ Step 1: Licencia â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function StepLicense({ data, onChange, errors }) {
   const [copied, setCopied] = useState(false)
@@ -67,17 +67,17 @@ function StepLicense({ data, onChange, errors }) {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h2 className="text-xl font-bold text-white mb-1">Activación de Licencia</h2>
+        <h2 className="text-xl font-bold text-white mb-1">ActivaciÃ³n de Licencia</h2>
         <p className="text-sm text-slate-400">
           Comparte tu Machine ID con el proveedor para obtener tu token de licencia.
         </p>
       </div>
 
-      {/* Machine ID — identificador único de hardware de esta máquina */}
+      {/* Machine ID â€” identificador Ãºnico de hardware de esta mÃ¡quina */}
       <div className="bg-slate-800 rounded-lg p-4 border border-slate-700">
         <div className="flex items-center justify-between mb-2">
           <p className="text-xs text-slate-400 uppercase tracking-wider font-semibold">
-            🖥️ Machine ID (Hardware Lock)
+            ðŸ–¥ï¸ Machine ID (Hardware Lock)
           </p>
           <button
             type="button"
@@ -87,23 +87,23 @@ function StepLicense({ data, onChange, errors }) {
                 ? 'bg-emerald-700/50 text-emerald-300 border border-emerald-700/50'
                 : 'bg-slate-700 text-slate-300 hover:bg-slate-600 border border-slate-600'}`}
           >
-            {copied ? '✓ Copiado' : '📋 Copiar'}
+            {copied ? 'âœ“ Copiado' : 'ðŸ“‹ Copiar'}
           </button>
         </div>
         <p className="text-xs font-mono text-indigo-300 break-all leading-relaxed">
           {data.hardwareId || 'Cargando...'}
         </p>
         <p className="text-xs text-slate-600 mt-2">
-          Este ID es único para este equipo. La licencia solo funcionará en esta máquina.
+          Este ID es Ãºnico para este equipo. La licencia solo funcionarÃ¡ en esta mÃ¡quina.
         </p>
       </div>
 
-      {/* Token de licencia RSA — generado por el desarrollador con license-gen.js */}
+      {/* Token de licencia RSA â€” generado por el desarrollador con license-gen.js */}
       <Field label="Token de Licencia RSA" error={errors.licenseKey}>
         <textarea
           value={data.licenseKey}
           onChange={(e) => onChange('licenseKey', e.target.value)}
-          placeholder="Pega aquí el token JWT generado por el proveedor..."
+          placeholder="Pega aquÃ­ el token JWT generado por el proveedor..."
           rows={4}
           className={`bg-slate-800 border rounded-lg px-4 py-2.5 text-white placeholder-slate-500
             focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors
@@ -118,14 +118,14 @@ function StepLicense({ data, onChange, errors }) {
   )
 }
 
-// ─── Step 2: Datos del negocio ────────────────────────────────────────────────
+// â”€â”€â”€ Step 2: Datos del negocio â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function StepBusiness({ data, onChange, errors }) {
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h2 className="text-xl font-bold text-white mb-1">Datos del Negocio</h2>
-        <p className="text-sm text-slate-400">Configura la información de tu empresa.</p>
+        <p className="text-sm text-slate-400">Configura la informaciÃ³n de tu empresa.</p>
       </div>
 
       <Field label="Nombre del Negocio" error={errors.businessName}>
@@ -156,11 +156,11 @@ function StepBusiness({ data, onChange, errors }) {
         )}
       </Field>
 
-      {/* Toggle para el sistema de créditos (fiados) */}
+      {/* Toggle para el sistema de crÃ©ditos (fiados) */}
       <div className="flex items-center justify-between bg-slate-800 border border-slate-700 rounded-lg px-4 py-3">
         <div>
-          <p className="text-sm font-medium text-white">Sistema de Créditos (Fiados)</p>
-          <p className="text-xs text-slate-400">Permite registrar ventas a crédito por cliente</p>
+          <p className="text-sm font-medium text-white">Sistema de CrÃ©ditos (Fiados)</p>
+          <p className="text-xs text-slate-400">Permite registrar ventas a crÃ©dito por cliente</p>
         </div>
         <button
           type="button"
@@ -180,7 +180,7 @@ function StepBusiness({ data, onChange, errors }) {
   )
 }
 
-// ─── Step 3: Cuenta administrador ────────────────────────────────────────────
+// â”€â”€â”€ Step 3: Cuenta administrador â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function StepAdmin({ data, onChange, errors }) {
   return (
@@ -205,12 +205,12 @@ function StepAdmin({ data, onChange, errors }) {
         />
       </Field>
 
-      <Field label="Contraseña" error={errors.password}>
+      <Field label="ContraseÃ±a" error={errors.password}>
         <input
           type="password"
           value={data.password}
           onChange={(e) => onChange('password', e.target.value)}
-          placeholder="Mínimo 8 caracteres"
+          placeholder="MÃ­nimo 8 caracteres"
           autoComplete="new-password"
           className={`bg-slate-800 border rounded-lg px-4 py-2.5 text-white placeholder-slate-500
             focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors
@@ -218,12 +218,12 @@ function StepAdmin({ data, onChange, errors }) {
         />
       </Field>
 
-      <Field label="Confirmar Contraseña" error={errors.confirmPassword}>
+      <Field label="Confirmar ContraseÃ±a" error={errors.confirmPassword}>
         <input
           type="password"
           value={data.confirmPassword}
           onChange={(e) => onChange('confirmPassword', e.target.value)}
-          placeholder="Repite la contraseña"
+          placeholder="Repite la contraseÃ±a"
           autoComplete="new-password"
           className={`bg-slate-800 border rounded-lg px-4 py-2.5 text-white placeholder-slate-500
             focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors
@@ -234,7 +234,7 @@ function StepAdmin({ data, onChange, errors }) {
   )
 }
 
-// ─── Componente principal: SetupWizard ────────────────────────────────────────
+// â”€â”€â”€ Componente principal: SetupWizard â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 const TOTAL_STEPS = 3
 
@@ -274,7 +274,7 @@ export default function SetupWizard() {
     setErrors((e) => ({ ...e, [field]: undefined }))
   }
 
-  // Valida los campos del paso actual; retorna true si son válidos
+  // Valida los campos del paso actual; retorna true si son vÃ¡lidos
   function validateCurrentStep() {
     const newErrors = {}
 
@@ -285,16 +285,16 @@ export default function SetupWizard() {
     if (step === 2) {
       if (!form.businessName.trim()) newErrors.businessName = 'El nombre del negocio es requerido.'
       if (!isValidVenezuelanRif(form.rif))
-        newErrors.rif = 'Formato inválido. Ejemplo: J-12345678-0 o V-12345678.'
+        newErrors.rif = 'Formato invÃ¡lido. Ejemplo: J-12345678-0 o V-12345678.'
     }
 
     if (step === 3) {
       if (!form.username.trim() || form.username.trim().length < 3)
         newErrors.username = 'El usuario debe tener al menos 3 caracteres.'
       if (!isValidPassword(form.password))
-        newErrors.password = 'La contraseña debe tener al menos 8 caracteres.'
+        newErrors.password = 'La contraseÃ±a debe tener al menos 8 caracteres.'
       if (form.password !== form.confirmPassword)
-        newErrors.confirmPassword = 'Las contraseñas no coinciden.'
+        newErrors.confirmPassword = 'Las contraseÃ±as no coinciden.'
     }
 
     setErrors(newErrors)
@@ -310,18 +310,18 @@ export default function SetupWizard() {
     setErrors({})
   }
 
-  // Envía la configuración al proceso principal y redirige al login si es exitoso
+  // EnvÃ­a la configuraciÃ³n al proceso principal y redirige al login si es exitoso
   async function handleSubmit() {
     if (!validateCurrentStep()) return
 
     setIsSubmitting(true)
     setSubmitError(null)
 
-    // Verifica el token RSA antes de guardar la configuración
+    // Verifica el token RSA antes de guardar la configuraciÃ³n
     const licenseRes = await window.api.verifyAndSaveLicense({ token: form.licenseKey })
     if (!licenseRes.success) {
       setIsSubmitting(false)
-      setSubmitError(`Licencia inválida: ${licenseRes.error}`)
+      setSubmitError(`Licencia invÃ¡lida: ${licenseRes.error}`)
       return
     }
 
@@ -337,10 +337,10 @@ export default function SetupWizard() {
     setIsSubmitting(false)
 
     if (response.success) {
-      // Configuración guardada: redirige al login
+      // ConfiguraciÃ³n guardada: redirige al login
       setView('login')
     } else {
-      setSubmitError(response.error ?? 'Error desconocido al guardar la configuración.')
+      setSubmitError(response.error ?? 'Error desconocido al guardar la configuraciÃ³n.')
     }
   }
 
@@ -349,8 +349,8 @@ export default function SetupWizard() {
       <div className="w-full max-w-md">
         {/* Cabecera */}
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-white tracking-tight">Nexa POS</h1>
-          <p className="text-slate-400 mt-1 text-sm">Configuración inicial</p>
+          <h1 className="text-3xl font-bold text-white tracking-tight">Reina POS</h1>
+          <p className="text-slate-400 mt-1 text-sm">ConfiguraciÃ³n inicial</p>
         </div>
 
         {/* Tarjeta del wizard */}
@@ -362,14 +362,14 @@ export default function SetupWizard() {
           {step === 2 && <StepBusiness data={form} onChange={handleChange} errors={errors} />}
           {step === 3 && <StepAdmin data={form} onChange={handleChange} errors={errors} />}
 
-          {/* Error global de envío */}
+          {/* Error global de envÃ­o */}
           {submitError && (
             <div className="mt-4 p-3 bg-red-900/40 border border-red-700 rounded-lg">
               <p className="text-sm text-red-300">{submitError}</p>
             </div>
           )}
 
-          {/* Navegación entre pasos */}
+          {/* NavegaciÃ³n entre pasos */}
           <div className="flex justify-between mt-8 gap-3">
             {step > 1 ? (
               <button
@@ -378,7 +378,7 @@ export default function SetupWizard() {
                 className="flex-1 px-4 py-2.5 rounded-lg border border-slate-600 text-slate-300
                   hover:bg-slate-700 transition-colors text-sm font-medium"
               >
-                Atrás
+                AtrÃ¡s
               </button>
             ) : (
               <div className="flex-1" />
@@ -408,7 +408,7 @@ export default function SetupWizard() {
           </div>
         </div>
 
-        <p className="text-center text-xs text-slate-600 mt-4">Nexa POS v1.0.0</p>
+        <p className="text-center text-xs text-slate-600 mt-4">Reina POS v1.0.0</p>
       </div>
     </div>
   )

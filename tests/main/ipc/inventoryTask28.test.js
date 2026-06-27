@@ -6,15 +6,15 @@ import { mkdir, writeFile, unlink, access } from 'fs/promises'
 import { constants } from 'fs'
 
 /**
- * Tests para Task 28: Módulo de Identificación Visual y Ubicación de Depósito
+ * Tests para Task 28: MÃ³dulo de IdentificaciÃ³n Visual y UbicaciÃ³n de DepÃ³sito
  * Feature: task-28-visual-identification-warehouse
  * 
  * Tests requeridos:
  * - TEST-28-001: Verificar schema con nuevas columnas
  * - TEST-28-002: Verificar upload y procesamiento de imagen
- * - TEST-28-003: Verificar búsqueda por warehouse_location
- * - TEST-28-004: Verificar búsqueda por use_case
- * - TEST-28-005: Verificar fallback de imagen para ruta inválida
+ * - TEST-28-003: Verificar bÃºsqueda por warehouse_location
+ * - TEST-28-004: Verificar bÃºsqueda por use_case
+ * - TEST-28-005: Verificar fallback de imagen para ruta invÃ¡lida
  */
 
 let manager
@@ -23,10 +23,10 @@ let TEST_USER_ID
 let TEST_CATEGORY_ID
 
 // Directorio temporal para simular el directorio de datos de la app
-const mockAppPath = '/tmp/test-nexa-pos'
+const mockAppPath = '/tmp/test-reina-pos'
 
 beforeAll(async () => {
-  // Crear directorio temporal para imágenes
+  // Crear directorio temporal para imÃ¡genes
   try {
     await mkdir(join(mockAppPath, 'product-images'), { recursive: true })
   } catch (e) {
@@ -37,7 +37,7 @@ beforeAll(async () => {
   manager.connect(':memory:')
   db = manager.getDb()
 
-  // Inserta usuario y categoría de prueba
+  // Inserta usuario y categorÃ­a de prueba
   TEST_USER_ID = uuidv4()
   TEST_CATEGORY_ID = uuidv4()
 
@@ -51,7 +51,7 @@ beforeAll(async () => {
   db.prepare(
     `INSERT INTO categories (id, name, description, parent_id, color, icon, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(TEST_CATEGORY_ID, 'Test', null, null, '#6366f1', '📦', new Date().toISOString())
+  ).run(TEST_CATEGORY_ID, 'Test', null, null, '#6366f1', 'ðŸ“¦', new Date().toISOString())
 })
 
 afterAll(async () => {
@@ -69,9 +69,9 @@ beforeEach(() => {
   db.prepare('DELETE FROM products').run()
 })
 
-// ────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // TEST-28-001: Verificar que las 4 nuevas columnas existen en la tabla 'products'
-// ────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 describe('TEST-28-001: Schema de productos con nuevas columnas', () => {
   it('debe tener las columnas image_path, use_case, warehouse_location, search_tags', () => {
@@ -115,27 +115,27 @@ describe('TEST-28-001: Schema de productos con nuevas columnas', () => {
       'active',
       0,
       'product-images/test.webp',
-      'para repostería',
+      'para reposterÃ­a',
       'Pasillo 4',
       'chocolate, cobertura'
     )
 
     const product = db.prepare('SELECT * FROM products WHERE id = ?').get(id)
     expect(product.image_path).toBe('product-images/test.webp')
-    expect(product.use_case).toBe('para repostería')
+    expect(product.use_case).toBe('para reposterÃ­a')
     expect(product.warehouse_location).toBe('Pasillo 4')
     expect(product.search_tags).toBe('chocolate, cobertura')
   })
 })
 
-// ────────────────────────────────────────────────────────────────────────
-// TEST-28-002: Simular la subida de una imagen y comprobar que el archivo se guardó físicamente
-// ────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// TEST-28-002: Simular la subida de una imagen y comprobar que el archivo se guardÃ³ fÃ­sicamente
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-describe('TEST-28-002: Subida y procesamiento de imágenes', () => {
+describe('TEST-28-002: Subida y procesamiento de imÃ¡genes', () => {
   const testProductId = 'test-product-image'
   
-  // Imagen base64 mínima válida (1x1 píxel blanco PNG)
+  // Imagen base64 mÃ­nima vÃ¡lida (1x1 pÃ­xel blanco PNG)
   const testImageBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
   afterEach(async () => {
@@ -151,18 +151,18 @@ describe('TEST-28-002: Subida y procesamiento de imágenes', () => {
     // Simular el procesamiento de imagen como lo hace el handler
     const imageBuffer = Buffer.from(testImageBase64, 'base64')
     
-    // Importar sharp dinámicamente
+    // Importar sharp dinÃ¡micamente
     let sharp
     try {
       sharp = require('sharp')
     } catch (e) {
-      // Si sharp no está disponible, usar la imagen original
+      // Si sharp no estÃ¡ disponible, usar la imagen original
       sharp = null
     }
 
     let processedBuffer
     if (sharp) {
-      // Redimensionar a máximo 1200px y comprimir a 80%
+      // Redimensionar a mÃ¡ximo 1200px y comprimir a 80%
       const maxDimension = 1200
       let pipeline = sharp(imageBuffer)
       const metadata = await pipeline.metadata()
@@ -192,8 +192,8 @@ describe('TEST-28-002: Subida y procesamiento de imágenes', () => {
     expect(exists).toBe(true)
   })
 
-  it('el nombre del archivo debe seguir el patrón [uuid].[formato]', () => {
-    // Verificar que el patrón de nombres funciona correctamente
+  it('el nombre del archivo debe seguir el patrÃ³n [uuid].[formato]', () => {
+    // Verificar que el patrÃ³n de nombres funciona correctamente
     const productId = '550e8400-e29b-41d4-a716-446655440000'
     const extension = 'webp'
     const expectedFileName = `${productId}.${extension}`
@@ -202,13 +202,13 @@ describe('TEST-28-002: Subida y procesamiento de imágenes', () => {
   })
 })
 
-// ──────────────────────���─────────────────────────────────────────────────
-// TEST-28-003: Crear un producto de prueba con ubicación "Pasillo 4" y verificar que al buscar "Pasillo" retorna el producto
-// ────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ï¿½ï¿½ï¿½â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// TEST-28-003: Crear un producto de prueba con ubicaciÃ³n "Pasillo 4" y verificar que al buscar "Pasillo" retorna el producto
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-describe('TEST-28-003: Búsqueda por warehouse_location', () => {
+describe('TEST-28-003: BÃºsqueda por warehouse_location', () => {
   it('buscar "Pasillo" debe encontrar producto con warehouse_location="Pasillo 4"', () => {
-    // Insertar producto de prueba con ubicación
+    // Insertar producto de prueba con ubicaciÃ³n
     const productId = uuidv4()
     db.prepare(
       `INSERT INTO products (id, category_id, name, unit_type, price_usd, stock, min_stock, status, is_combo, warehouse_location)
@@ -216,7 +216,7 @@ describe('TEST-28-003: Búsqueda por warehouse_location', () => {
     ).run(
       productId,
       TEST_CATEGORY_ID,
-      'Producto Test Ubicación',
+      'Producto Test UbicaciÃ³n',
       'unit',
       10.0,
       100,
@@ -226,7 +226,7 @@ describe('TEST-28-003: Búsqueda por warehouse_location', () => {
       'Pasillo 4'
     )
 
-    // Simular búsqueda fuzzy como lo hace sales:search-products
+    // Simular bÃºsqueda fuzzy como lo hace sales:search-products
     const term = '%Pasillo%'
     const products = db.prepare(
       `SELECT id, name, warehouse_location FROM products 
@@ -239,7 +239,7 @@ describe('TEST-28-003: Búsqueda por warehouse_location', () => {
     expect(products.some(p => p.warehouse_location === 'Pasillo 4')).toBe(true)
   })
 
-  it('búsqueda fuzzy debe encontrar producto con ubicación parcial', () => {
+  it('bÃºsqueda fuzzy debe encontrar producto con ubicaciÃ³n parcial', () => {
     // Insertar producto de prueba
     const productId = uuidv4()
     db.prepare(
@@ -248,7 +248,7 @@ describe('TEST-28-003: Búsqueda por warehouse_location', () => {
     ).run(
       productId,
       TEST_CATEGORY_ID,
-      'Producto Test Ubicación 2',
+      'Producto Test UbicaciÃ³n 2',
       'unit',
       15.0,
       50,
@@ -258,7 +258,7 @@ describe('TEST-28-003: Búsqueda por warehouse_location', () => {
       'Pasillo 4'
     )
 
-    // Buscar por número parcial
+    // Buscar por nÃºmero parcial
     const term = '%4%'
     const products = db.prepare(
       `SELECT id, name, warehouse_location FROM products 
@@ -272,12 +272,12 @@ describe('TEST-28-003: Búsqueda por warehouse_location', () => {
   })
 })
 
-// ────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // TEST-28-004: Verificar que si se busca una palabra contenida en 'use_case', el producto aparezca en los resultados
-// ────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-describe('TEST-28-004: Búsqueda por use_case', () => {
-  it('buscar "repostería" debe encontrar producto con use_case="para repostería"', () => {
+describe('TEST-28-004: BÃºsqueda por use_case', () => {
+  it('buscar "reposterÃ­a" debe encontrar producto con use_case="para reposterÃ­a"', () => {
     // Insertar producto de prueba con caso de uso
     const productId = uuidv4()
     db.prepare(
@@ -293,11 +293,11 @@ describe('TEST-28-004: Búsqueda por use_case', () => {
       5,
       'active',
       0,
-      'para repostería'
+      'para reposterÃ­a'
     )
 
-    // Simular búsqueda fuzzy como lo hace sales:search-products
-    const term = '%repostería%'
+    // Simular bÃºsqueda fuzzy como lo hace sales:search-products
+    const term = '%reposterÃ­a%'
     const products = db.prepare(
       `SELECT id, name, use_case FROM products 
        WHERE status = 'active' AND (name LIKE ? COLLATE NOCASE OR use_case LIKE ? COLLATE NOCASE)
@@ -306,10 +306,10 @@ describe('TEST-28-004: Búsqueda por use_case', () => {
     ).all(term, term)
 
     expect(products.length).toBeGreaterThan(0)
-    expect(products.some(p => p.use_case === 'para repostería')).toBe(true)
+    expect(products.some(p => p.use_case === 'para reposterÃ­a')).toBe(true)
   })
 
-  it('búsqueda por caso de uso parcial debe funcionar', () => {
+  it('bÃºsqueda por caso de uso parcial debe funcionar', () => {
     // Insertar producto de prueba
     const productId = uuidv4()
     db.prepare(
@@ -325,7 +325,7 @@ describe('TEST-28-004: Búsqueda por use_case', () => {
       5,
       'active',
       0,
-      'para repostería'
+      'para reposterÃ­a'
     )
 
     // Buscar por parte del caso de uso
@@ -338,15 +338,15 @@ describe('TEST-28-004: Búsqueda por use_case', () => {
     ).all(term, term)
 
     expect(products.length).toBeGreaterThan(0)
-    expect(products.some(p => p.use_case === 'para repostería')).toBe(true)
+    expect(products.some(p => p.use_case === 'para reposterÃ­a')).toBe(true)
   })
 })
 
-// ────────────────────────────────────────────────────────────────────────
-// TEST-28-005: Validar que el componente de imagen no explote y devuelva el placeholder si la ruta es inválida
-// ────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// TEST-28-005: Validar que el componente de imagen no explote y devuelva el placeholder si la ruta es invÃ¡lida
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-describe('TEST-28-005: Fallback de imagen para ruta inválida', () => {
+describe('TEST-28-005: Fallback de imagen para ruta invÃ¡lida', () => {
   it('debe mostrar fallback cuando image_path es null', () => {
     const product = {
       id: 'test-1',
@@ -357,7 +357,7 @@ describe('TEST-28-005: Fallback de imagen para ruta inválida', () => {
       price_usd: 10
     }
 
-    // Simular la lógica del ProductHelperCard
+    // Simular la lÃ³gica del ProductHelperCard
     const imageUrl = product.image_path
       ? join(mockAppPath, product.image_path)
       : null
@@ -369,14 +369,14 @@ describe('TEST-28-005: Fallback de imagen para ruta inválida', () => {
   it('debe mostrar fallback cuando image_path apunta a archivo inexistente', async () => {
     const product = {
       id: 'test-2',
-      name: 'Producto con ruta inválida',
+      name: 'Producto con ruta invÃ¡lida',
       image_path: 'product-images/non-existent-file.webp',
       warehouse_location: 'Pasillo 2',
-      use_case: 'uso específico',
+      use_case: 'uso especÃ­fico',
       price_usd: 20
     }
 
-    // Simular verificación de archivo como lo hace el componente
+    // Simular verificaciÃ³n de archivo como lo hace el componente
     const fullPath = join(mockAppPath, product.image_path)
     let fileExists = false
     
@@ -409,7 +409,7 @@ describe('TEST-28-005: Fallback de imagen para ruta inválida', () => {
       try {
         await access(fullPath, constants.F_OK)
       } catch {
-        // Archivo no existe, está bien
+        // Archivo no existe, estÃ¡ bien
       }
     }).not.toThrow()
   })

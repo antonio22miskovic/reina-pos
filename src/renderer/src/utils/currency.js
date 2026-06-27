@@ -1,11 +1,11 @@
 /**
- * Utilidades de formateo y conversión de moneda para Nexa POS.
+ * Utilidades de formateo y conversiÃ³n de moneda para Reina POS.
  * Todas las operaciones usan parseFloat + toFixed(2) para evitar
  * errores de punto flotante en operaciones monetarias.
  */
 
 /**
- * Formatea un monto en dólares americanos.
+ * Formatea un monto en dÃ³lares americanos.
  * @param {number} amount - Monto a formatear.
  * @returns {string} Ej: "$ 10.50"
  */
@@ -18,7 +18,7 @@ export function formatUSD(amount) {
 }
 
 /**
- * Formatea un monto en bolívares venezolanos.
+ * Formatea un monto en bolÃ­vares venezolanos.
  * @param {number} amount - Monto a formatear.
  * @returns {string} Ej: "365.50 Bs"
  */
@@ -31,11 +31,11 @@ export function formatVES(amount) {
 }
 
 /**
- * Convierte un monto en USD a bolívares usando la tasa de cambio dada.
+ * Convierte un monto en USD a bolÃ­vares usando la tasa de cambio dada.
  * Aplica toFixed(2) para evitar errores de punto flotante.
- * @param {number} usdAmount - Monto en dólares.
+ * @param {number} usdAmount - Monto en dÃ³lares.
  * @param {number} rate - Tasa de cambio BCV (Bs por $1).
- * @returns {number} Monto en bolívares redondeado a 2 decimales.
+ * @returns {number} Monto en bolÃ­vares redondeado a 2 decimales.
  */
 export function toVES(usdAmount, rate) {
   if (
@@ -47,15 +47,15 @@ export function toVES(usdAmount, rate) {
   ) {
     return 0
   }
-  // parseFloat elimina ceros innecesarios pero mantiene la precisión de 2 decimales
+  // parseFloat elimina ceros innecesarios pero mantiene la precisiÃ³n de 2 decimales
   return parseFloat((usdAmount * rate).toFixed(2))
 }
 
 /**
- * Convierte un monto en bolívares a USD usando la tasa de cambio dada.
- * @param {number} vesAmount - Monto en bolívares.
+ * Convierte un monto en bolÃ­vares a USD usando la tasa de cambio dada.
+ * @param {number} vesAmount - Monto en bolÃ­vares.
  * @param {number} rate - Tasa de cambio BCV (Bs por $1).
- * @returns {number} Monto en dólares redondeado a 2 decimales.
+ * @returns {number} Monto en dÃ³lares redondeado a 2 decimales.
  */
 export function toUSD(vesAmount, rate) {
   if (

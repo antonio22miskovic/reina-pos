@@ -1,14 +1,14 @@
-// Script para corregir imágenes de productos - renombra archivos y actualiza la BD
+// Script para corregir imÃ¡genes de productos - renombra archivos y actualiza la BD
 
 const initSqlJs = require('sql.js');
 const { existsSync, rename, readFileSync, writeFileSync } = require('fs');
 const { join } = require('path');
 
 async function main() {
-  console.log('Iniciando corrección de imágenes...\n');
+  console.log('Iniciando correcciÃ³n de imÃ¡genes...\n');
 
-  const userDataPath = 'C:\\Users\\HP\\AppData\\Roaming\\nexa-pos';
-  const dbPath = join(userDataPath, 'nexa.sqlite');
+  const userDataPath = 'C:\\Users\\HP\\AppData\\Roaming\\reina-pos';
+  const dbPath = join(userDataPath, 'reina.sqlite');
 
   const SQL = await initSqlJs();
   const fileBuffer = readFileSync(dbPath);
@@ -49,18 +49,18 @@ async function main() {
           if (err) {
             console.error(`  ERROR al renombrar: ${err.message}`);
           } else {
-            console.log(`  ✓ Archivo renombrado correctamente`);
+            console.log(`  âœ“ Archivo renombrado correctamente`);
           }
         });
         
         // Actualizar BD
         db.run("UPDATE products SET image_path = ? WHERE id = ?", [newRelativePath, p.id]);
-        console.log(`  ✓ BD actualizada con: ${newRelativePath}`);
+        console.log(`  âœ“ BD actualizada con: ${newRelativePath}`);
       } catch (err) {
         console.error(`  ERROR: ${err.message}`);
       }
     } else {
-      console.log(`  ⚠ El archivo no existe`);
+      console.log(`  âš  El archivo no existe`);
     }
   }
 
@@ -69,7 +69,7 @@ async function main() {
   const buffer = Buffer.from(data);
   writeFileSync(dbPath, buffer);
 
-  console.log('\n=== Verificación después de corrección ===');
+  console.log('\n=== VerificaciÃ³n despuÃ©s de correcciÃ³n ===');
   const stmt2 = db.prepare("SELECT id, name, image_path FROM products WHERE image_path LIKE 'product-images/temp_%'");
   let count = 0;
   while (stmt2.step()) count++;
@@ -78,7 +78,7 @@ async function main() {
   console.log(`Productos restantes con path temporal: ${count}`);
 
   db.close();
-  console.log('\nCorrección completada.');
+  console.log('\nCorrecciÃ³n completada.');
   process.exit(0);
 }
 

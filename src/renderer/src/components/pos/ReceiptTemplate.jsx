@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ReceiptTemplate.jsx
  * Componente de ticket térmico diseñado para impresoras de 80mm.
  * Usa estilos inline para garantizar fidelidad al imprimir con window.print().
@@ -119,7 +119,7 @@ const styles = {
  *   address      - Dirección del negocio (opcional)
  *   phone        - Teléfono del negocio (opcional)
  */
-export default function ReceiptTemplate({ sale, items = [], payments = [], businessName = 'Nexa POS', rif = 'J-000000000', address, phone }) {
+export default function ReceiptTemplate({ sale, items = [], payments = [], businessName = 'Reina POS', rif = 'J-000000000', address, phone }) {
   if (!sale) return null
 
   // Número de factura: secuencial numérico si existe, fallback a UUID truncado

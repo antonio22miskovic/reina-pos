@@ -5,12 +5,12 @@ import { createSign, createVerify, generateKeyPairSync } from 'crypto'
  * Tests del sistema de licenciamiento RSA (Task 21).
  *
  * Estrategia:
- *   - Genera un par de llaves RSA efímero para los tests
- *   - Instancia la lógica de verificación directamente (sin depender del singleton)
- *   - Prueba los 4 escenarios críticos de seguridad
+ *   - Genera un par de llaves RSA efÃ­mero para los tests
+ *   - Instancia la lÃ³gica de verificaciÃ³n directamente (sin depender del singleton)
+ *   - Prueba los 4 escenarios crÃ­ticos de seguridad
  */
 
-// ─── Generación de llaves RSA efímeras ────────────────────────────────────────
+// â”€â”€â”€ GeneraciÃ³n de llaves RSA efÃ­meras â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 let TEST_PRIVATE_KEY
 let TEST_PUBLIC_KEY
@@ -27,7 +27,7 @@ beforeAll(() => {
   TEST_PUBLIC_KEY  = publicKey
 })
 
-// ─── Lógica de verificación extraída (sin dependencias de Electron/FS) ────────
+// â”€â”€â”€ LÃ³gica de verificaciÃ³n extraÃ­da (sin dependencias de Electron/FS) â”€â”€â”€â”€â”€â”€â”€â”€
 
 /**
  * Genera un token JWT firmado con RSA-SHA256.
@@ -42,12 +42,12 @@ function signToken(payload, privateKey) {
 }
 
 /**
- * Verifica un token JWT con la lógica del LicenseService.
+ * Verifica un token JWT con la lÃ³gica del LicenseService.
  * Replica verifyLicense() sin depender de archivos de disco ni Electron.
  *
  * @param {string} token       - JWT a verificar
- * @param {string} publicKey   - Llave pública RSA en PEM
- * @param {string} currentMachineId - Hash de hardware de la máquina actual
+ * @param {string} publicKey   - Llave pÃºblica RSA en PEM
+ * @param {string} currentMachineId - Hash de hardware de la mÃ¡quina actual
  * @returns {{ isValid: boolean, reason: string, data: object|null }}
  */
 function verifyLicenseLogic(token, publicKey, currentMachineId) {
@@ -87,7 +87,7 @@ function verifyLicenseLogic(token, publicKey, currentMachineId) {
     return { isValid: false, reason: 'License is not valid for this machine.', data: null }
   }
 
-  // 3. Verifica la expiración solo si el token tiene campo exp
+  // 3. Verifica la expiraciÃ³n solo si el token tiene campo exp
   if (payload.exp !== undefined) {
     const nowSeconds = Math.floor(Date.now() / 1000)
     if (nowSeconds > payload.exp) {
@@ -98,13 +98,13 @@ function verifyLicenseLogic(token, publicKey, currentMachineId) {
   return { isValid: true, reason: 'License is valid.', data: payload }
 }
 
-// ─── Test 1: Licencia vitalicia válida ────────────────────────────────────────
+// â”€â”€â”€ Test 1: Licencia vitalicia vÃ¡lida â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 describe('should validate a lifetime license correctly', () => {
   it('accepts a valid lifetime token with matching machine ID', () => {
-    // Payload sin campo exp → licencia vitalicia
+    // Payload sin campo exp â†’ licencia vitalicia
     const payload = {
-      iss:         'nexa-pos-licensing',
+      iss:         'reina-pos-licensing',
       iat:         Math.floor(Date.now() / 1000),
       businessId:  TEST_BUSINESS_ID,
       machineId:   TEST_MACHINE_ID,
@@ -124,7 +124,7 @@ describe('should validate a lifetime license correctly', () => {
 
   it('returns the full payload data on successful verification', () => {
     const payload = {
-      iss:         'nexa-pos-licensing',
+      iss:         'reina-pos-licensing',
       iat:         Math.floor(Date.now() / 1000),
       businessId:  TEST_BUSINESS_ID,
       machineId:   TEST_MACHINE_ID,
@@ -136,25 +136,25 @@ describe('should validate a lifetime license correctly', () => {
 
     expect(result.isValid).toBe(true)
     expect(result.data.machineId).toBe(TEST_MACHINE_ID)
-    expect(result.data.iss).toBe('nexa-pos-licensing')
+    expect(result.data.iss).toBe('reina-pos-licensing')
   })
 })
 
-// ─── Test 2: Rechazo por Machine ID incorrecto ────────────────────────────────
+// â”€â”€â”€ Test 2: Rechazo por Machine ID incorrecto â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 describe('should reject a license if the hardware ID does not match', () => {
   it('rejects a token signed for a different machine', () => {
     const differentMachineId = 'b'.repeat(64)
     const payload = {
-      iss:         'nexa-pos-licensing',
+      iss:         'reina-pos-licensing',
       iat:         Math.floor(Date.now() / 1000),
       businessId:  TEST_BUSINESS_ID,
-      machineId:   differentMachineId, // Máquina diferente
+      machineId:   differentMachineId, // MÃ¡quina diferente
       licenseType: 'lifetime'
     }
 
     const token  = signToken(payload, TEST_PRIVATE_KEY)
-    // El servicio reporta el machineId de ESTA máquina (TEST_MACHINE_ID)
+    // El servicio reporta el machineId de ESTA mÃ¡quina (TEST_MACHINE_ID)
     const result = verifyLicenseLogic(token, TEST_PUBLIC_KEY, TEST_MACHINE_ID)
 
     expect(result.isValid).toBe(false)
@@ -164,11 +164,11 @@ describe('should reject a license if the hardware ID does not match', () => {
 
   it('rejects when machineId field is missing from token', () => {
     const payload = {
-      iss:         'nexa-pos-licensing',
+      iss:         'reina-pos-licensing',
       iat:         Math.floor(Date.now() / 1000),
       businessId:  TEST_BUSINESS_ID,
       licenseType: 'lifetime'
-      // Sin machineId → no coincide con ninguna máquina
+      // Sin machineId â†’ no coincide con ninguna mÃ¡quina
     }
 
     const token  = signToken(payload, TEST_PRIVATE_KEY)
@@ -179,12 +179,12 @@ describe('should reject a license if the hardware ID does not match', () => {
   })
 })
 
-// ─── Test 3: Rechazo por firma manipulada ─────────────────────────────────────
+// â”€â”€â”€ Test 3: Rechazo por firma manipulada â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 describe('should reject a license if the signature is tampered with', () => {
   it('rejects a token with a modified payload', () => {
     const payload = {
-      iss:         'nexa-pos-licensing',
+      iss:         'reina-pos-licensing',
       iat:         Math.floor(Date.now() / 1000),
       businessId:  TEST_BUSINESS_ID,
       machineId:   TEST_MACHINE_ID,
@@ -208,7 +208,7 @@ describe('should reject a license if the signature is tampered with', () => {
 
   it('rejects a token with a completely fake signature', () => {
     const payload = {
-      iss:         'nexa-pos-licensing',
+      iss:         'reina-pos-licensing',
       iat:         Math.floor(Date.now() / 1000),
       businessId:  TEST_BUSINESS_ID,
       machineId:   TEST_MACHINE_ID,
@@ -238,14 +238,14 @@ describe('should reject a license if the signature is tampered with', () => {
   })
 })
 
-// ─── Test 4: Licencia de prueba expirada ──────────────────────────────────────
+// â”€â”€â”€ Test 4: Licencia de prueba expirada â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 describe('should correctly identify an expired trial license', () => {
   it('rejects a token whose exp timestamp is in the past', () => {
-    const pastTimestamp = Math.floor(Date.now() / 1000) - 86400 // Expiró hace 1 día
+    const pastTimestamp = Math.floor(Date.now() / 1000) - 86400 // ExpirÃ³ hace 1 dÃ­a
 
     const payload = {
-      iss:         'nexa-pos-licensing',
+      iss:         'reina-pos-licensing',
       iat:         pastTimestamp - 86400,
       exp:         pastTimestamp,          // Expirado
       businessId:  TEST_BUSINESS_ID,
@@ -258,16 +258,16 @@ describe('should correctly identify an expired trial license', () => {
 
     expect(result.isValid).toBe(false)
     expect(result.reason).toContain('expired')
-    // Retorna el payload para que la app pueda mostrar la fecha de expiración
+    // Retorna el payload para que la app pueda mostrar la fecha de expiraciÃ³n
     expect(result.data).not.toBeNull()
     expect(result.data.licenseType).toBe('trial')
   })
 
   it('accepts a trial license that has not yet expired', () => {
-    const futureTimestamp = Math.floor(Date.now() / 1000) + 86400 * 30 // Expira en 30 días
+    const futureTimestamp = Math.floor(Date.now() / 1000) + 86400 * 30 // Expira en 30 dÃ­as
 
     const payload = {
-      iss:         'nexa-pos-licensing',
+      iss:         'reina-pos-licensing',
       iat:         Math.floor(Date.now() / 1000),
       exp:         futureTimestamp,
       businessId:  TEST_BUSINESS_ID,
@@ -283,22 +283,22 @@ describe('should correctly identify an expired trial license', () => {
     expect(result.data.exp).toBe(futureTimestamp)
   })
 })
-// ─── Test 5: Anti-Rollback Protection ───────────────────────────────────────────
+// â”€â”€â”€ Test 5: Anti-Rollback Protection â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 describe('should block access if system clock is moved backwards', () => {
   it('rejects verification when current time is earlier than last_clock_check', () => {
     // Simula una DB con last_clock_check en el futuro (como si el usuario
-    // hubiera manipulado el reloj del sistema hacia atrás)
+    // hubiera manipulado el reloj del sistema hacia atrÃ¡s)
     const mockDb = {
       prepare: () => ({
         get: () => ({
-          last_clock_check: new Date(Date.now() + 86400000).toISOString() // +1 día
+          last_clock_check: new Date(Date.now() + 86400000).toISOString() // +1 dÃ­a
         })
       })
     }
 
-    // El LicenseService debe detectar esta manipulación
-    // Nota: En el test real, esto se verificaría con el servicio completo
+    // El LicenseService debe detectar esta manipulaciÃ³n
+    // Nota: En el test real, esto se verificarÃ­a con el servicio completo
     const futureClockCheck = new Date(Date.now() + 86400000).getTime()
     const currentTime = Date.now()
 
@@ -306,7 +306,7 @@ describe('should block access if system clock is moved backwards', () => {
   })
 
   it('allows verification when current time is later than last_clock_check', () => {
-    // Simula una DB con last_clock_check en el pasado (situación normal)
+    // Simula una DB con last_clock_check en el pasado (situaciÃ³n normal)
     const pastClockCheck = new Date(Date.now() - 3600000).toISOString() // -1 hora
     const currentTime = Date.now()
 
@@ -314,7 +314,7 @@ describe('should block access if system clock is moved backwards', () => {
   })
 })
 
-// ─── Test 6: Remaining Time Calculation ─────────────────────────────────────────
+// â”€â”€â”€ Test 6: Remaining Time Calculation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 describe('should correctly calculate remaining time for trial periods', () => {
   it('returns null for lifetime licenses (no exp field)', () => {
@@ -329,7 +329,7 @@ describe('should correctly calculate remaining time for trial periods', () => {
   })
 
   it('calculates days and hours remaining correctly', () => {
-    // Token que expira en 5 días y 12 horas
+    // Token que expira en 5 dÃ­as y 12 horas
     const expTimestamp = Math.floor(Date.now() / 1000) + (5 * 86400) + (12 * 3600)
 
     const nowSeconds = Math.floor(Date.now() / 1000)
@@ -344,7 +344,7 @@ describe('should correctly calculate remaining time for trial periods', () => {
   })
 
   it('detects expired license correctly', () => {
-    // Token que expiró hace 1 día
+    // Token que expirÃ³ hace 1 dÃ­a
     const expTimestamp = Math.floor(Date.now() / 1000) - 86400
 
     const nowSeconds = Math.floor(Date.now() / 1000)
@@ -365,11 +365,11 @@ describe('should correctly calculate remaining time for trial periods', () => {
   })
 
   it('formats remaining time correctly for display', () => {
-    // Caso: 5 días restantes
+    // Caso: 5 dÃ­as restantes
     const expTimestamp5Days = Math.floor(Date.now() / 1000) + (5 * 86400)
     const nowSeconds = Math.floor(Date.now() / 1000)
     const diff5Days = Math.floor((expTimestamp5Days - nowSeconds) / 86400)
-    expect(`5 día${diff5Days > 1 ? 's' : ''} restante${diff5Days > 1 ? 's' : ''}`).toBe('5 días restantes')
+    expect(`5 dÃ­a${diff5Days > 1 ? 's' : ''} restante${diff5Days > 1 ? 's' : ''}`).toBe('5 dÃ­as restantes')
 
     // Caso: menos de 24 horas
     const expTimestamp12Hours = Math.floor(Date.now() / 1000) + (12 * 3600)

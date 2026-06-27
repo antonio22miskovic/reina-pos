@@ -2,13 +2,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
-  app: { getPath: vi.fn(() => 'C:/Users/test/AppData/Roaming/nexa-pos') }
+  app: { getPath: vi.fn(() => 'C:/Users/test/AppData/Roaming/reina-pos') }
 }))
 
 import { DatabaseManager, databaseManager } from '../../../src/main/db/databaseManager.js'
 import { calculateDiscount, getOfferLabel, findActiveOffer, enrichWithOffer, enrichProductsWithOffers } from '../../../src/main/services/ProductService.js'
 
-describe('ProductService - Cálculo de Descuentos', () => {
+describe('ProductService - CÃ¡lculo de Descuentos', () => {
   describe('calculateDiscount', () => {
     it('should return original price when offer is null', () => {
       const price = 100
@@ -97,7 +97,7 @@ describe('ProductService - Ofertas Activas', () => {
     if (!databaseManager.isConnected) {
       databaseManager.connect(':memory:')
     }
-    // Crea una categoría de prueba para evitar foreign key constraint
+    // Crea una categorÃ­a de prueba para evitar foreign key constraint
     databaseManager.getDb().prepare(
       "INSERT INTO categories (id, name, updated_at) VALUES ('c1', 'Test Category', ?)"
     ).run(new Date().toISOString())
@@ -138,8 +138,8 @@ describe('ProductService - Ofertas Activas', () => {
         "INSERT INTO products (id, category_id, name, unit_type, price_usd) VALUES ('p1', 'c1', 'Test', 'unit', 100)"
       ).run()
 
-      const future = new Date(Date.now() + 86400000).toISOString() // +1 día
-      const later = new Date(Date.now() + 172800000).toISOString() // +2 días
+      const future = new Date(Date.now() + 86400000).toISOString() // +1 dÃ­a
+      const later = new Date(Date.now() + 172800000).toISOString() // +2 dÃ­as
       databaseManager.getDb().prepare(
         `INSERT INTO product_offers (product_id, discount_type, discount_value, start_date, end_date, is_active)
          VALUES ('p1', 'percentage', 20, ?, ?, 1)`
@@ -154,8 +154,8 @@ describe('ProductService - Ofertas Activas', () => {
         "INSERT INTO products (id, category_id, name, unit_type, price_usd) VALUES ('p1', 'c1', 'Test', 'unit', 100)"
       ).run()
 
-      const earlier = new Date(Date.now() - 172800000).toISOString() // -2 días
-      const past = new Date(Date.now() - 86400000).toISOString() // -1 día
+      const earlier = new Date(Date.now() - 172800000).toISOString() // -2 dÃ­as
+      const past = new Date(Date.now() - 86400000).toISOString() // -1 dÃ­a
       databaseManager.getDb().prepare(
         `INSERT INTO product_offers (product_id, discount_type, discount_value, start_date, end_date, is_active)
          VALUES ('p1', 'percentage', 20, ?, ?, 1)`
@@ -170,8 +170,8 @@ describe('ProductService - Ofertas Activas', () => {
         "INSERT INTO products (id, category_id, name, unit_type, price_usd) VALUES ('p1', 'c1', 'Test', 'unit', 100)"
       ).run()
 
-      const past = new Date(Date.now() - 86400000).toISOString() // -1 día
-      const future = new Date(Date.now() + 86400000).toISOString() // +1 día
+      const past = new Date(Date.now() - 86400000).toISOString() // -1 dÃ­a
+      const future = new Date(Date.now() + 86400000).toISOString() // +1 dÃ­a
       databaseManager.getDb().prepare(
         `INSERT INTO product_offers (id, product_id, discount_type, discount_value, start_date, end_date, is_active)
          VALUES (1, 'p1', 'percentage', 20, ?, ?, 1)`
@@ -189,8 +189,8 @@ describe('ProductService - Ofertas Activas', () => {
       ).run()
 
       const past = new Date(Date.now() - 86400000).toISOString()
-      const soon = new Date(Date.now() + 86400000).toISOString() // +1 día
-      const later = new Date(Date.now() + 259200000).toISOString() // +3 días
+      const soon = new Date(Date.now() + 86400000).toISOString() // +1 dÃ­a
+      const later = new Date(Date.now() + 259200000).toISOString() // +3 dÃ­as
 
       databaseManager.getDb().prepare(
         `INSERT INTO product_offers (id, product_id, discount_type, discount_value, start_date, end_date, is_active)
@@ -204,7 +204,7 @@ describe('ProductService - Ofertas Activas', () => {
 
       const result = findActiveOffer('p1')
       expect(result).not.toBeNull()
-      expect(result.id).toBe(2) // La oferta que termina más pronto
+      expect(result.id).toBe(2) // La oferta que termina mÃ¡s pronto
       expect(result.discount_value).toBe(20)
     })
   })
@@ -291,16 +291,16 @@ describe('ProductService - CRUD de Ofertas', () => {
   let db
 
   function validateOfferPayload(payload) {
-    if (!payload || typeof payload !== 'object') return 'El payload de la oferta es inválido.'
+    if (!payload || typeof payload !== 'object') return 'El payload de la oferta es invÃ¡lido.'
     const { product_id, discount_type, discount_value, start_date, end_date } = payload
     if (typeof product_id !== 'string' || !product_id.trim()) return 'El product_id es requerido.'
     if (!['percentage', 'fixed'].includes(discount_type)) return 'El discount_type debe ser "percentage" o "fixed".'
-    if (typeof discount_value !== 'number' || !isFinite(discount_value) || discount_value <= 0) return 'El discount_value debe ser un número mayor a cero.'
+    if (typeof discount_value !== 'number' || !isFinite(discount_value) || discount_value <= 0) return 'El discount_value debe ser un nÃºmero mayor a cero.'
     if (discount_type === 'percentage' && discount_value > 100) return 'El descuento porcentual no puede ser mayor a 100%.'
     if (discount_type === 'fixed' && discount_value <= 0) return 'El descuento fijo debe ser mayor a cero.'
     const dateRegex = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z$/
-    if (!dateRegex.test(start_date)) return 'El start_date debe ser un string ISO 8601 válido.'
-    if (!dateRegex.test(end_date)) return 'El end_date debe ser un string ISO 8601 válido.'
+    if (!dateRegex.test(start_date)) return 'El start_date debe ser un string ISO 8601 vÃ¡lido.'
+    if (!dateRegex.test(end_date)) return 'El end_date debe ser un string ISO 8601 vÃ¡lido.'
     if (new Date(start_date) > new Date(end_date)) return 'La fecha de inicio no puede ser posterior a la fecha de fin.'
     return null
   }

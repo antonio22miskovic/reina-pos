@@ -221,7 +221,7 @@ export default function Layout({ children, currentSection }) {
           >
             ☰
           </button>
-          <span className="text-white font-bold text-lg tracking-tight flex-shrink-0">Nexa POS</span>
+          <span className="text-white font-bold text-lg tracking-tight flex-shrink-0">Reina POS</span>
         </div>
 
         <div className="flex items-center gap-3 min-w-0 flex-wrap justify-end">

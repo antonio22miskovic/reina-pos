@@ -15,23 +15,23 @@ const CMD = {
   LF:          Buffer.from([0x0A])
 }
 
-/** GS H n — posición de texto legible en código de barras (0=ninguno, 1=arriba, 2=abajo, 3=ambos) */
+/** GS H n â€” posiciÃ³n de texto legible en cÃ³digo de barras (0=ninguno, 1=arriba, 2=abajo, 3=ambos) */
 function barcodeTextPosition(n) {
   return Buffer.from([0x1D, 0x48, n])
 }
 
-/** GS h n — altura del código de barras en dots */
+/** GS h n â€” altura del cÃ³digo de barras en dots */
 function barcodeHeight(n) {
   return Buffer.from([0x1D, 0x68, n])
 }
 
-/** GS w n — ancho de módulo del código de barras (2-6) */
+/** GS w n â€” ancho de mÃ³dulo del cÃ³digo de barras (2-6) */
 function barcodeWidth(n) {
   return Buffer.from([0x1D, 0x77, n])
 }
 
 /**
- * GS k m n d1...dn — imprime código de barras.
+ * GS k m n d1...dn â€” imprime cÃ³digo de barras.
  * m = 73 para Code 128.
  */
 function barcodeCode128(data) {
@@ -132,7 +132,7 @@ function buildReceiptWith(sale, items, payments, business, opts) {
   buf.push(CMD.INIT)
   buf.push(CMD.CENTER)
 
-  const bizName = business?.business_name || 'Nexa POS'
+  const bizName = business?.business_name || 'Reina POS'
   const rifRaw = business?.rif || 'J000000000'
   buf.push(H.ln(bizName))
   buf.push(H.ln(`RIF: ${formatRif(rifRaw)}`))
@@ -193,7 +193,7 @@ function buildReceiptWith(sale, items, payments, business, opts) {
 
   buf.push(H.sep())
   buf.push(CMD.CENTER)
-  buf.push(H.ln('¡Gracias por su compra!'))
+  buf.push(H.ln('Â¡Gracias por su compra!'))
   buf.push(H.ln('Factura Simplificada'))
   buf.push(H.ln(`${bizName} RIF: ${formatRif(rifRaw)}`))
   buf.push(H.ln('Conserve su ticket'))
@@ -211,7 +211,7 @@ function buildReceipt(sale, items, payments, business) {
 
 function buildTestReceiptWith(business, opts) {
   const H = createHelpers(opts)
-  const bizName = business?.business_name || 'Nexa POS'
+  const bizName = business?.business_name || 'Reina POS'
   const rifRaw = business?.rif || 'J000000000'
   const buf = []
   buf.push(CMD.INIT)
@@ -225,7 +225,7 @@ function buildTestReceiptWith(business, opts) {
   buf.push(H.sep())
   buf.push(H.ln('Si lee este mensaje, la'))
   buf.push(H.ln('impresora funciona'))
-  buf.push(H.ln('correctamente con Nexa POS.'))
+  buf.push(H.ln('correctamente con Reina POS.'))
   buf.push(H.sep())
   buf.push(H.ln(fmtDate(new Date().toISOString())))
   buf.push(CMD.FEED_3)
@@ -245,7 +245,7 @@ class ThermalPrinterService {
     const buf = []
     buf.push(CMD.INIT)
     buf.push(CMD.CENTER)
-    buf.push(H.ln('Código de Autorización'))
+    buf.push(H.ln('CÃ³digo de AutorizaciÃ³n'))
     buf.push(H.sep())
     buf.push(H.ln(`  ${voidCode}  `))
     buf.push(barcodeHeight(60))

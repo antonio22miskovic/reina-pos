@@ -1,10 +1,10 @@
 /**
  * @vitest-environment jsdom
  *
- * Tests críticos de la pantalla de bloqueo de licencia (Task 22).
+ * Tests crÃ­ticos de la pantalla de bloqueo de licencia (Task 22).
  * Verifica:
  *   1. La pantalla de bloqueo se muestra si el hardware no coincide
- *   2. La app se desbloquea inmediatamente al guardar un token válido
+ *   2. La app se desbloquea inmediatamente al guardar un token vÃ¡lido
  *   3. El estado 'lifetime' persiste correctamente
  */
 
@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import LicenseLockScreen from '../../../../src/renderer/src/components/auth/LicenseLockScreen'
 
-// ─── Setup de window.api ──────────────────────────────────────────────────────
+// â”€â”€â”€ Setup de window.api â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 const MOCK_MACHINE_ID = 'a'.repeat(64)
 
@@ -30,7 +30,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-// ─── Test 1: Pantalla de bloqueo por hardware mismatch ────────────────────────
+// â”€â”€â”€ Test 1: Pantalla de bloqueo por hardware mismatch â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 describe('should show lock screen if hardware ID does not match', () => {
   it('renders the lock screen with HARDWARE_MISMATCH reason', async () => {
@@ -38,7 +38,7 @@ describe('should show lock screen if hardware ID does not match', () => {
     render(<LicenseLockScreen reason="HARDWARE_MISMATCH" onUnlock={onUnlock} />)
 
     // Verifica que se muestra el mensaje correcto para hardware mismatch
-    expect(screen.getByText('Licencia no válida para este equipo')).toBeInTheDocument()
+    expect(screen.getByText('Licencia no vÃ¡lida para este equipo')).toBeInTheDocument()
     expect(screen.getByText(/Esta licencia fue generada para otro hardware/)).toBeInTheDocument()
   })
 
@@ -51,8 +51,8 @@ describe('should show lock screen if hardware ID does not match', () => {
       expect(screen.getByText(MOCK_MACHINE_ID)).toBeInTheDocument()
     })
 
-    // Verifica que el botón de copiar está presente
-    expect(screen.getByText('📋 Copiar')).toBeInTheDocument()
+    // Verifica que el botÃ³n de copiar estÃ¡ presente
+    expect(screen.getByText('ðŸ“‹ Copiar')).toBeInTheDocument()
   })
 
   it('shows different messages for each reason code', () => {
@@ -60,14 +60,14 @@ describe('should show lock screen if hardware ID does not match', () => {
     expect(screen.getByText('Periodo de prueba terminado')).toBeInTheDocument()
 
     rerender(<LicenseLockScreen reason="NOT_FOUND" onUnlock={vi.fn()} />)
-    expect(screen.getByText('Nexa POS no está activado')).toBeInTheDocument()
+    expect(screen.getByText('Reina POS no estÃ¡ activado')).toBeInTheDocument()
 
     rerender(<LicenseLockScreen reason="INVALID" onUnlock={vi.fn()} />)
-    expect(screen.getByText('Token de licencia inválido')).toBeInTheDocument()
+    expect(screen.getByText('Token de licencia invÃ¡lido')).toBeInTheDocument()
   })
 })
 
-// ─── Test 2: Desbloqueo inmediato al guardar token válido ─────────────────────
+// â”€â”€â”€ Test 2: Desbloqueo inmediato al guardar token vÃ¡lido â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 describe('should unlock the app instantly after saving a valid token', () => {
   it('calls onUnlock after successfully verifying and saving a token', async () => {
@@ -79,16 +79,16 @@ describe('should unlock the app instantly after saving a valid token', () => {
     fireEvent.change(rifInput, { target: { value: 'J-7237626382' } })
 
     // Escribe un token en el textarea
-    const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/)
+    const textarea = screen.getByPlaceholderText(/Pega aquÃ­ el token JWT/)
     fireEvent.change(textarea, { target: { value: 'eyJhbGciOiJSUzI1NiJ9.test.signature' } })
 
-    // Hace clic en el botón de activación
-    const activateBtn = screen.getByRole('button', { name: /Activar Nexa POS/i })
+    // Hace clic en el botÃ³n de activaciÃ³n
+    const activateBtn = screen.getByRole('button', { name: /Activar Reina POS/i })
     await act(async () => {
       fireEvent.click(activateBtn)
     })
 
-    // Verifica que se llamó a verifyAndSaveLicense con el token Y el rif
+    // Verifica que se llamÃ³ a verifyAndSaveLicense con el token Y el rif
     expect(window.api.verifyAndSaveLicense).toHaveBeenCalledWith({
       token: 'eyJhbGciOiJSUzI1NiJ9.test.signature',
       rif:   'J-7237626382'
@@ -101,7 +101,7 @@ describe('should unlock the app instantly after saving a valid token', () => {
   })
 
   it('shows error message if token verification fails', async () => {
-    // Mockea un fallo de verificación
+    // Mockea un fallo de verificaciÃ³n
     window.api.verifyAndSaveLicense = vi.fn().mockResolvedValue({
       success: false,
       error: 'License is not valid for this machine.'
@@ -114,11 +114,11 @@ describe('should unlock the app instantly after saving a valid token', () => {
     const rifInput = screen.getByPlaceholderText(/J-7237626382/)
     fireEvent.change(rifInput, { target: { value: 'J-7237626382' } })
 
-    const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/)
+    const textarea = screen.getByPlaceholderText(/Pega aquÃ­ el token JWT/)
     fireEvent.change(textarea, { target: { value: 'invalid.token.here' } })
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Activar Nexa POS/i }))
+      fireEvent.click(screen.getByRole('button', { name: /Activar Reina POS/i }))
     })
 
     // El error debe mostrarse en la UI
@@ -135,15 +135,15 @@ describe('should unlock the app instantly after saving a valid token', () => {
 
     // Espera a que el componente termine de montar
     await waitFor(() => {
-      expect(screen.getByPlaceholderText(/Pega aquí el token JWT/)).toBeInTheDocument()
+      expect(screen.getByPlaceholderText(/Pega aquÃ­ el token JWT/)).toBeInTheDocument()
     })
 
-    const activateBtn = screen.getByRole('button', { name: /Activar Nexa POS/i })
+    const activateBtn = screen.getByRole('button', { name: /Activar Reina POS/i })
     expect(activateBtn).toBeDisabled()
   })
 })
 
-// ─── Test 3: Estado 'lifetime' persiste correctamente ────────────────────────
+// â”€â”€â”€ Test 3: Estado 'lifetime' persiste correctamente â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 describe('should persist the lifetime status across reboots', () => {
   it('checkLicenseStatus returns lifetime:true for a lifetime license', async () => {
@@ -157,7 +157,7 @@ describe('should persist the lifetime status across reboots', () => {
   })
 
   it('lifetime license does not show expiration warning', async () => {
-    // Una licencia vitalicia válida no debe mostrar la pantalla de bloqueo
+    // Una licencia vitalicia vÃ¡lida no debe mostrar la pantalla de bloqueo
     // Verificamos que el estado isValid=true con lifetime=true es correcto
     const statusRes = await window.api.checkLicenseStatus()
 
@@ -174,20 +174,20 @@ describe('should persist the lifetime status across reboots', () => {
     const rifInput = screen.getByPlaceholderText(/J-7237626382/)
     fireEvent.change(rifInput, { target: { value: 'J-7237626382' } })
 
-    const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/)
+    const textarea = screen.getByPlaceholderText(/Pega aquÃ­ el token JWT/)
     fireEvent.change(textarea, { target: { value: 'lifetime.token.jwt' } })
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Activar Nexa POS/i }))
+      fireEvent.click(screen.getByRole('button', { name: /Activar Reina POS/i }))
     })
 
-    // Verifica que se llamó a verifyAndSaveLicense con token Y rif
+    // Verifica que se llamÃ³ a verifyAndSaveLicense con token Y rif
     expect(window.api.verifyAndSaveLicense).toHaveBeenCalledWith({ 
       token: 'lifetime.token.jwt',
       rif:   'J-7237626382'
     })
 
-    // En el siguiente arranque, checkLicenseStatus leerá el token de la DB
+    // En el siguiente arranque, checkLicenseStatus leerÃ¡ el token de la DB
     const nextBootStatus = await window.api.checkLicenseStatus()
     expect(nextBootStatus.data.isValid).toBe(true)
     expect(nextBootStatus.data.lifetime).toBe(true)

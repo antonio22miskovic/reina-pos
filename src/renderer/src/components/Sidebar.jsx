@@ -52,20 +52,20 @@ export default function Sidebar({ open, onClose, section }) {
           flex flex-col overflow-y-auto`}
       >
         <div className="px-5 py-4 border-b border-slate-700">
-          <span className="text-white font-bold text-lg tracking-tight">Nexa POS</span>
+          <span className="text-white font-bold text-lg tracking-tight">Reina POS</span>
         </div>
 
         <nav className="flex-1 px-3 py-4 flex flex-col gap-1">
           <p className="text-slate-500 text-xs uppercase tracking-wider px-2 mb-1">Punto de Venta</p>
           <SidebarButton active={section === 'pos'} onClick={() => handleNav('pos')}>
-            🛒 Terminal POS
+            ðŸ›’ Terminal POS
           </SidebarButton>
           <SidebarButton active={section === 'shift'} onClick={() => handleNav('shift')}>
-            🔒 Cerrar Turno
+            ðŸ”’ Cerrar Turno
           </SidebarButton>
           {currentUser?.role === 'admin' && (
             <SidebarButton active={section === 'shift-history'} onClick={() => handleNav('shift-history')}>
-              🕐 Turnos
+              ðŸ• Turnos
             </SidebarButton>
           )}
 
@@ -74,40 +74,40 @@ export default function Sidebar({ open, onClose, section }) {
               <div className="mt-3 mb-1 border-t border-slate-800" />
               <p className="text-slate-500 text-xs uppercase tracking-wider px-2 mb-1">Inventario</p>
               <SidebarButton active={section === 'inventory'} onClick={() => handleNav('inventory')}>
-                📁 Categorías
+                ðŸ“ CategorÃ­as
               </SidebarButton>
               <SidebarButton active={section === 'products'} onClick={() => handleNav('products')}>
-                🏷️ Productos
+                ðŸ·ï¸ Productos
               </SidebarButton>
               <SidebarButton active={section === 'offers'} onClick={() => handleNav('offers')}>
-                🎯 Ofertas
+                ðŸŽ¯ Ofertas
               </SidebarButton>
 
               <div className="mt-3 mb-1 border-t border-slate-800" />
-              <p className="text-slate-500 text-xs uppercase tracking-wider px-2 mb-1">Administración</p>
+              <p className="text-slate-500 text-xs uppercase tracking-wider px-2 mb-1">AdministraciÃ³n</p>
               <SidebarButton active={section === 'home'} onClick={() => handleNav('home')}>
-                📊 Inicio
+                ðŸ“Š Inicio
               </SidebarButton>
               <SidebarButton active={section === 'currency'} onClick={() => handleNav('currency')}>
-                💱 Moneda / BCV
+                ðŸ’± Moneda / BCV
               </SidebarButton>
               <SidebarButton active={section === 'history'} onClick={() => handleNav('history')}>
-                📋 Ventas
+                ðŸ“‹ Ventas
               </SidebarButton>
               <SidebarButton active={section === 'customers'} onClick={() => handleNav('customers')}>
-                👥 Clientes
+                ðŸ‘¥ Clientes
               </SidebarButton>
               <SidebarButton active={section === 'users'} onClick={() => handleNav('users')}>
-                👤 Usuarios
+                ðŸ‘¤ Usuarios
               </SidebarButton>
 
               <div className="mt-3 mb-1 border-t border-slate-800" />
               <p className="text-slate-500 text-xs uppercase tracking-wider px-2 mb-1">Sistema</p>
               <SidebarButton active={section === 'settings'} onClick={() => handleNav('settings')}>
-                ⚙️ Hardware
+                âš™ï¸ Hardware
               </SidebarButton>
               <SidebarButton active={section === 'fiscal'} onClick={() => handleNav('fiscal')}>
-                🖥️ Fiscal
+                ðŸ–¥ï¸ Fiscal
               </SidebarButton>
             </>
           )}

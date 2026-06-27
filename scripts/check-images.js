@@ -3,15 +3,15 @@ const { existsSync } = require('fs');
 const { join } = require('path');
 
 async function main() {
-  console.log('Iniciando verificación de imágenes...\n');
+  console.log('Iniciando verificaciÃ³n de imÃ¡genes...\n');
 
-  const userDataPath = 'C:\\Users\\HP\\AppData\\Roaming\\nexa-pos';
-  const dbPath = join(userDataPath, 'nexa.sqlite');
+  const userDataPath = 'C:\\Users\\HP\\AppData\\Roaming\\reina-pos';
+  const dbPath = join(userDataPath, 'reina.sqlite');
 
   console.log('Ruta de BD:', dbPath);
   console.log('Existe BD:', existsSync(dbPath));
-  console.log('Ruta de imágenes:', join(userDataPath, 'product-images'));
-  console.log('Existe directorio de imágenes:', existsSync(join(userDataPath, 'product-images')));
+  console.log('Ruta de imÃ¡genes:', join(userDataPath, 'product-images'));
+  console.log('Existe directorio de imÃ¡genes:', existsSync(join(userDataPath, 'product-images')));
 
   const SQL = await initSqlJs();
   const fileBuffer = require('fs').readFileSync(dbPath);
@@ -36,11 +36,11 @@ async function main() {
       console.log(`  ID: ${r.id}`);
       console.log(`  image_path en BD: ${r.image_path}`);
       console.log(`  Ruta completa: ${fullImagePath}`);
-      console.log(`  ¿Archivo existe?: ${fileExists ? 'SÍ' : 'NO (PROBLEMA!)'}`);
+      console.log(`  Â¿Archivo existe?: ${fileExists ? 'SÃ' : 'NO (PROBLEMA!)'}`);
     });
   }
 
-  console.log('\n=== Productos recientes (últimos 3) ===');
+  console.log('\n=== Productos recientes (Ãºltimos 3) ===');
   const recentStmt = db.prepare('SELECT id, name, image_path FROM products ORDER BY rowid DESC LIMIT 3');
   while (recentStmt.step()) {
     console.log(recentStmt.getAsObject());
@@ -48,7 +48,7 @@ async function main() {
   recentStmt.free();
 
   db.close();
-  console.log('\nVerificación completada.');
+  console.log('\nVerificaciÃ³n completada.');
   process.exit(0);
 }
 

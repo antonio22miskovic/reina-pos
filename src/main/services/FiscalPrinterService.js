@@ -2,11 +2,11 @@
  * FiscalPrinterService.js
  * 
  * Task 25: Fiscal Spooler Driver para impresoras The Factory HKA.
- * Traduce las ventas de Nexa POS a comandos de texto (.txt) para el Spooler.
+ * Traduce las ventas de Reina POS a comandos de texto (.txt) para el Spooler.
  * 
  * Formato de comandos:
- * - Precios: 10 dígitos, sin puntos, ceros a la izquierda (15.50 -> 0000001550)
- * - Cantidad: 8 dígitos (5 enteros, 3 decimales) (1 -> 00001000, 2.5 -> 00002500)
+ * - Precios: 10 dÃ­gitos, sin puntos, ceros a la izquierda (15.50 -> 0000001550)
+ * - Cantidad: 8 dÃ­gitos (5 enteros, 3 decimales) (1 -> 00001000, 2.5 -> 00002500)
  * - Tasas IVA: G(16%)->i01, R(8%)->i02, E(0%)->i00, A(31%)->i03
  * - IGTF (3%): comando D**0300 para pagos CASH_USD
  */
@@ -19,17 +19,17 @@ import { IGTF_RATE, IGTF_APPLICABLE_METHODS, TAX_CODE_MAP, IVA_RATES } from '../
 export { TAX_CODE_MAP }
 
 // Constantes de formato
-const PRICE_DIGITS = 10    // 10 dígitos para precios
-const QTY_DIGITS = 8       // 8 dígitos para cantidad (5 enteros, 3 decimales)
+const PRICE_DIGITS = 10    // 10 dÃ­gitos para precios
+const QTY_DIGITS = 8       // 8 dÃ­gitos para cantidad (5 enteros, 3 decimales)
 
 // Ruta del spooler HKA (configurable)
 export const DEFAULT_SPOOLER_PATH = 'C:/HKA/IntSpooler/pnd'
 
 /**
- * Formatea un precio a 10 dígitos sin puntos ni comas.
+ * Formatea un precio a 10 dÃ­gitos sin puntos ni comas.
  * Ejemplo: 15.50 -> "0000001550"
  * @param {number} price - Precio en formato decimal
- * @returns {string} Precio formateado con 10 dígitos
+ * @returns {string} Precio formateado con 10 dÃ­gitos
  */
 export function formatPrice(price) {
   if (typeof price !== 'number' || isNaN(price) || price < 0) {
@@ -38,14 +38,14 @@ export function formatPrice(price) {
   // Convierte a centavos (multiplica por 100 y redondea)
   const cents = Math.round(price * 100)
   const formatted = cents.toString().padStart(PRICE_DIGITS, '0')
-  return formatted.slice(-PRICE_DIGITS) // Asegura exactamente 10 dígitos
+  return formatted.slice(-PRICE_DIGITS) // Asegura exactamente 10 dÃ­gitos
 }
 
 /**
- * Formatea una cantidad a 8 dígitos (5 enteros, 3 decimales).
+ * Formatea una cantidad a 8 dÃ­gitos (5 enteros, 3 decimales).
  * Ejemplo: 1 -> "00001000", 2.5 -> "00002500"
  * @param {number} quantity - Cantidad del producto
- * @returns {string} Cantidad formateada con 8 dígitos
+ * @returns {string} Cantidad formateada con 8 dÃ­gitos
  */
 export function formatQuantity(quantity) {
   if (typeof quantity !== 'number' || isNaN(quantity) || quantity < 0) {
@@ -54,13 +54,13 @@ export function formatQuantity(quantity) {
   // Multiplica por 1000 para obtener 3 decimales y redondea
   const scaled = Math.round(quantity * 1000)
   const formatted = scaled.toString().padStart(QTY_DIGITS, '0')
-  return formatted.slice(-QTY_DIGITS) // Asegura exactamente 8 dígitos
+  return formatted.slice(-QTY_DIGITS) // Asegura exactamente 8 dÃ­gitos
 }
 
 /**
- * Obtiene el código de tasa IVA para el spooler.
+ * Obtiene el cÃ³digo de tasa IVA para el spooler.
  * @param {string} taxType - Tipo de IVA (G, R, E, A)
- * @returns {string} Código de tasa para el spooler
+ * @returns {string} CÃ³digo de tasa para el spooler
  */
 export function getTaxCode(taxType) {
   return TAX_CODE_MAP[taxType] || TAX_CODE_MAP['E'] // Default: Exento
@@ -68,7 +68,7 @@ export function getTaxCode(taxType) {
 
 /**
  * Calcula el monto de IGTF (3%) sobre el monto en USD.
- * @param {number} amountUsd - Monto en dólares
+ * @param {number} amountUsd - Monto en dÃ³lares
  * @returns {number} Monto de IGTF redondeado a 2 decimales
  */
 export function calculateIGTF(amountUsd) {
@@ -81,7 +81,7 @@ export function calculateIGTF(amountUsd) {
 /**
  * Genera la cadena de comandos para el spooler HKA.
  * @param {Object} saleData - Datos de la venta
- * @param {Array} saleData.items - Ítems de la venta [{productName, quantity, priceUsd, taxType, ...}]
+ * @param {Array} saleData.items - Ãtems de la venta [{productName, quantity, priceUsd, taxType, ...}]
  * @param {Array} saleData.payments - Pagos [{method, amountUsd, amountVes, ...}]
  * @param {Object} saleData.totals - Totales {subtotalUsd, taxUsd, totalUsd, totalVes, exchangeRate}
  * @returns {string} Cadena de comandos para el spooler
@@ -90,17 +90,17 @@ export function generateFiscalCommand(saleData) {
   const lines = []
   
   // Encabezado de la factura
-  lines.push('H**NEXA POS - FACTURA FISCAL')
+  lines.push('H**Reina POS - FACTURA FISCAL')
   lines.push(`F**${new Date().toISOString().split('T')[0].replace(/-/g, '')}`)
   lines.push('')
 
-  // Ítems de la venta
+  // Ãtems de la venta
   for (const item of saleData.items) {
     const taxCode = getTaxCode(item.taxType || 'G')
     const qtyFormatted = formatQuantity(item.quantity)
     const priceFormatted = formatPrice(item.priceUsd || 0)
     
-    // Formato: CódigoIVA|Cantidad|Price|Descripción
+    // Formato: CÃ³digoIVA|Cantidad|Price|DescripciÃ³n
     // Ejemplo: i01|00001000|0000001550|Coca Cola 350ml
     const description = (item.productName || 'Producto').substring(0, 30).padEnd(30)
     lines.push(`${taxCode}|${qtyFormatted}|${priceFormatted}|${description}`)
@@ -169,7 +169,7 @@ export async function writeFiscalFile(fiscalCommand, spoolerPath = DEFAULT_SPOOL
       }
     }
 
-    // Genera nombre de archivo único
+    // Genera nombre de archivo Ãºnico
     const timestamp = Date.now()
     const fileName = `FISCAL_${timestamp}.txt`
     const filePath = path.join(spoolerPath, fileName)
@@ -194,17 +194,17 @@ export async function writeFiscalFile(fiscalCommand, spoolerPath = DEFAULT_SPOOL
  * Procesa una venta completa: genera comandos y guarda archivo.
  * @param {Object} saleDetails - Detalles completos de la venta desde la DB
  * @param {Object} saleDetails.sale - Cabecera de la venta
- * @param {Array} saleDetails.items - Ítems de la venta
+ * @param {Array} saleDetails.items - Ãtems de la venta
  * @param {Array} saleDetails.payments - Pagos de la venta
  * @param {Object} options - Opciones adicionales
  * @param {string} options.spoolerPath - Ruta del spooler (opcional)
  * @returns {Promise<{success: boolean, filePath?: string, fileName?: string, error?: string}>}
  */
 export async function processFiscalPrint(saleDetails, options = {}) {
-  // Enriquecer items con información de tasa IVA desde la DB
+  // Enriquecer items con informaciÃ³n de tasa IVA desde la DB
   const db = require('../db/databaseManager').databaseManager.getDb()
   
-  // Obtener información de productos para saber su tax_type
+  // Obtener informaciÃ³n de productos para saber su tax_type
   const itemsWithTax = []
   for (const item of saleDetails.items) {
     let taxType = 'G' // Default: General
@@ -241,7 +241,7 @@ export async function processFiscalPrint(saleDetails, options = {}) {
   }
   totalTaxUsd = Math.round(totalTaxUsd * 100) / 100
 
-  // Calcular IGTF solo sobre pagos con métodos que generan IGTF (CASH_USD, CRYPTO)
+  // Calcular IGTF solo sobre pagos con mÃ©todos que generan IGTF (CASH_USD, CRYPTO)
   let totalIgtfUsd = 0
   const hasIgtfPayments = saleDetails.payments?.some(p => IGTF_APPLICABLE_METHODS.includes(p.method))
   if (hasIgtfPayments) {
@@ -287,7 +287,7 @@ function getTaxRate(taxType) {
 
 /**
  * Genera comando de Reporte X (lectura sin cierre).
- * Comando HKA: I0X - Imprime reporte de ventas del día sin cerrar el turno.
+ * Comando HKA: I0X - Imprime reporte de ventas del dÃ­a sin cerrar el turno.
  * @param {Object} summaryData - Datos del resumen del turno
  * @returns {string} Comando fiscal para Reporte X
  */
@@ -298,7 +298,7 @@ export function generateXReportCommand(summaryData) {
   const timeStr = now.toTimeString().substring(0, 5).replace(':', '')
 
   lines.push('I0X') // Comando de Reporte X
-  lines.push(`H**NEXA POS - REPORTE X (LECTURA)`)
+  lines.push(`H**Reina POS - REPORTE X (LECTURA)`)
   lines.push(`F**${dateStr}`)
   lines.push(`T**${timeStr}`)
 
@@ -320,9 +320,9 @@ export function generateXReportCommand(summaryData) {
 
 /**
  * Genera comando de Reporte Z (cierre definitivo de jornada).
- * Comando HKA: I0Z - Cierra el día fiscal y emite reporte Z.
+ * Comando HKA: I0Z - Cierra el dÃ­a fiscal y emite reporte Z.
  * @param {Object} summaryData - Datos del resumen del turno
- * @param {number} zReportNumber - Número secuencial del Reporte Z
+ * @param {number} zReportNumber - NÃºmero secuencial del Reporte Z
  * @returns {string} Comando fiscal para Reporte Z
  */
 export function generateZReportCommand(summaryData, zReportNumber) {
@@ -332,10 +332,10 @@ export function generateZReportCommand(summaryData, zReportNumber) {
   const timeStr = now.toTimeString().substring(0, 5).replace(':', '')
 
   lines.push('I0Z') // Comando de Reporte Z (CIERRE DEFINITIVO)
-  lines.push(`H**NEXA POS - REPORTE Z (CIERRE)`)
+  lines.push(`H**Reina POS - REPORTE Z (CIERRE)`)
   lines.push(`F**${dateStr}`)
   lines.push(`T**${timeStr}`)
-  lines.push(`Z**${String(zReportNumber).padStart(4, '0')}`) // Número de Z
+  lines.push(`Z**${String(zReportNumber).padStart(4, '0')}`) // NÃºmero de Z
 
   // Resumen de ventas
   if (summaryData.totalSalesUsd) {
@@ -348,7 +348,7 @@ export function generateZReportCommand(summaryData, zReportNumber) {
   // Conteo de transacciones
   lines.push(`N**${String(summaryData.totalTransactions || 0).padStart(6, '0')}`)
 
-  // Desglose por método de pago
+  // Desglose por mÃ©todo de pago
   if (summaryData.paymentsByMethod) {
     for (const pm of summaryData.paymentsByMethod) {
       const methodCode = pm.method || 'CASH_BS'
@@ -365,7 +365,7 @@ export function generateZReportCommand(summaryData, zReportNumber) {
 /**
  * Procesa el cierre fiscal (Report Z).
  * @param {Object} summaryData - Datos del resumen del turno
- * @param {number} zReportNumber - Número secuencial del Reporte Z
+ * @param {number} zReportNumber - NÃºmero secuencial del Reporte Z
  * @param {string} spoolerPath - Ruta del spooler (opcional)
  * @returns {Promise<{success: boolean, filePath?: string, fileName?: string, error?: string, zReportNumber?: number}>}
  */

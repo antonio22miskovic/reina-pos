@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-const THEME_KEY = 'nexa_theme'
+const THEME_KEY = 'reina_theme'
 
 function getInitialTheme() {
   const stored = localStorage.getItem(THEME_KEY)

@@ -2,7 +2,7 @@
 
 ## Overview
 
-This implementation plan covers the Inventory Lookup Modal feature (F9) for NexaPOS. The modal allows sales terminal users to search products, view stock, locations, and use cases without disrupting the current sale.
+This implementation plan covers the Inventory Lookup Modal feature (F9) for ReinaPOS. The modal allows sales terminal users to search products, view stock, locations, and use cases without disrupting the current sale.
 
 ## Tasks
 
@@ -27,7 +27,7 @@ This implementation plan covers the Inventory Lookup Modal feature (F9) for Nexa
   - If not found, create inline helper for color-coded stock display:
     - Red "Agotado" for stock = 0
     - Number for stock > 0
-    - "Dinámico" for combo products
+    - "DinÃ¡mico" for combo products
   - _Requirements: 3.3_
 
 ### Phase 2: Search Functionality
@@ -61,7 +61,7 @@ This implementation plan covers the Inventory Lookup Modal feature (F9) for Nexa
 
 - [ ] 3.2 Implement ProductImage with fallback
   - Use existing ProductImage component pattern
-  - Show 📦 fallback when image_path is null/invalid
+  - Show ðŸ“¦ fallback when image_path is null/invalid
   - Handle hover state for product details
   - _Requirements: 3.2_
 
@@ -160,7 +160,7 @@ This implementation plan covers the Inventory Lookup Modal feature (F9) for Nexa
   - Test rendering with complete product data
   - Test image fallback when image_path is null
   - Test offer price display with strikethrough
-  - Test StockBadge colors (red for 0, number for >0, "Dinámico" for combo)
+  - Test StockBadge colors (red for 0, number for >0, "DinÃ¡mico" for combo)
   - _Requirements: 7.2, TEST-29-006, TEST-29-007, TEST-29-008_
 
 - [ ] 7.3 Write integration tests for modal behavior

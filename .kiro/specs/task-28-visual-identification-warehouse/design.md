@@ -1,18 +1,18 @@
 # Design Document
 
-## Task 28: Módulo de Identificación Visual y Ubicación de Depósito
+## Task 28: MÃ³dulo de IdentificaciÃ³n Visual y UbicaciÃ³n de DepÃ³sito
 
 ## Overview
 
-Este documento técnico establece el diseño para el módulo de identificación visual y ubicación de depósito del sistema POS Nexa. El módulo permite asociar imágenes, casos de uso, ubicaciones físicas y etiquetas de búsqueda con productos del inventario para facilitar su localización en el depósito y mejorar la experiencia en el punto de venta.
+Este documento tÃ©cnico establece el diseÃ±o para el mÃ³dulo de identificaciÃ³n visual y ubicaciÃ³n de depÃ³sito del sistema Reina POS. El mÃ³dulo permite asociar imÃ¡genes, casos de uso, ubicaciones fÃ­sicas y etiquetas de bÃºsqueda con productos del inventario para facilitar su localizaciÃ³n en el depÃ³sito y mejorar la experiencia en el punto de venta.
 
-### Objetivos Técnicos
+### Objetivos TÃ©cnicos
 
-1. **Extender el modelo de datos** con campos de identificación visual y ubicación
-2. **Procesamiento de imágenes** con redimensión y compresión automática
-3. **Búsqueda flexible** que incluya los nuevos campos en el buscador del POS
+1. **Extender el modelo de datos** con campos de identificaciÃ³n visual y ubicaciÃ³n
+2. **Procesamiento de imÃ¡genes** con redimensiÃ³n y compresiÃ³n automÃ¡tica
+3. **BÃºsqueda flexible** que incluya los nuevos campos en el buscador del POS
 4. **Interfaz de usuario** mejorada con visual card helper en el POS
-5. **Manejo de errores** robusto con fallback para imágenes faltantes
+5. **Manejo de errores** robusto con fallback para imÃ¡genes faltantes
 
 ## Architecture
 
@@ -49,14 +49,14 @@ graph TB
 
 ### Flujo de Datos Principal
 
-1. **Creación/Edición de Producto**: El formulario en ProductManager envía los datos al handler `inventory:save-product`
+1. **CreaciÃ³n/EdiciÃ³n de Producto**: El formulario en ProductManager envÃ­a los datos al handler `inventory:save-product`
 2. **Subida de Imagen**: El handler `inventory:upload-image` procesa la imagen y la guarda en el sistema de archivos
-3. **Búsqueda en POS**: El handler `sales:search-products` ahora busca en todos los campos nuevos
-4. **Visualización**: El ProductHelperCard muestra la imagen o el fallback
+3. **BÃºsqueda en POS**: El handler `sales:search-products` ahora busca en todos los campos nuevos
+4. **VisualizaciÃ³n**: El ProductHelperCard muestra la imagen o el fallback
 
 ## Data Models
 
-### Extensión de la Tabla Products
+### ExtensiÃ³n de la Tabla Products
 
 Se agregan cuatro columnas nullable a la tabla `products`:
 
@@ -72,23 +72,23 @@ const CREATE_PRODUCTS = `
     price_usd         REAL NOT NULL DEFAULT 0,
     stock             REAL NOT NULL DEFAULT 0,
     tax_type          TEXT NOT NULL DEFAULT 'G' CHECK(tax_type IN ('G', 'R', 'E', 'A')),
-    -- Task 28: Nuevos campos de identificación visual y ubicación
+    -- Task 28: Nuevos campos de identificaciÃ³n visual y ubicaciÃ³n
     image_path        TEXT,           -- Ruta relativa de la imagen del producto
-    use_case          TEXT,           -- Caso de uso (ej: "para repostería")
-    warehouse_location TEXT,          -- Ubicación física (ej: "Pasillo 4")
-    search_tags       TEXT            -- Etiquetas de búsqueda separadas por comas
+    use_case          TEXT,           -- Caso de uso (ej: "para reposterÃ­a")
+    warehouse_location TEXT,          -- UbicaciÃ³n fÃ­sica (ej: "Pasillo 4")
+    search_tags       TEXT            -- Etiquetas de bÃºsqueda separadas por comas
   );
 `
 ```
 
-### Script de Migración
+### Script de MigraciÃ³n
 
 ```javascript
-// En src/main/db/databaseManager.js - método migrate()
-// Agregar después de la tabla products existente
+// En src/main/db/databaseManager.js - mÃ©todo migrate()
+// Agregar despuÃ©s de la tabla products existente
 
 const MIGRATION_28_VISUAL_WAREHOUSE = `
-  -- Task 28: Agregar columnas de identificación visual y ubicación
+  -- Task 28: Agregar columnas de identificaciÃ³n visual y ubicaciÃ³n
   ALTER TABLE products ADD COLUMN image_path TEXT;
   ALTER TABLE products ADD COLUMN use_case TEXT;
   ALTER TABLE products ADD COLUMN warehouse_location TEXT;
@@ -102,20 +102,20 @@ function hasVisualWarehouseColumns(db) {
   return columnNames.includes('image_path')
 }
 
-// En el método de migración
+// En el mÃ©todo de migraciÃ³n
 if (!hasVisualWarehouseColumns(db)) {
   db.exec(MIGRATION_28_VISUAL_WAREHOUSE)
 }
 ```
 
-### Estructura de Archivos de Imágenes
+### Estructura de Archivos de ImÃ¡genes
 
 ```
 appData/
-└── product-images/
-    ├── {uuid1}.webp
-    ├── {uuid2}.webp
-    └── {uuid3}.jpg    -- Fallback si webp falla
+â””â”€â”€ product-images/
+    â”œâ”€â”€ {uuid1}.webp
+    â”œâ”€â”€ {uuid2}.webp
+    â””â”€â”€ {uuid3}.jpg    -- Fallback si webp falla
 ```
 
 ## Components and Interfaces
@@ -134,7 +134,7 @@ const PRODUCT_FIELDS = `
   p.image_path, p.use_case, p.warehouse_location, p.search_tags
 `
 
-// Registrar el handler de subida de imágenes
+// Registrar el handler de subida de imÃ¡genes
 ipcMain.handle('inventory:upload-image', async (_event, payload) => {
   const { productId, imageData } = payload  // imageData puede ser base64 o buffer
   
@@ -191,12 +191,12 @@ ipcMain.handle('inventory:upload-image', async (_event, payload) => {
 async function processImage(imageData, options = {}) {
   const { maxDimension = 1200, quality = 80, format = 'webp' } = options
   
-  // Importar sharp dinámicamente para manejar error si no está instalado
+  // Importar sharp dinÃ¡micamente para manejar error si no estÃ¡ instalado
   let sharp
   try {
     sharp = require('sharp')
   } catch (e) {
-    // Fallback: guardar sin procesar si sharp no está disponible
+    // Fallback: guardar sin procesar si sharp no estÃ¡ disponible
     return { data: imageData, format: 'jpg' }
   }
   
@@ -213,7 +213,7 @@ async function processImage(imageData, options = {}) {
     pipeline = pipeline.resize(resizeOptions)
   }
   
-  // Comprimir según formato
+  // Comprimir segÃºn formato
   if (format === 'webp') {
     pipeline = pipeline.webp({ quality })
   } else if (format === 'jpeg' || format === 'jpg') {
@@ -225,7 +225,7 @@ async function processImage(imageData, options = {}) {
 }
 ```
 
-### 2. Actualización del Handler de Guardar Producto
+### 2. ActualizaciÃ³n del Handler de Guardar Producto
 
 ```javascript
 // Actualizar las queries INSERT y UPDATE en inventory:save-product
@@ -269,13 +269,13 @@ db.prepare(`
 })
 ```
 
-### 3. Búsqueda Fuzzy en POS
+### 3. BÃºsqueda Fuzzy en POS
 
 ```javascript
 // src/main/ipc/saleHandlers.js - sales:search-products
 
 ipcMain.handle('sales:search-products', (_event, payload) => {
-  // ... validación existente ...
+  // ... validaciÃ³n existente ...
   
   const term = `%${payload.query.trim()}%`
   
@@ -298,7 +298,7 @@ ipcMain.handle('sales:search-products', (_event, payload) => {
     LIMIT 20
   `).all(term, term, term, term, term)
   
-  // ... resto del código ...
+  // ... resto del cÃ³digo ...
 })
 ```
 
@@ -316,7 +316,7 @@ const EMPTY_FORM = {
   search_tags: ""
 }
 
-// Agregar campos al formulario de edición/creación
+// Agregar campos al formulario de ediciÃ³n/creaciÃ³n
 function ProductFormFields({ form, onChange, imagePreview, onImageSelect }) {
   return (
     <div className="grid grid-cols-2 gap-4">
@@ -345,16 +345,16 @@ function ProductFormFields({ form, onChange, imagePreview, onImageSelect }) {
               onClick={() => onImageSelect(null)}
               className="absolute -top-2 -right-2 bg-red-500 rounded-full p-1 text-white text-xs"
             >
-              ×
+              Ã—
             </button>
           </div>
         )}
       </div>
       
-      {/* Task 28: Ubicación en depósito */}
+      {/* Task 28: UbicaciÃ³n en depÃ³sito */}
       <div>
         <label className="block text-sm font-medium text-slate-400 mb-1">
-          Ubicación en Depósito
+          UbicaciÃ³n en DepÃ³sito
         </label>
         <input
           type="text"
@@ -374,15 +374,15 @@ function ProductFormFields({ form, onChange, imagePreview, onImageSelect }) {
           type="text"
           value={form.use_case || ''}
           onChange={(e) => onChange('use_case', e.target.value)}
-          placeholder="Ej: para repostería, uso doméstico"
+          placeholder="Ej: para reposterÃ­a, uso domÃ©stico"
           className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white placeholder-slate-500"
         />
       </div>
       
-      {/* Task 28: Etiquetas de búsqueda */}
+      {/* Task 28: Etiquetas de bÃºsqueda */}
       <div className="col-span-2">
         <label className="block text-sm font-medium text-slate-400 mb-1">
-          Etiquetas de Búsqueda <span className="text-slate-500">(opcional)</span>
+          Etiquetas de BÃºsqueda <span className="text-slate-500">(opcional)</span>
         </label>
         <input
           type="text"
@@ -399,7 +399,7 @@ function ProductFormFields({ form, onChange, imagePreview, onImageSelect }) {
   )
 }
 
-// Función para manejar selección de imagen
+// FunciÃ³n para manejar selecciÃ³n de imagen
 async function handleImageSelect(file) {
   if (!file) {
     setForm(f => ({ ...f, image_path: '' }))
@@ -407,7 +407,7 @@ async function handleImageSelect(file) {
     return
   }
   
-  // Convertir a base64 para previsualización
+  // Convertir a base64 para previsualizaciÃ³n
   const reader = new FileReader()
   reader.onload = (e) => {
     setImagePreview(e.target.result)
@@ -438,7 +438,7 @@ import { useState, useEffect } from 'react'
 import { useAppStore } from '../../store/appStore'
 
 /**
- * Tarjeta auxiliar que muestra información visual del producto
+ * Tarjeta auxiliar que muestra informaciÃ³n visual del producto
  * cuando el usuario pasa el mouse o selecciona un producto en el POS
  */
 export default function ProductHelperCard({ product }) {
@@ -460,7 +460,7 @@ export default function ProductHelperCard({ product }) {
       <div className="flex justify-center mb-3">
         {showFallback ? (
           <div className="w-24 h-24 bg-slate-700 rounded-lg flex items-center justify-center text-4xl">
-            📦
+            ðŸ“¦
           </div>
         ) : (
           <img
@@ -481,10 +481,10 @@ export default function ProductHelperCard({ product }) {
         {product.name}
       </h3>
       
-      {/* Ubicación en depósito */}
+      {/* UbicaciÃ³n en depÃ³sito */}
       {product.warehouse_location && (
         <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
-          <span>📍</span>
+          <span>ðŸ“</span>
           <span>{product.warehouse_location}</span>
         </div>
       )}
@@ -492,7 +492,7 @@ export default function ProductHelperCard({ product }) {
       {/* Caso de uso */}
       {product.use_case && (
         <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
-          <span>💡</span>
+          <span>ðŸ’¡</span>
           <span>{product.use_case}</span>
         </div>
       )}
@@ -508,7 +508,7 @@ export default function ProductHelperCard({ product }) {
 }
 ```
 
-### 6. Integración en SalesTerminal
+### 6. IntegraciÃ³n en SalesTerminal
 
 ```jsx
 // src/renderer/src/components/pos/SalesTerminal.jsx
@@ -519,7 +519,7 @@ import ProductHelperCard from './ProductHelperCard'
 const [hoveredProduct, setHoveredProduct] = useState(null)
 const [helperPosition, setHelperPosition] = useState({ x: 0, y: 0 })
 
-// En el render de resultados de búsqueda:
+// En el render de resultados de bÃºsqueda:
 <div className="grid grid-cols-4 gap-2">
   {results.map((product) => (
     <div
@@ -549,41 +549,41 @@ const [helperPosition, setHelperPosition] = useState({ x: 0, y: 0 })
 
 ## Correctness Properties
 
-*Una propiedad es una característica o comportamiento que debe ser verdadero en todas las ejecuciones válidas del sistema—esencialmente, una declaración formal de lo que el sistema debe hacer. Las propiedades sirven como puente entre las especificaciones legibles por humanos y las garantías de verificabilidad automática.*
+*Una propiedad es una caracterÃ­stica o comportamiento que debe ser verdadero en todas las ejecuciones vÃ¡lidas del sistemaâ€”esencialmente, una declaraciÃ³n formal de lo que el sistema debe hacer. Las propiedades sirven como puente entre las especificaciones legibles por humanos y las garantÃ­as de verificabilidad automÃ¡tica.*
 
-### Property 1: Búsqueda fuzzy encuentra productos por ubicación
+### Property 1: BÃºsqueda fuzzy encuentra productos por ubicaciÃ³n
 
-*Para cualquier* término de búsqueda y cualquier producto con `warehouse_location` establecido, buscar ese término debe retornar el producto en los resultados.
+*Para cualquier* tÃ©rmino de bÃºsqueda y cualquier producto con `warehouse_location` establecido, buscar ese tÃ©rmino debe retornar el producto en los resultados.
 
 **Validates: Requirements 4.4**
 
-### Property 2: Búsqueda fuzzy encuentra productos por caso de uso
+### Property 2: BÃºsqueda fuzzy encuentra productos por caso de uso
 
-*Para cualquier* término de búsqueda y cualquier producto con `use_case` establecido, buscar ese término debe retornar el producto en los resultados.
+*Para cualquier* tÃ©rmino de bÃºsqueda y cualquier producto con `use_case` establecido, buscar ese tÃ©rmino debe retornar el producto en los resultados.
 
 **Validates: Requirements 4.3**
 
-### Property 3: Búsqueda fuzzy encuentra productos por etiquetas
+### Property 3: BÃºsqueda fuzzy encuentra productos por etiquetas
 
-*Para cualquier* término de búsqueda y cualquier producto con `search_tags` establecido, buscar ese término debe retornar el producto en los resultados.
+*Para cualquier* tÃ©rmino de bÃºsqueda y cualquier producto con `search_tags` establecido, buscar ese tÃ©rmino debe retornar el producto en los resultados.
 
 **Validates: Requirements 4.5**
 
 ### Property 4: Fallback de imagen para path nulo
 
-*Para cualquier* producto donde `image_path` es null o vacío, el sistema debe mostrar el icono de fallback (📦) sin lanzar error.
+*Para cualquier* producto donde `image_path` es null o vacÃ­o, el sistema debe mostrar el icono de fallback (ðŸ“¦) sin lanzar error.
 
 **Validates: Requirements 6.5**
 
 ### Property 5: Fallback de imagen para archivo inexistente
 
-*Para cualquier* producto donde `image_path` apunta a un archivo que no existe en el sistema de archivos, el sistema debe mostrar el icono de fallback (📦) sin lanzar error.
+*Para cualquier* producto donde `image_path` apunta a un archivo que no existe en el sistema de archivos, el sistema debe mostrar el icono de fallback (ðŸ“¦) sin lanzar error.
 
 **Validates: Requirements 6.3**
 
-### Property 6: Redimensión de imagen preserva aspect ratio
+### Property 6: RedimensiÃ³n de imagen preserva aspect ratio
 
-*Para cualquier* imagen de entrada con dimensiones arbitrarias, después del procesamiento las dimensiones no deben exceder 1200px en su lado más largo y la proporción entre ancho y alto debe mantenerse igual.
+*Para cualquier* imagen de entrada con dimensiones arbitrarias, despuÃ©s del procesamiento las dimensiones no deben exceder 1200px en su lado mÃ¡s largo y la proporciÃ³n entre ancho y alto debe mantenerse igual.
 
 **Validates: Requirements 2.2**
 
@@ -598,7 +598,7 @@ const [helperPosition, setHelperPosition] = useState({ x: 0, y: 0 })
 2. **Error de procesamiento de imagen**:
    - Capturar errores de sharp
    - Hacer fallback a guardar la imagen original si el procesamiento falla
-   - Loguear el error para diagnóstico
+   - Loguear el error para diagnÃ³stico
 
 3. **Error de sistema de archivos**:
    - Verificar permisos de escritura antes de guardar
@@ -607,13 +607,13 @@ const [helperPosition, setHelperPosition] = useState({ x: 0, y: 0 })
 
 4. **Error de base de datos**:
    - Manejar columnas ya existentes (sqlite SKIP)
-   - Preservar datos existentes durante migración
+   - Preservar datos existentes durante migraciÃ³n
 
 ### Manejo de Errores en el Frontend
 
 1. **Imagen no encontrada en renderizado**:
    - Usar onError en img para detectar fallos
-   - Mostrar fallback automáticamente
+   - Mostrar fallback automÃ¡ticamente
    - No bloquear la interfaz
 
 2. **Error al subir imagen**:
@@ -621,7 +621,7 @@ const [helperPosition, setHelperPosition] = useState({ x: 0, y: 0 })
    - Permitir reintento
    - No perder los otros datos del formulario
 
-3. **Búsqueda sin resultados**:
+3. **BÃºsqueda sin resultados**:
    - Mantener comportamiento actual del POS
    - Mostrar "Sin resultados" si aplica
 
@@ -629,38 +629,38 @@ const [helperPosition, setHelperPosition] = useState({ x: 0, y: 0 })
 
 ### Enfoque de Pruebas Dual
 
-- **Pruebas unitarias**: Verificar casos específicos, edge cases y condiciones de error
+- **Pruebas unitarias**: Verificar casos especÃ­ficos, edge cases y condiciones de error
 - **Pruebas de propiedad**: Verificar propiedades universales en todos los entradas
-- **Juntos**: cobertura integral (unit tests capturan bugs concretos, property tests verifican corrección general)
+- **Juntos**: cobertura integral (unit tests capturan bugs concretos, property tests verifican correcciÃ³n general)
 
-### Cuándo Incluir Pruebas de Propiedades
+### CuÃ¡ndo Incluir Pruebas de Propiedades
 
 PBT ES apropiado para:
-- Funciones puras con comportamiento claro de entrada/salida (parsers, serializadores, transformaciones de datos, algoritmos, lógica de negocio)
-- Features con propiedades universales que mantienen a través de un amplio espacio de entrada
+- Funciones puras con comportamiento claro de entrada/salida (parsers, serializadores, transformaciones de datos, algoritmos, lÃ³gica de negocio)
+- Features con propiedades universales que mantienen a travÃ©s de un amplio espacio de entrada
 
 PBT NO ES apropiado para:
-- Infraestrutura como Código (IaC): usar tests de snapshot y verificación de políticas
-- Renderizado de UI y layout: usar tests de snapshot/regresión visual
-- Operaciones CRUD simples sin lógica de transformación: usar tests basados en ejemplos
-- Validación de configuración: usar validación de schema y tests basados en ejemplos
+- Infraestrutura como CÃ³digo (IaC): usar tests de snapshot y verificaciÃ³n de polÃ­ticas
+- Renderizado de UI y layout: usar tests de snapshot/regresiÃ³n visual
+- Operaciones CRUD simples sin lÃ³gica de transformaciÃ³n: usar tests basados en ejemplos
+- ValidaciÃ³n de configuraciÃ³n: usar validaciÃ³n de schema y tests basados en ejemplos
 
 **Para esta tarea, PBT ES apropiado** porque:
-- El procesamiento de imágenes tiene lógica de transformación clara
-- La búsqueda fuzzy tiene propiedades universales que pueden probarse
-- El fallback de imágenes puede probarse con múltiples valores de entrada
+- El procesamiento de imÃ¡genes tiene lÃ³gica de transformaciÃ³n clara
+- La bÃºsqueda fuzzy tiene propiedades universales que pueden probarse
+- El fallback de imÃ¡genes puede probarse con mÃºltiples valores de entrada
 
-### Configuración de Pruebas de Propiedades
+### ConfiguraciÃ³n de Pruebas de Propiedades
 
-- **Framework**: Vitest con librería fast-check o similar
-- **Iteraciones mínimas**: 100 por propiedad
-- **Etiquetas**: cada test debe referenciar su propiedad del documento de diseño
+- **Framework**: Vitest con librerÃ­a fast-check o similar
+- **Iteraciones mÃ­nimas**: 100 por propiedad
+- **Etiquetas**: cada test debe referenciar su propiedad del documento de diseÃ±o
 
 ### Archivo de Tests: tests/main/ipc/task28VisualWarehouse.test.js
 
 ```javascript
 /**
- * Tests para Task 28: Módulo de Identificación Visual y Ubicación de Depósito
+ * Tests para Task 28: MÃ³dulo de IdentificaciÃ³n Visual y UbicaciÃ³n de DepÃ³sito
  * 
  * Feature: task-28-visual-identification-warehouse
  */
@@ -696,7 +696,7 @@ describe('TEST-28-001: Schema de productos con nuevas columnas', () => {
 })
 
 // TEST-28-002: Verificar guardado de imagen procesada
-describe('TEST-28-002: Subida y procesamiento de imágenes', () => {
+describe('TEST-28-002: Subida y procesamiento de imÃ¡genes', () => {
   const testProductId = 'test-product-uuid-123'
   const testImageBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
   
@@ -710,7 +710,7 @@ describe('TEST-28-002: Subida y procesamiento de imágenes', () => {
     expect(result.data.imagePath).toMatch(/^product-images\/.+\.(webp|jpg)$/)
   })
   
-  test('el archivo debe existir físicamente', async () => {
+  test('el archivo debe existir fÃ­sicamente', async () => {
     const result = await window.api.uploadImage({
       productId: testProductId,
       imageData: testImageBase64
@@ -721,7 +721,7 @@ describe('TEST-28-002: Subida y procesamiento de imágenes', () => {
     expect(exists).toBe(true)
   })
   
-  test('el nombre del archivo debe seguir el patrón [uuid].[formato]', async () => {
+  test('el nombre del archivo debe seguir el patrÃ³n [uuid].[formato]', async () => {
     const result = await window.api.uploadImage({
       productId: testProductId,
       imageData: testImageBase64
@@ -732,12 +732,12 @@ describe('TEST-28-002: Subida y procesamiento de imágenes', () => {
   })
 })
 
-// TEST-28-003: Búsqueda por warehouse_location
-describe('TEST-28-003: Búsqueda por ubicación de depósito', () => {
+// TEST-28-003: BÃºsqueda por warehouse_location
+describe('TEST-28-003: BÃºsqueda por ubicaciÃ³n de depÃ³sito', () => {
   test('buscar "Pasillo" debe encontrar producto con warehouse_location="Pasillo 4"', async () => {
     // Crear producto de prueba
     await window.api.saveProduct({
-      name: 'Producto Test Ubicación',
+      name: 'Producto Test UbicaciÃ³n',
       category_id: 'test-category',
       unit_type: 'unit',
       price_usd: 10,
@@ -751,7 +751,7 @@ describe('TEST-28-003: Búsqueda por ubicación de depósito', () => {
     expect(result.data.some(p => p.warehouse_location === 'Pasillo 4')).toBe(true)
   })
   
-  test('búsqueda fuzzy debe encontrar producto con ubicación parcial', async () => {
+  test('bÃºsqueda fuzzy debe encontrar producto con ubicaciÃ³n parcial', async () => {
     const result = await window.api.searchProducts({ query: '4' })
     
     expect(result.success).toBe(true)
@@ -759,9 +759,9 @@ describe('TEST-28-003: Búsqueda por ubicación de depósito', () => {
   })
 })
 
-// TEST-28-004: Búsqueda por use_case
-describe('TEST-28-004: Búsqueda por caso de uso', () => {
-  test('buscar "repostería" debe encontrar producto con use_case="para repostería"', async () => {
+// TEST-28-004: BÃºsqueda por use_case
+describe('TEST-28-004: BÃºsqueda por caso de uso', () => {
+  test('buscar "reposterÃ­a" debe encontrar producto con use_case="para reposterÃ­a"', async () => {
     // Crear producto de prueba
     await window.api.saveProduct({
       name: 'Producto Test Caso Uso',
@@ -769,20 +769,20 @@ describe('TEST-28-004: Búsqueda por caso de uso', () => {
       unit_type: 'unit',
       price_usd: 15,
       stock: 50,
-      use_case: 'para repostería'
+      use_case: 'para reposterÃ­a'
     })
     
-    const result = await window.api.searchProducts({ query: 'repostería' })
+    const result = await window.api.searchProducts({ query: 'reposterÃ­a' })
     
     expect(result.success).toBe(true)
-    expect(result.data.some(p => p.use_case === 'para repostería')).toBe(true)
+    expect(result.data.some(p => p.use_case === 'para reposterÃ­a')).toBe(true)
   })
   
-  test('búsqueda por caso de uso parcial', async () => {
+  test('bÃºsqueda por caso de uso parcial', async () => {
     const result = await window.api.searchProducts({ query: 'repos' })
     
     expect(result.success).toBe(true)
-    expect(result.data.some(p => p.use_case === 'para repostería')).toBe(true)
+    expect(result.data.some(p => p.use_case === 'para reposterÃ­a')).toBe(true)
   })
 })
 
@@ -810,14 +810,14 @@ describe('TEST-28-005: Fallback de imagen para archivo inexistente', () => {
   test('debe mostrar fallback cuando image_path apunta a archivo inexistente', () => {
     const product = {
       id: 'test-2',
-      name: 'Producto con ruta inválida',
+      name: 'Producto con ruta invÃ¡lida',
       image_path: 'product-images/non-existent-file.webp',
       warehouse_location: 'Pasillo 2',
-      use_case: 'uso específico',
+      use_case: 'uso especÃ­fico',
       price_usd: 20
     }
     
-    // Simular verificación de archivo
+    // Simular verificaciÃ³n de archivo
     const fullPath = path.join(app.getPath('userData'), product.image_path)
     const fileExists = fs.existsSync(fullPath)
     const imageUrl = product.image_path && fileExists
@@ -854,8 +854,8 @@ describe('TEST-28-005: Fallback de imagen para archivo inexistente', () => {
 
 import { fc } from 'fast-check'
 
-// Property: La búsqueda siempre retorna productos activos
-test('Feature: task-28-visual-identification-warehouse, Property: Búsqueda solo retorna activos', 
+// Property: La bÃºsqueda siempre retorna productos activos
+test('Feature: task-28-visual-identification-warehouse, Property: BÃºsqueda solo retorna activos', 
   fc.asyncProperty(
     fc.string({ minLength: 1, maxLength: 50 }),
     async (searchTerm) => {
@@ -869,8 +869,8 @@ test('Feature: task-28-visual-identification-warehouse, Property: Búsqueda solo
   )
 )
 
-// Property: La búsqueda fuzzy es distributiva
-test('Feature: task-28-visual-identification-warehouse, Property: Búsqueda distribuida',
+// Property: La bÃºsqueda fuzzy es distributiva
+test('Feature: task-28-visual-identification-warehouse, Property: BÃºsqueda distribuida',
   fc.asyncProperty(
     fc.string({ minLength: 1, maxLength: 20 }),
     async (term) => {
@@ -879,20 +879,20 @@ test('Feature: task-28-visual-identification-warehouse, Property: Búsqueda dist
         window.api.searchProducts({ query: term.toLowerCase() })
       ])
       
-      // Ambos resultados deben tener el mismo tamaño
+      // Ambos resultados deben tener el mismo tamaÃ±o
       expect(result1.data.length).toBe(result2.data.length)
     }
   )
 )
 
-// Property: Productos con warehouse_location son encontrados por su ubicación
-test('Feature: task-28-visual-identification-warehouse, Property: Ubicación encontrada',
+// Property: Productos con warehouse_location son encontrados por su ubicaciÃ³n
+test('Feature: task-28-visual-identification-warehouse, Property: UbicaciÃ³n encontrada',
   fc.asyncProperty(
     fc.string({ minLength: 3, maxLength: 30 }),
     async (location) => {
       const result = await window.api.searchProducts({ query: location })
       if (result.success) {
-        // Si hay resultados, deben contener la ubicación o ser正确的
+        // Si hay resultados, deben contener la ubicaciÃ³n o seræ­£ç¡®çš„
         result.data.forEach(p => {
           if (p.warehouse_location) {
             expect(p.warehouse_location.toLowerCase()).toContain(location.toLowerCase())
@@ -904,7 +904,7 @@ test('Feature: task-28-visual-identification-warehouse, Property: Ubicación enc
 )
 ```
 
-### Configuración de Vitest
+### ConfiguraciÃ³n de Vitest
 
 ```javascript
 // vitest.config.js o en package.json

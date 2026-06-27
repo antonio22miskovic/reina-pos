@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ZReportTemplate.jsx
  * Componente de Reporte Z (cierre de turno) para impresoras térmicas 80mm.
  * Reutiliza los mismos estilos inline que ReceiptTemplate.jsx.
@@ -78,7 +78,7 @@ const styles = {
 export default function ZReportTemplate({
   summary,
   closingTime,
-  businessName = 'Nexa POS'
+  businessName = 'Reina POS'
 }) {
   if (!summary) return null
 

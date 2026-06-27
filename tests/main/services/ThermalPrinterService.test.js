@@ -37,8 +37,8 @@ const BASE_BUSINESS = {
 
 /**
  * Ayudante: busca una subcadena textual (UTF-8) dentro de un buffer ESC/POS.
- * El buffer usa CP850, así que decodificamos con TextDecoder('utf-8') para strings ASCII/UTF-8,
- * pero para caracteres españoles (ñ) primero decodificamos con CP850.
+ * El buffer usa CP850, asÃ­ que decodificamos con TextDecoder('utf-8') para strings ASCII/UTF-8,
+ * pero para caracteres espaÃ±oles (Ã±) primero decodificamos con CP850.
  */
 function bufContainsText(buf, text) {
   const decoded = iconv.decode(Buffer.from(buf), 'CP850')
@@ -84,22 +84,22 @@ describe('buildReceipt', () => {
     expect(bufContainsText(buf, 'J-12345678-0')).toBe(true)
   })
 
-  it('incluye la dirección del negocio', () => {
+  it('incluye la direcciÃ³n del negocio', () => {
     const buf = buildReceipt(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS)
     expect(bufContainsText(buf, 'Av. Principal, Local 5, Caracas')).toBe(true)
   })
 
-  it('incluye el teléfono del negocio', () => {
+  it('incluye el telÃ©fono del negocio', () => {
     const buf = buildReceipt(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS)
     expect(bufContainsText(buf, 'Telf: 0212-5555555')).toBe(true)
   })
 
-  it('incluye número de factura secuencial FACT-000001', () => {
+  it('incluye nÃºmero de factura secuencial FACT-000001', () => {
     const buf = buildReceipt(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS)
     expect(bufContainsText(buf, 'FACT-000001')).toBe(true)
   })
 
-  it('pierde 6 dígitos para FACT-000042', () => {
+  it('pierde 6 dÃ­gitos para FACT-000042', () => {
     const sale42 = { ...BASE_SALE, invoice_number: 42 }
     const buf = buildReceipt(sale42, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS)
     expect(bufContainsText(buf, 'FACT-000042')).toBe(true)
@@ -116,14 +116,14 @@ describe('buildReceipt', () => {
     expect(bufContainsText(buf, 'Admin')).toBe(true)
   })
 
-  it('incluye nombres de productos en las líneas de items', () => {
+  it('incluye nombres de productos en las lÃ­neas de items', () => {
     const buf = buildReceipt(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS)
     expect(bufContainsText(buf, 'Arroz Premium 1kg')).toBe(true)
     expect(bufContainsText(buf, 'Harina PAN 1kg')).toBe(true)
     expect(bufContainsText(buf, 'Carne de Res (kg)')).toBe(true)
   })
 
-  it('incluye cantidades con formato según unit_type (un)', () => {
+  it('incluye cantidades con formato segÃºn unit_type (un)', () => {
     const buf = buildReceipt(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS)
     expect(bufContainsText(buf, '2 un')).toBe(true)
     expect(bufContainsText(buf, '3 un')).toBe(true)
@@ -150,7 +150,7 @@ describe('buildReceipt', () => {
     expect(bufContainsText(buf, 'Bs 46.80 / $1')).toBe(true)
   })
 
-  it('incluye desglose de métodos de pago con etiquetas en español', () => {
+  it('incluye desglose de mÃ©todos de pago con etiquetas en espaÃ±ol', () => {
     const buf = buildReceipt(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS)
     expect(bufContainsText(buf, 'Efectivo USD')).toBe(true)
     expect(bufContainsText(buf, 'Zelle')).toBe(true)
@@ -161,7 +161,7 @@ describe('buildReceipt', () => {
     expect(bufContainsText(buf, 'Ref: ZELLE-123')).toBe(true)
   })
 
-  it('incluye crédito pendiente cuando is_credit=1', () => {
+  it('incluye crÃ©dito pendiente cuando is_credit=1', () => {
     const creditSale = {
       ...BASE_SALE,
       is_credit: 1,
@@ -174,14 +174,14 @@ describe('buildReceipt', () => {
     expect(bufContainsText(buf, '$15.00')).toBe(true)
   })
 
-  it('incluye datos del cliente cuando customer_name está presente', () => {
+  it('incluye datos del cliente cuando customer_name estÃ¡ presente', () => {
     const withCustomer = {
       ...BASE_SALE,
-      customer_name: 'Juan Pérez',
+      customer_name: 'Juan PÃ©rez',
       customer_tax_id: 'V12345678'
     }
     const buf = buildReceipt(withCustomer, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS)
-    expect(bufContainsText(buf, 'Juan Pérez')).toBe(true)
+    expect(bufContainsText(buf, 'Juan PÃ©rez')).toBe(true)
     expect(bufContainsText(buf, 'V12345678')).toBe(true)
   })
 
@@ -194,34 +194,34 @@ describe('buildReceipt', () => {
 
   it('usa defaults si business es null', () => {
     const buf = buildReceipt(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, null)
-    expect(bufContainsText(buf, 'Nexa POS')).toBe(true)
+    expect(bufContainsText(buf, 'Reina POS')).toBe(true)
     expect(bufContainsText(buf, 'J-00000000-0')).toBe(true)
   })
 
-  it('usa defaults si business está vacío', () => {
+  it('usa defaults si business estÃ¡ vacÃ­o', () => {
     const buf = buildReceipt(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, {})
-    expect(bufContainsText(buf, 'Nexa POS')).toBe(true)
+    expect(bufContainsText(buf, 'Reina POS')).toBe(true)
     expect(bufContainsText(buf, 'J-00000000-0')).toBe(true)
   })
 
-  it('codifica caracteres españoles en CP850 (ñ, Ñ, acentos)', () => {
+  it('codifica caracteres espaÃ±oles en CP850 (Ã±, Ã‘, acentos)', () => {
     const spanishItems = [
       {
-        product_name: 'Piña',
+        product_name: 'PiÃ±a',
         quantity: 1,
         unit_type: 'unit',
         price_usd: 2.0,
         total_usd: 2.0
       },
       {
-        product_name: 'Ñoquis',
+        product_name: 'Ã‘oquis',
         quantity: 1,
         unit_type: 'unit',
         price_usd: 3.0,
         total_usd: 3.0
       },
       {
-        product_name: 'Éxito',
+        product_name: 'Ã‰xito',
         quantity: 1,
         unit_type: 'unit',
         price_usd: 5.0,
@@ -230,19 +230,19 @@ describe('buildReceipt', () => {
     ]
     const buf = buildReceipt(BASE_SALE, spanishItems, BASE_PAYMENTS, BASE_BUSINESS)
 
-    // Verificación a nivel de buffer: buscamos la representación en CP850
-    // Ñ mayúscula en CP850 = 0xA5, ñ = 0xA4, é = 0x82, í = 0xA1
-    expect(bufContainsText(buf, 'Piña')).toBe(true)
-    expect(bufContainsText(buf, 'Ñoquis')).toBe(true)
-    expect(bufContainsText(buf, 'Éxito')).toBe(true)
+    // VerificaciÃ³n a nivel de buffer: buscamos la representaciÃ³n en CP850
+    // Ã‘ mayÃºscula en CP850 = 0xA5, Ã± = 0xA4, Ã© = 0x82, Ã­ = 0xA1
+    expect(bufContainsText(buf, 'PiÃ±a')).toBe(true)
+    expect(bufContainsText(buf, 'Ã‘oquis')).toBe(true)
+    expect(bufContainsText(buf, 'Ã‰xito')).toBe(true)
   })
 
-  it('incluye al menos 20 líneas (LF = 0x0A) para un ticket normal', () => {
+  it('incluye al menos 20 lÃ­neas (LF = 0x0A) para un ticket normal', () => {
     const buf = buildReceipt(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS)
     expect(countLines(buf)).toBeGreaterThanOrEqual(20)
   })
 
-  it('no incluye sección de crédito si is_credit=0', () => {
+  it('no incluye secciÃ³n de crÃ©dito si is_credit=0', () => {
     const buf = buildReceipt(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS)
     expect(bufContainsText(buf, 'CREDITO PENDIENTE')).toBe(false)
   })
@@ -264,27 +264,27 @@ describe('buildReceipt', () => {
 
   it('trunca nombres de productos largos (>28 chars)', () => {
     const longItem = [
-      { product_name: 'Jabón Líquido para Trastes Limón 500ml Ultra', quantity: 1, unit_type: 'unit', price_usd: 3.5, total_usd: 3.5 }
+      { product_name: 'JabÃ³n LÃ­quido para Trastes LimÃ³n 500ml Ultra', quantity: 1, unit_type: 'unit', price_usd: 3.5, total_usd: 3.5 }
     ]
     const buf = buildReceipt(BASE_SALE, longItem, BASE_PAYMENTS, BASE_BUSINESS)
     const decoded = iconv.decode(Buffer.from(buf), 'CP850')
     // El nombre se trunca a 25 chars + '...' = 28 chars total
-    expect(decoded.includes('Jabón Líquido para Traste...')).toBe(true)
+    expect(decoded.includes('JabÃ³n LÃ­quido para Traste...')).toBe(true)
     // El nombre completo NO debe aparecer
-    expect(decoded.includes('Jabón Líquido para Trastes Limón 500ml Ultra')).toBe(false)
+    expect(decoded.includes('JabÃ³n LÃ­quido para Trastes LimÃ³n 500ml Ultra')).toBe(false)
   })
 
-  // ─── Tests de configuración variable ──────────────────────────────────────
+  // â”€â”€â”€ Tests de configuraciÃ³n variable â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   describe('paperWidth=32 (58mm)', () => {
-    it('produce líneas de 32 caracteres en sep()', () => {
+    it('produce lÃ­neas de 32 caracteres en sep()', () => {
       const buf = buildReceiptWith(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS, { paperWidth: 32 })
       const decoded = iconv.decode(Buffer.from(buf), 'CP850')
-      // Buscar la línea de separación (---...)
+      // Buscar la lÃ­nea de separaciÃ³n (---...)
       const lines = decoded.split('\n')
       const sepLines = lines.filter((l) => l.startsWith('---'))
       expect(sepLines.length).toBeGreaterThan(0)
-      // Cada línea de separación debe tener exactamente 32 guiones
+      // Cada lÃ­nea de separaciÃ³n debe tener exactamente 32 guiones
       for (const sl of sepLines) {
         // puede tener espacios por centrado, buscar la parte de guiones
         const dashRun = sl.match(/-+/)?.[0] || ''
@@ -294,12 +294,12 @@ describe('buildReceipt', () => {
 
     it('itemLine usa maxName=18 para paperWidth=32', () => {
       const longItem = [
-        { product_name: 'Jabón Líquido para Trastes 500ml', quantity: 1, unit_type: 'unit', price_usd: 3.5, total_usd: 3.5 }
+        { product_name: 'JabÃ³n LÃ­quido para Trastes 500ml', quantity: 1, unit_type: 'unit', price_usd: 3.5, total_usd: 3.5 }
       ]
       const buf = buildReceiptWith(BASE_SALE, longItem, BASE_PAYMENTS, BASE_BUSINESS, { paperWidth: 32 })
       const decoded = iconv.decode(Buffer.from(buf), 'CP850')
-      // maxName = 32-14 = 18. name.slice(0, 15) + '...' → 'Jabón Líquido p...'
-      expect(decoded.includes('Jabón Líquido p...')).toBe(true)
+      // maxName = 32-14 = 18. name.slice(0, 15) + '...' â†’ 'JabÃ³n LÃ­quido p...'
+      expect(decoded.includes('JabÃ³n LÃ­quido p...')).toBe(true)
     })
   })
 
@@ -323,7 +323,7 @@ describe('buildReceipt', () => {
     it('none termina solo en FEED_3 sin CUT', () => {
       const buf = buildReceiptWith(BASE_SALE, BASE_ITEMS, BASE_PAYMENTS, BASE_BUSINESS, { cutType: 'none' })
       const len = buf.length
-      // Últimos bytes son FEED_3 (0x1B 0x64 0x03), no CUT
+      // Ãšltimos bytes son FEED_3 (0x1B 0x64 0x03), no CUT
       expect(buf[len - 3]).toBe(0x1B)
       expect(buf[len - 2]).toBe(0x64)
       expect(buf[len - 1]).toBe(0x03)
@@ -331,24 +331,24 @@ describe('buildReceipt', () => {
   })
 
   describe('encoding', () => {
-    it('latin1 codifica ñ como 0xF1', () => {
+    it('latin1 codifica Ã± como 0xF1', () => {
       const spanishItem = [{
-        product_name: 'Piña', quantity: 1, unit_type: 'unit',
+        product_name: 'PiÃ±a', quantity: 1, unit_type: 'unit',
         price_usd: 2, total_usd: 2
       }]
       const buf = buildReceiptWith(BASE_SALE, spanishItem, BASE_PAYMENTS, BASE_BUSINESS, { encoding: 'latin1' })
-      // Buscar el byte 0xF1 (ñ en Latin-1)
+      // Buscar el byte 0xF1 (Ã± en Latin-1)
       const idx = buf.indexOf(0xF1)
       expect(idx).toBeGreaterThanOrEqual(0)
     })
 
-    it('CP850 codifica ñ como 0xA4', () => {
+    it('CP850 codifica Ã± como 0xA4', () => {
       const spanishItem = [{
-        product_name: 'Piña', quantity: 1, unit_type: 'unit',
+        product_name: 'PiÃ±a', quantity: 1, unit_type: 'unit',
         price_usd: 2, total_usd: 2
       }]
       const buf = buildReceiptWith(BASE_SALE, spanishItem, BASE_PAYMENTS, BASE_BUSINESS, { encoding: 'CP850' })
-      // Buscar el byte 0xA4 (ñ en CP850)
+      // Buscar el byte 0xA4 (Ã± en CP850)
       const idx = buf.indexOf(0xA4)
       expect(idx).toBeGreaterThanOrEqual(0)
     })
@@ -365,8 +365,8 @@ describe('buildReceipt', () => {
 
     it('retorna helpers que usan el encoding configurado', () => {
       const H = createHelpers({ encoding: 'latin1' })
-      const lnBuf = H.ln('Ñ')
-      // latin1: Ñ = 0xD1
+      const lnBuf = H.ln('Ã‘')
+      // latin1: Ã‘ = 0xD1
       expect(lnBuf.includes(0xD1)).toBe(true)
     })
   })

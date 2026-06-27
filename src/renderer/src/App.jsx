@@ -16,12 +16,12 @@ export default function App() {
     document.documentElement.dataset.theme = theme
   }, [theme])
 
-  // Estado de la licencia — null = verificando, objeto = resultado
+  // Estado de la licencia â€” null = verificando, objeto = resultado
   const [licenseStatus, setLicenseStatus] = useState(null)
 
   useEffect(() => {
-    // Verifica la licencia ANTES de cualquier otra acción al arrancar
-    // Si la licencia es inválida, bloquea el acceso a toda la app
+    // Verifica la licencia ANTES de cualquier otra acciÃ³n al arrancar
+    // Si la licencia es invÃ¡lida, bloquea el acceso a toda la app
     checkLicense()
   }, [])
 
@@ -31,16 +31,16 @@ export default function App() {
       if (res.success) {
         setLicenseStatus(res.data)
 
-        // Solo continúa con el flujo normal si la licencia es válida
+        // Solo continÃºa con el flujo normal si la licencia es vÃ¡lida
         if (res.data.isValid) {
           loadAppState()
         }
       } else {
-        // Error de IPC — bloquea con razón INVALID como fallback seguro
+        // Error de IPC â€” bloquea con razÃ³n INVALID como fallback seguro
         setLicenseStatus({ isValid: false, reason: 'INVALID', lifetime: false })
       }
     } catch {
-      // Error inesperado — bloquea por seguridad
+      // Error inesperado â€” bloquea por seguridad
       setLicenseStatus({ isValid: false, reason: 'INVALID', lifetime: false })
     }
   }
@@ -72,7 +72,7 @@ export default function App() {
     }
   }
 
-  // ── Pantalla de carga mientras se verifica la licencia ────────────────────
+  // â”€â”€ Pantalla de carga mientras se verifica la licencia â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (licenseStatus === null) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center">
@@ -84,8 +84,8 @@ export default function App() {
     )
   }
 
-  // ── Guardia de licencia — bloquea TODA la app si la licencia es inválida ──
-  // Ningún componente de la app se renderiza hasta que la licencia sea válida
+  // â”€â”€ Guardia de licencia â€” bloquea TODA la app si la licencia es invÃ¡lida â”€â”€
+  // NingÃºn componente de la app se renderiza hasta que la licencia sea vÃ¡lida
   if (!licenseStatus.isValid) {
     return (
       <LicenseLockScreen
@@ -95,15 +95,15 @@ export default function App() {
     )
   }
 
-  // ── Flujo normal de la app (licencia válida) ──────────────────────────────
+  // â”€â”€ Flujo normal de la app (licencia vÃ¡lida) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-  // Pantalla de carga mientras se verifica el estado de configuración
+  // Pantalla de carga mientras se verifica el estado de configuraciÃ³n
   if (view === 'loading') {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-slate-400 text-sm">Iniciando Nexa POS...</p>
+          <p className="text-slate-400 text-sm">Iniciando Reina POS...</p>
         </div>
       </div>
     )

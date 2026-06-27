@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 
 /**
  * Mensajes de UI para cada código de razón de bloqueo.
@@ -30,7 +30,7 @@ const LOCK_MESSAGES = {
     color:    'text-red-400'
   },
   NOT_FOUND: {
-    title:    'Nexa POS no está activado',
+    title:    'Reina POS no está activado',
     subtitle: 'No se encontró una licencia válida. Ingresa tu token de activación para continuar.',
     icon:     '🔑',
     color:    'text-indigo-400'
@@ -121,7 +121,7 @@ export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
         {/* Header con logo y estado de bloqueo */}
         <div className="text-center">
           <div className="text-5xl mb-3">{msg.icon}</div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Nexa POS</h1>
+          <h1 className="text-2xl font-bold text-white tracking-tight">Reina POS</h1>
           <p className={`text-lg font-semibold mt-2 ${msg.color}`}>{msg.title}</p>
           <p className="text-slate-400 text-sm mt-1 max-w-md mx-auto">{msg.subtitle}</p>
         </div>
@@ -209,13 +209,13 @@ export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
             {isActivating ? (
               <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /><span>Verificando...</span></>
             ) : (
-              <><span>🔓</span><span>Activar Nexa POS</span></>
+              <><span>🔓</span><span>Activar Reina POS</span></>
             )}
           </button>
         </form>
 
         <p className="text-center text-xs text-slate-700">
-          Nexa POS — Sistema de Punto de Venta · Licencia RSA-2048
+          Reina POS — Sistema de Punto de Venta · Licencia RSA-2048
         </p>
       </div>
     </div>

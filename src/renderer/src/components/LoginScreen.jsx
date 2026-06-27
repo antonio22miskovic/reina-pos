@@ -14,7 +14,7 @@ export default function LoginScreen() {
     e.preventDefault()
     setError(null)
 
-    // Validación mínima en el frontend antes de invocar el IPC
+    // ValidaciÃ³n mÃ­nima en el frontend antes de invocar el IPC
     if (!username.trim() || !password) {
       setError('Por favor completa todos los campos.')
       return
@@ -30,8 +30,8 @@ export default function LoginScreen() {
       // Guarda el usuario en el store y redirige al dashboard
       login(response.data)
     } else {
-      // Muestra el mensaje genérico que viene del proceso principal
-      setError(response.error ?? 'Error al iniciar sesión.')
+      // Muestra el mensaje genÃ©rico que viene del proceso principal
+      setError(response.error ?? 'Error al iniciar sesiÃ³n.')
     }
   }
 
@@ -40,8 +40,8 @@ export default function LoginScreen() {
       <div className="w-full max-w-sm">
         {/* Cabecera */}
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-white tracking-tight">Nexa POS</h1>
-          <p className="text-slate-400 mt-1 text-sm">Inicia sesión para continuar</p>
+          <h1 className="text-3xl font-bold text-white tracking-tight">Reina POS</h1>
+          <p className="text-slate-400 mt-1 text-sm">Inicia sesiÃ³n para continuar</p>
         </div>
 
         {/* Tarjeta del formulario */}
@@ -71,7 +71,7 @@ export default function LoginScreen() {
 
             {/* Campo password con toggle de visibilidad */}
             <div className="flex flex-col gap-1">
-              <label className="text-sm font-medium text-slate-300">Contraseña</label>
+              <label className="text-sm font-medium text-slate-300">ContraseÃ±a</label>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
@@ -80,22 +80,22 @@ export default function LoginScreen() {
                     setPassword(e.target.value)
                     setError(null)
                   }}
-                  placeholder="••••••••"
+                  placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                   autoComplete="current-password"
                   className="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2.5
                     text-white placeholder-slate-500 focus:outline-none focus:ring-2
                     focus:ring-indigo-500 transition-colors pr-11"
                 />
-                {/* Botón para mostrar u ocultar la contraseña */}
+                {/* BotÃ³n para mostrar u ocultar la contraseÃ±a */}
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400
                     hover:text-slate-200 transition-colors"
-                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  aria-label={showPassword ? 'Ocultar contraseÃ±a' : 'Mostrar contraseÃ±a'}
                 >
                   {showPassword ? (
-                    // Ícono ojo tachado (ocultar)
+                    // Ãcono ojo tachado (ocultar)
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       className="w-5 h-5"
@@ -111,7 +111,7 @@ export default function LoginScreen() {
                       />
                     </svg>
                   ) : (
-                    // Ícono ojo (mostrar)
+                    // Ãcono ojo (mostrar)
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       className="w-5 h-5"
@@ -144,7 +144,7 @@ export default function LoginScreen() {
               </div>
             )}
 
-            {/* Botón de submit */}
+            {/* BotÃ³n de submit */}
             <button
               type="submit"
               disabled={isLoading}
@@ -155,12 +155,12 @@ export default function LoginScreen() {
               {isLoading && (
                 <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
               )}
-              {isLoading ? 'Verificando...' : 'Iniciar Sesión'}
+              {isLoading ? 'Verificando...' : 'Iniciar SesiÃ³n'}
             </button>
           </div>
         </form>
 
-        <p className="text-center text-xs text-slate-600 mt-4">Nexa POS v1.0.0</p>
+        <p className="text-center text-xs text-slate-600 mt-4">Reina POS v1.0.0</p>
       </div>
     </div>
   )

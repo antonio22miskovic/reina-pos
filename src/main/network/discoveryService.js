@@ -15,9 +15,9 @@ const BROADCAST_INTERVAL_MS = 5000
 /**
  * Tipo de mensaje del protocolo de descubrimiento.
  */
-const DISCOVERY_MSG_TYPE = 'NEXA_POS_DISCOVERY'
+const DISCOVERY_MSG_TYPE = 'reina_pos_DISCOVERY'
 
-// ─── Estado del servicio ──────────────────────────────────────────────────────
+// â”€â”€â”€ Estado del servicio â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 let broadcastSocket = null   // Socket UDP del main para emitir broadcasts
 let listenSocket    = null   // Socket UDP del nodo para escuchar broadcasts
@@ -46,11 +46,11 @@ function getLocalIp() {
  * Inicia el servicio de descubrimiento en modo 'main'.
  * Emite un broadcast UDP cada 5 segundos con la IP y puerto del servidor de sync.
  *
- * @param {number} syncPort - Puerto del servidor Express de sincronización
+ * @param {number} syncPort - Puerto del servidor Express de sincronizaciÃ³n
  */
 export function startMainDiscovery(syncPort = 4545) {
   if (broadcastSocket) {
-    console.log('[discovery] El broadcast ya está activo.')
+    console.log('[discovery] El broadcast ya estÃ¡ activo.')
     return
   }
 
@@ -61,7 +61,7 @@ export function startMainDiscovery(syncPort = 4545) {
   broadcastSocket.bind(() => {
     broadcastSocket.setBroadcast(true)
 
-    // Función que emite el mensaje de descubrimiento
+    // FunciÃ³n que emite el mensaje de descubrimiento
     const sendBroadcast = () => {
       const message = Buffer.from(
         JSON.stringify({
@@ -103,7 +103,7 @@ export function startMainDiscovery(syncPort = 4545) {
  */
 export function startNodeDiscovery(onDiscovered) {
   if (listenSocket) {
-    console.log('[discovery] El listener ya está activo.')
+    console.log('[discovery] El listener ya estÃ¡ activo.')
     return
   }
 
@@ -115,13 +115,13 @@ export function startNodeDiscovery(onDiscovered) {
     try {
       const data = JSON.parse(msg.toString())
 
-      // Verifica que sea un mensaje de descubrimiento de Nexa POS
+      // Verifica que sea un mensaje de descubrimiento de Reina POS
       if (data.type !== DISCOVERY_MSG_TYPE) return
 
       const mainIp   = data.ip   ?? rinfo.address
       const mainPort = data.port ?? 4545
 
-      // Solo notifica si la IP cambió (evita spam de callbacks)
+      // Solo notifica si la IP cambiÃ³ (evita spam de callbacks)
       if (mainIp !== discoveredMainIp) {
         discoveredMainIp = mainIp
         console.log(`[discovery] Main descubierto en ${mainIp}:${mainPort}`)

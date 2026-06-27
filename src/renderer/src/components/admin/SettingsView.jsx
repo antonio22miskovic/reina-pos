@@ -1,8 +1,8 @@
 ﻿import { useState, useEffect } from 'react'
 
 // Clave de localStorage para recordar el puerto preferido de la balanza
-const SCALE_PORT_KEY = 'nexa_scale_port'
-const SCALE_BAUD_KEY = 'nexa_scale_baud'
+const SCALE_PORT_KEY = 'reina_scale_port'
+const SCALE_BAUD_KEY = 'reina_scale_baud'
 
 // Opciones de baudRate más comunes en balanzas digitales
 const BAUD_RATES = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200]

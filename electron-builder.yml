@@ -1,5 +1,5 @@
 appId: com.electron.app
-productName: nexa-pos
+productName: reina-pos
 directories:
   buildResources: build
 files:
@@ -11,7 +11,7 @@ files:
 asarUnpack:
   - resources/**
 win:
-  executableName: nexa-pos
+  executableName: reina-pos
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}

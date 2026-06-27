@@ -1,53 +1,53 @@
 # Task 30: Soporte para Inventario y Ventas Fraccionadas (Kg/Lt)
 
-## 📋 Resumen Ejecutivo
+## Ã°Å¸â€œâ€¹ Resumen Ejecutivo
 
-Este documento detalla la implementación completa del soporte para inventario y ventas fraccionadas en el sistema POS Nexa, permitiendo manejar productos vendidos por kilogramo (kg) con hasta 3 decimales de precisión.
+Este documento detalla la implementaciÃƒÂ³n completa del soporte para inventario y ventas fraccionadas en el sistema Reina POS, permitiendo manejar productos vendidos por kilogramo (kg) con hasta 3 decimales de precisiÃƒÂ³n.
 
-**Fecha de implementación:** Mayo 2026  
-**Estado:** ✅ Completado  
+**Fecha de implementaciÃƒÂ³n:** Mayo 2026  
+**Estado:** Ã¢Å“â€¦ Completado  
 **Tests:** 13/13 pasan
 
 ---
 
-## 🎯 Objetivos Alcanzados
+## Ã°Å¸Å½Â¯ Objetivos Alcanzados
 
 1. **Control de entrada en inventario** con soporte para decimales
 2. **Terminal de ventas** con cantidades fraccionadas
-3. **Cálculos exactos** sin errores de punto flotante
+3. **CÃƒÂ¡lculos exactos** sin errores de punto flotante
 4. **Formato de ticket** con sufijos correctos (kg/lt/unit)
-5. **Suite de tests** de integración
+5. **Suite de tests** de integraciÃƒÂ³n
 
 ---
 
-## 📁 Archivos Modificados
+## Ã°Å¸â€œÂ Archivos Modificados
 
 ### 1. `src/renderer/src/store/cartStore.js`
-**Propósito:** Corrección de errores de punto flotante en cálculos monetarios
+**PropÃƒÂ³sito:** CorrecciÃƒÂ³n de errores de punto flotante en cÃƒÂ¡lculos monetarios
 
 **Cambios realizados:**
-- Agregada función helper `roundMoney()`:
+- Agregada funciÃƒÂ³n helper `roundMoney()`:
 ```javascript
 function roundMoney(value) {
   return Math.round(value * 100) / 100
 }
 ```
 
-- Aplicada en todos los cálculos:
-  - `subtotalUsd` - cada multiplicación y suma
-  - `totalTaxUsd` - cálculo de IVA por item
+- Aplicada en todos los cÃƒÂ¡lculos:
+  - `subtotalUsd` - cada multiplicaciÃƒÂ³n y suma
+  - `totalTaxUsd` - cÃƒÂ¡lculo de IVA por item
   - `totalWithTaxUsd` - total general
-  - `subtotalVes` - conversión a bolívares
+  - `subtotalVes` - conversiÃƒÂ³n a bolÃƒÂ­vares
 
 **Impacto:** Evita errores como `0.1 + 0.2 = 0.30000000000000004`
 
 ---
 
 ### 2. `src/renderer/src/components/inventory/ProductManager.jsx`
-**Propósito:** Control de entrada de inventario con step dinámico
+**PropÃƒÂ³sito:** Control de entrada de inventario con step dinÃƒÂ¡mico
 
 **Cambios realizados:**
-- Modificados inputs de `stock` y `min_stock` con step dinámico:
+- Modificados inputs de `stock` y `min_stock` con step dinÃƒÂ¡mico:
 ```jsx
 <input 
   type="number" 
@@ -64,10 +64,10 @@ function roundMoney(value) {
 ---
 
 ### 3. `src/renderer/src/components/pos/ReceiptTemplate.jsx`
-**Propósito:** Formato de cantidad en ticket de impresión
+**PropÃƒÂ³sito:** Formato de cantidad en ticket de impresiÃƒÂ³n
 
 **Cambios realizados:**
-- Agregada función `formatQuantity()`:
+- Agregada funciÃƒÂ³n `formatQuantity()`:
 ```javascript
 function formatQuantity(quantity, unitType) {
   if (!unitType || unitType === 'unit') {
@@ -77,7 +77,7 @@ function formatQuantity(quantity, unitType) {
 }
 ```
 
-- Aplicada en la línea de detalle del item:
+- Aplicada en la lÃƒÂ­nea de detalle del item:
 ```jsx
 <span>{formatQuantity(item.quantity, item.unit_type)} x {fmtUsd(item.price_usd)}</span>
 ```
@@ -90,7 +90,7 @@ function formatQuantity(quantity, unitType) {
 ---
 
 ### 4. `src/renderer/src/components/pos/PaymentModal.jsx`
-**Propósito:** Incluir unit_type en los items de la venta
+**PropÃƒÂ³sito:** Incluir unit_type en los items de la venta
 
 **Cambios realizados:**
 - Modificado el mapeo de items para incluir `unitType`:
@@ -106,7 +106,7 @@ const items = cart.map((item) => ({
 ---
 
 ### 5. `src/main/ipc/saleHandlers.js`
-**Propósito:** Incluir unit_type en los detalles de venta para el ticket
+**PropÃƒÂ³sito:** Incluir unit_type en los detalles de venta para el ticket
 
 **Cambios realizados:**
 - Modificada consulta SQL en `sales:get-sale-details`:
@@ -123,37 +123,37 @@ const items = db.prepare(
 
 ---
 
-## 📁 Archivos Creados
+## Ã°Å¸â€œÂ Archivos Creados
 
 ### 1. `tests/main/ipc/inventoryTask30.test.js`
-**Propósito:** Suite de tests de integración
+**PropÃƒÂ³sito:** Suite de tests de integraciÃƒÂ³n
 
 **Tests incluidos (13 total):**
 
 #### TEST-30-001: Descontar stock fraccionario
-- ✅ Debe descontar 0.350 kg de un producto con 1.000 kg dejando exactamente 0.650 kg
-- ✅ Debe manejar ventas con múltiples productos fraccionarios
+- Ã¢Å“â€¦ Debe descontar 0.350 kg de un producto con 1.000 kg dejando exactamente 0.650 kg
+- Ã¢Å“â€¦ Debe manejar ventas con mÃƒÂºltiples productos fraccionarios
 
-#### TEST-30-002: Cálculo de subtotal con cantidad decimal
-- ✅ Debe calcular 1.450 kg x $4.00 = $5.80 exactamente
-- ✅ Debe calcular múltiples items sin errores de precisión
-- ✅ Debe evitar errores comunes de punto flotante (0.1 + 0.2)
-- ✅ Debe calcular IVA correctamente con cantidades decimales
+#### TEST-30-002: CÃƒÂ¡lculo de subtotal con cantidad decimal
+- Ã¢Å“â€¦ Debe calcular 1.450 kg x $4.00 = $5.80 exactamente
+- Ã¢Å“â€¦ Debe calcular mÃƒÂºltiples items sin errores de precisiÃƒÂ³n
+- Ã¢Å“â€¦ Debe evitar errores comunes de punto flotante (0.1 + 0.2)
+- Ã¢Å“â€¦ Debe calcular IVA correctamente con cantidades decimales
 
 #### TEST-30-003: Formateador de ticket con sufijos
-- ✅ Debe formatear cantidad kg correctamente
-- ✅ Debe formatear cantidad lt correctamente
-- ✅ Debe formatear cantidad unit sin decimales
-- ✅ Debe truncar decimales en unit pero mantener precisión en kg/lt
-- ✅ Debe manejar valores por defecto cuando unitType es undefined
+- Ã¢Å“â€¦ Debe formatear cantidad kg correctamente
+- Ã¢Å“â€¦ Debe formatear cantidad lt correctamente
+- Ã¢Å“â€¦ Debe formatear cantidad unit sin decimales
+- Ã¢Å“â€¦ Debe truncar decimales en unit pero mantener precisiÃƒÂ³n en kg/lt
+- Ã¢Å“â€¦ Debe manejar valores por defecto cuando unitType es undefined
 
 #### Casos Edge
-- ✅ Debe manejar cantidad cero o negativa en formateo
-- ✅ Debe validar stock insuficiente
+- Ã¢Å“â€¦ Debe manejar cantidad cero o negativa en formateo
+- Ã¢Å“â€¦ Debe validar stock insuficiente
 
 ---
 
-## 🔧 Especificación Técnica
+## Ã°Å¸â€Â§ EspecificaciÃƒÂ³n TÃƒÂ©cnica
 
 ### Schema de Base de Datos (products)
 
@@ -178,19 +178,19 @@ CREATE TABLE IF NOT EXISTS products (
 
 ---
 
-## 🔄 Integración con Tasks Anteriores
+## Ã°Å¸â€â€ž IntegraciÃƒÂ³n con Tasks Anteriores
 
 ### Task 24 (IVA/IGTF)
-- ✅ Los cálculos de IVA funcionan correctamente con cantidades decimales gracias a `roundMoney()`
-- ✅ El sistema de impuestos no se ve afectado
+- Ã¢Å“â€¦ Los cÃƒÂ¡lculos de IVA funcionan correctamente con cantidades decimales gracias a `roundMoney()`
+- Ã¢Å“â€¦ El sistema de impuestos no se ve afectado
 
-### Task 29 (Búsqueda Fuzzy)
-- ✅ La búsqueda funciona igual para productos unit y kg
-- ✅ No se requieren cambios en el motor de búsqueda
+### Task 29 (BÃƒÂºsqueda Fuzzy)
+- Ã¢Å“â€¦ La bÃƒÂºsqueda funciona igual para productos unit y kg
+- Ã¢Å“â€¦ No se requieren cambios en el motor de bÃƒÂºsqueda
 
 ---
 
-## 📊 Ejemplo de Flujo
+## Ã°Å¸â€œÅ  Ejemplo de Flujo
 
 ### Venta Fraccionada
 
@@ -208,20 +208,20 @@ CREATE TABLE IF NOT EXISTS products (
 
 ---
 
-## ⚠️ Limitaciones y Recomendaciones
+## Ã¢Å¡Â Ã¯Â¸Â Limitaciones y Recomendaciones
 
 ### Limitaciones Actuales
-1. **unit_type 'lt' no está en el schema**: El CHECK constraint solo permite 'unit' y 'kg'
-2. **Validación de stock insuficiente**: El sistema permite stock negativo (debería validarse en UI)
+1. **unit_type 'lt' no estÃƒÂ¡ en el schema**: El CHECK constraint solo permite 'unit' y 'kg'
+2. **ValidaciÃƒÂ³n de stock insuficiente**: El sistema permite stock negativo (deberÃƒÂ­a validarse en UI)
 
 ### Recomendaciones Futuras
 1. Actualizar el schema para incluir 'lt' en el CHECK constraint
-2. Agregar validación de stock antes de confirmar venta
-3. Implementar alerta cuando el stock queda bajo después de una venta
+2. Agregar validaciÃƒÂ³n de stock antes de confirmar venta
+3. Implementar alerta cuando el stock queda bajo despuÃƒÂ©s de una venta
 
 ---
 
-## ✅ Verificación
+## Ã¢Å“â€¦ VerificaciÃƒÂ³n
 
 ```bash
 npm test -- tests/main/ipc/inventoryTask30.test.js
@@ -235,17 +235,17 @@ Tests       13 passed (13)
 
 ---
 
-## 📝 Historial de Cambios
+## Ã°Å¸â€œÂ Historial de Cambios
 
-| Fecha | Descripción |
+| Fecha | DescripciÃƒÂ³n |
 |-------|-------------|
-| 2026-05-18 | Implementación inicial de cartStore.js con roundMoney() |
-| 2026-05-18 | Modificación de ProductManager.jsx para step dinámico |
-| 2026-05-18 | Adición de formatQuantity() en ReceiptTemplate.jsx |
-| 2026-05-18 | Actualización de PaymentModal.jsx y saleHandlers.js |
-| 2026-05-18 | Creación de suite de tests inventoryTask30.test.js |
-| 2026-05-18 | Ejecución exitosa de todos los tests (13/13) |
+| 2026-05-18 | ImplementaciÃƒÂ³n inicial de cartStore.js con roundMoney() |
+| 2026-05-18 | ModificaciÃƒÂ³n de ProductManager.jsx para step dinÃƒÂ¡mico |
+| 2026-05-18 | AdiciÃƒÂ³n de formatQuantity() en ReceiptTemplate.jsx |
+| 2026-05-18 | ActualizaciÃƒÂ³n de PaymentModal.jsx y saleHandlers.js |
+| 2026-05-18 | CreaciÃƒÂ³n de suite de tests inventoryTask30.test.js |
+| 2026-05-18 | EjecuciÃƒÂ³n exitosa de todos los tests (13/13) |
 
 ---
 
-*Documento generado automáticamente para Task 30 - Nexa POS*
+*Documento generado automÃƒÂ¡ticamente para Task 30 - Reina POS*

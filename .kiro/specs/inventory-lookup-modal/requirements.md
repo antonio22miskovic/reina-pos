@@ -2,17 +2,17 @@
 
 ## Introduction
 
-Modal de Consulta de Inventario (F9) para NexaPOS. Herramienta de consulta rápida que permite a los vendedores buscar stock, ubicaciones y usos de productos sin afectar la venta actual en la terminal de ventas (SalesTerminal).
+Modal de Consulta de Inventario (F9) para ReinaPOS. Herramienta de consulta rÃ¡pida que permite a los vendedores buscar stock, ubicaciones y usos de productos sin afectar la venta actual en la terminal de ventas (SalesTerminal).
 
 ## Glossary
 
 - **SalesTerminal**: Componente principal de la terminal de ventas que maneja el flujo de compra.
 - **InventoryLookupModal**: Modal de consulta de inventario que se abre con F9.
-- **ProductImage**: Componente para mostrar imágenes de productos con fallback.
-- **StockBadge**: Componente que muestra el stock con código de colores (rojo=agotado, dinámico=combo, número para productos regulares).
-- **searchRef**: Referencia al input principal de búsqueda en SalesTerminal.
+- **ProductImage**: Componente para mostrar imÃ¡genes de productos con fallback.
+- **StockBadge**: Componente que muestra el stock con cÃ³digo de colores (rojo=agotado, dinÃ¡mico=combo, nÃºmero para productos regulares).
+- **searchRef**: Referencia al input principal de bÃºsqueda en SalesTerminal.
 - **useHotkeys**: Hook de biblioteca react-hotkeys-hook para manejo de atajos de teclado.
-- **sales:search-products**: IPC handler que realiza búsqueda fuzzy en múltiples campos.
+- **sales:search-products**: IPC handler que realiza bÃºsqueda fuzzy en mÃºltiples campos.
 
 ## Requirements
 
@@ -30,7 +30,7 @@ Modal de Consulta de Inventario (F9) para NexaPOS. Herramienta de consulta rápi
 
 ### Requirement 2: Componente InventoryLookupModal
 
-**User Story:** Como vendedor, quiero un modal de búsqueda que cubra gran parte de la pantalla para consultar inventario de productos.
+**User Story:** Como vendedor, quiero un modal de bÃºsqueda que cubra gran parte de la pantalla para consultar inventario de productos.
 
 #### Acceptance Criteria
 
@@ -42,9 +42,9 @@ Modal de Consulta de Inventario (F9) para NexaPOS. Herramienta de consulta rápi
 
 ---
 
-### Requirement 3: Visualización de Resultados
+### Requirement 3: VisualizaciÃ³n de Resultados
 
-**User Story:** Como vendedor, quiero ver información detallada del producto incluyendo imagen, precio, stock, ubicación y caso de uso para tomar decisiones de venta.
+**User Story:** Como vendedor, quiero ver informaciÃ³n detallada del producto incluyendo imagen, precio, stock, ubicaciÃ³n y caso de uso para tomar decisiones de venta.
 
 #### Acceptance Criteria
 
@@ -58,13 +58,13 @@ Modal de Consulta de Inventario (F9) para NexaPOS. Herramienta de consulta rápi
 3. THE StockBadge SHALL display:
    - Red badge with "Agotado" text when stock is 0
    - Number display for products with stock > 0
-   - "Dinámico" text for combo products
+   - "DinÃ¡mico" text for combo products
 
 ---
 
-### Requirement 4: Navegación con Teclado
+### Requirement 4: NavegaciÃ³n con Teclado
 
-**User Story:** Como vendedor, quiero navegar entre los resultados de búsqueda usando las flechas del teclado para seleccionar productos rápidamente.
+**User Story:** Como vendedor, quiero navegar entre los resultados de bÃºsqueda usando las flechas del teclado para seleccionar productos rÃ¡pidamente.
 
 #### Acceptance Criteria
 
@@ -74,7 +74,7 @@ Modal de Consulta de Inventario (F9) para NexaPOS. Herramienta de consulta rápi
 
 ---
 
-### Requirement 5: Comportamiento de Cierre y Selección
+### Requirement 5: Comportamiento de Cierre y SelecciÃ³n
 
 **User Story:** Como vendedor, quiero cerrar el modal con ESC y agregar productos al carrito con Enter para mantener flujo de trabajo eficiente.
 
@@ -87,9 +87,9 @@ Modal de Consulta de Inventario (F9) para NexaPOS. Herramienta de consulta rápi
 
 ---
 
-### Requirement 6: Integración con Sistema de Precios y Ofertas
+### Requirement 6: IntegraciÃ³n con Sistema de Precios y Ofertas
 
-**User Story:** Como vendedor, quiero ver precios actualizados con ofertas y conversión de moneda en los resultados de búsqueda.
+**User Story:** Como vendedor, quiero ver precios actualizados con ofertas y conversiÃ³n de moneda en los resultados de bÃºsqueda.
 
 #### Acceptance Criteria
 
@@ -114,7 +114,7 @@ Modal de Consulta de Inventario (F9) para NexaPOS. Herramienta de consulta rápi
 
 ### Requirement 8: No Interferencia con Task 27
 
-**User Story:** Como vendedor, quiero que la consulta de inventario no afecte el escaneo automático de productos.
+**User Story:** Como vendedor, quiero que la consulta de inventario no afecte el escaneo automÃ¡tico de productos.
 
 #### Acceptance Criteria
 

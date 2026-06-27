@@ -4,49 +4,49 @@ import { MIGRATION_STATEMENTS } from './schema'
 
 /**
  * Nombre del archivo de base de datos en el directorio de datos del usuario.
- * En producción se almacena en: %APPDATA%/nexa-pos/nexa.sqlite (Windows)
+ * En producciÃ³n se almacena en: %APPDATA%/reina-pos/reina.sqlite (Windows)
  */
-const DB_FILENAME = 'nexa.sqlite'
+const DB_FILENAME = 'reina.sqlite'
 
 /**
  * Resuelve la ruta por defecto usando app.getPath('userData') de Electron.
- * Se encapsula en una función para que los tests puedan omitirla sin importar Electron.
- * @returns {string} Ruta absoluta al archivo nexa.sqlite
+ * Se encapsula en una funciÃ³n para que los tests puedan omitirla sin importar Electron.
+ * @returns {string} Ruta absoluta al archivo reina.sqlite
  */
 function getDefaultDbPath() {
-  // Importación dinámica para evitar que Electron se cargue en el entorno de tests
+  // ImportaciÃ³n dinÃ¡mica para evitar que Electron se cargue en el entorno de tests
   const { app } = require('electron')
   return join(app.getPath('userData'), DB_FILENAME)
 }
 
 /**
- * Singleton que administra la conexión a SQLite para todo el proceso principal.
- * Se garantiza una única instancia activa durante el ciclo de vida de la app.
+ * Singleton que administra la conexiÃ³n a SQLite para todo el proceso principal.
+ * Se garantiza una Ãºnica instancia activa durante el ciclo de vida de la app.
  */
 class DatabaseManager {
   /**
-   * Verifica si las columnas de identificación visual y almacén ya existen en la tabla products.
+   * Verifica si las columnas de identificaciÃ³n visual y almacÃ©n ya existen en la tabla products.
    * @returns {boolean} true si las columnas existen, false si no.
    * @private
    */
   hasVisualWarehouseColumns() {
     const columns = this._db.pragma('table_info(products)')
     const columnNames = columns.map((col) => col.name)
-    // Verificamos que exista image_path como indicador de que la migración ya se ejecutó
+    // Verificamos que exista image_path como indicador de que la migraciÃ³n ya se ejecutÃ³
     return columnNames.includes('image_path')
   }
 
   /**
-   * Ejecuta la migración Task 28: agregar columnas de identificación visual y almacén.
+   * Ejecuta la migraciÃ³n Task 28: agregar columnas de identificaciÃ³n visual y almacÃ©n.
    * Es idempotente: solo agrega las columnas si no existen.
    * @private
    */
   _runVisualWarehouseMigration() {
     if (this.hasVisualWarehouseColumns()) {
-      return // La migración ya fue ejecutada
+      return // La migraciÃ³n ya fue ejecutada
     }
 
-    // MIGRATION_28_VISUAL_WAREHOUSE: Agrega columnas para identificación visual
+    // MIGRATION_28_VISUAL_WAREHOUSE: Agrega columnas para identificaciÃ³n visual
     this._db.exec('ALTER TABLE products ADD COLUMN image_path TEXT')
     this._db.exec('ALTER TABLE products ADD COLUMN use_case TEXT')
     this._db.exec('ALTER TABLE products ADD COLUMN warehouse_location TEXT')
@@ -59,20 +59,20 @@ class DatabaseManager {
   }
 
   /**
-   * Establece la conexión con la base de datos SQLite, aplica los PRAGMAs
-   * de configuración y ejecuta la migración del schema.
+   * Establece la conexiÃ³n con la base de datos SQLite, aplica los PRAGMAs
+   * de configuraciÃ³n y ejecuta la migraciÃ³n del schema.
    *
    * @param {string} [dbPath] - Ruta opcional al archivo .sqlite.
    *   Si se omite, usa app.getPath('userData'). Pasar ':memory:' en tests.
-   * @throws {Error} Si la ruta es inválida o la conexión falla.
+   * @throws {Error} Si la ruta es invÃ¡lida o la conexiÃ³n falla.
    */
   connect(dbPath) {
-    // Validación estricta: si se provee una ruta debe ser un string no vacío
+    // ValidaciÃ³n estricta: si se provee una ruta debe ser un string no vacÃ­o
     if (dbPath !== undefined && (typeof dbPath !== 'string' || dbPath.trim().length === 0)) {
-      throw new Error('La ruta de la base de datos debe ser un string no vacío.')
+      throw new Error('La ruta de la base de datos debe ser un string no vacÃ­o.')
     }
 
-    // Resuelve la ruta final: parámetro explícito o directorio de datos del usuario
+    // Resuelve la ruta final: parÃ¡metro explÃ­cito o directorio de datos del usuario
     const resolvedPath = dbPath !== undefined ? dbPath : getDefaultDbPath()
 
     try {
@@ -82,18 +82,18 @@ class DatabaseManager {
       // Habilita WAL para permitir lecturas concurrentes sin bloquear escrituras
       this._db.pragma('journal_mode = WAL')
 
-      // Desactiva temporalmente las claves foráneas durante las migraciones
+      // Desactiva temporalmente las claves forÃ¡neas durante las migraciones
       // Esto es necesario porque algunas migraciones hacen DROP TABLE y SQLite
-      // verificaría todas las foreign keys existentes al activarlas
+      // verificarÃ­a todas las foreign keys existentes al activarlas
       this._db.pragma('foreign_keys = OFF')
 
-      // Ejecuta todas las sentencias de migración dentro de una transacción atómica
+      // Ejecuta todas las sentencias de migraciÃ³n dentro de una transacciÃ³n atÃ³mica
       this._runMigrations()
 
-      // Reactiva la verificación de claves foráneas después de las migraciones
+      // Reactiva la verificaciÃ³n de claves forÃ¡neas despuÃ©s de las migraciones
       this._db.pragma('foreign_keys = ON')
     } catch (error) {
-      // Asegura que no quede una conexión parcial en caso de fallo
+      // Asegura que no quede una conexiÃ³n parcial en caso de fallo
       this._db = null
       throw new Error(`Error al conectar con la base de datos: ${error.message}`)
     }
@@ -101,14 +101,14 @@ class DatabaseManager {
 
   /**
    * Ejecuta todas las sentencias CREATE TABLE IF NOT EXISTS en una sola
-   * transacción para garantizar atomicidad: o se crean todas o ninguna.
-   * También aplica migraciones incrementales (ALTER TABLE) de forma segura.
+   * transacciÃ³n para garantizar atomicidad: o se crean todas o ninguna.
+   * TambiÃ©n aplica migraciones incrementales (ALTER TABLE) de forma segura.
    * @private
    */
   _runMigrations() {
     // Limpia cualquier tabla residual de migraciones previas que usaban
     // ALTER TABLE RENAME TO (bug: SQLite actualiza FKs internamente al
-    // renombrar, dejando referencias huérfanas al dropear la tabla)
+    // renombrar, dejando referencias huÃ©rfanas al dropear la tabla)
     this._db.exec('DROP TABLE IF EXISTS products_old')
 
     const migrate = this._db.transaction(() => {
@@ -116,7 +116,7 @@ class DatabaseManager {
         this._db.exec(statement)
       }
 
-      // Migración incremental: agrega last_rate a business_settings si no existe.
+      // MigraciÃ³n incremental: agrega last_rate a business_settings si no existe.
       // SQLite no soporta IF NOT EXISTS en ALTER TABLE, por eso verificamos
       // primero en pragma table_info antes de intentar agregar la columna.
       const columns = this._db.pragma('table_info(business_settings)')
@@ -125,17 +125,17 @@ class DatabaseManager {
         this._db.exec('ALTER TABLE business_settings ADD COLUMN last_rate REAL DEFAULT 0')
       }
 
-      // Migración incremental: agrega color e icon a categories si no existen.
+      // MigraciÃ³n incremental: agrega color e icon a categories si no existen.
       const catColumns = this._db.pragma('table_info(categories)')
       const catNames = catColumns.map((c) => c.name)
       if (!catNames.includes('color')) {
         this._db.exec("ALTER TABLE categories ADD COLUMN color TEXT DEFAULT '#6366f1'")
       }
       if (!catNames.includes('icon')) {
-        this._db.exec("ALTER TABLE categories ADD COLUMN icon TEXT DEFAULT '📦'")
+        this._db.exec("ALTER TABLE categories ADD COLUMN icon TEXT DEFAULT 'ðŸ“¦'")
       }
 
-      // Migración incremental: agrega columnas nuevas a products (Tarea 5B).
+      // MigraciÃ³n incremental: agrega columnas nuevas a products (Tarea 5B).
       const prodColumns = this._db.pragma('table_info(products)')
       const prodNames = prodColumns.map((c) => c.name)
       if (!prodNames.includes('description')) {
@@ -156,9 +156,9 @@ class DatabaseManager {
         this._db.exec('ALTER TABLE products ADD COLUMN is_weighable INTEGER NOT NULL DEFAULT 0')
       }
 
-      // Tasks 10-11: Migración de red P2P.
+      // Tasks 10-11: MigraciÃ³n de red P2P.
       // Agrega network_role y sync_port a business_settings para configurar
-      // si este nodo actúa como servidor principal ('main') o cliente ('node').
+      // si este nodo actÃºa como servidor principal ('main') o cliente ('node').
       const bsColumns = this._db.pragma('table_info(business_settings)')
       const bsNames = bsColumns.map((c) => c.name)
       if (!bsNames.includes('network_role')) {
@@ -168,12 +168,12 @@ class DatabaseManager {
         this._db.exec('ALTER TABLE business_settings ADD COLUMN sync_port INTEGER NOT NULL DEFAULT 4545')
       }
       if (!bsNames.includes('node_id')) {
-        // Identificador único de este nodo para el protocolo de sincronización
+        // Identificador Ãºnico de este nodo para el protocolo de sincronizaciÃ³n
         this._db.exec('ALTER TABLE business_settings ADD COLUMN node_id TEXT')
       }
 
-      // Agrega updated_at a las tablas que participan en la sincronización P2P.
-      // Se usa para la resolución de conflictos Last-Write-Wins (LWW).
+      // Agrega updated_at a las tablas que participan en la sincronizaciÃ³n P2P.
+      // Se usa para la resoluciÃ³n de conflictos Last-Write-Wins (LWW).
       const syncTables = ['products', 'customers', 'sales', 'categories']
       for (const tbl of syncTables) {
         const cols = this._db.pragma(`table_info(${tbl})`)
@@ -189,7 +189,7 @@ class DatabaseManager {
         }
       }
 
-      // Migración incremental: agrega columnas nuevas a cash_shifts (Tarea 7).
+      // MigraciÃ³n incremental: agrega columnas nuevas a cash_shifts (Tarea 7).
       // La tabla original usa opening_time/closing_time/opening_balance.
       // Agregamos los campos de moneda dual y notas para el cierre.
       const shiftColumns = this._db.pragma('table_info(cash_shifts)')
@@ -210,9 +210,9 @@ class DatabaseManager {
         this._db.exec('ALTER TABLE cash_shifts ADD COLUMN notes TEXT')
       }
 
-      // Migración Tarea 6A: recrea inventory_movements si el CHECK no incluye 'sale'.
+      // MigraciÃ³n Tarea 6A: recrea inventory_movements si el CHECK no incluye 'sale'.
       // SQLite no permite ALTER TABLE para modificar CHECK constraints, por lo que
-      // se usa la estrategia rename → create → copy → drop.
+      // se usa la estrategia rename â†’ create â†’ copy â†’ drop.
       const movSql = this._db
         .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='inventory_movements'")
         .get()
@@ -232,9 +232,9 @@ class DatabaseManager {
           DROP TABLE inventory_movements_old;
         `)
       }
-      // Migración Tarea 8: agrega status y annulled_by a sales.
+      // MigraciÃ³n Tarea 8: agrega status y annulled_by a sales.
       // status: 'completed' (por defecto) o 'annulled' (venta anulada).
-      // annulled_by: userId del admin que realizó la anulación.
+      // annulled_by: userId del admin que realizÃ³ la anulaciÃ³n.
       const salesColumns = this._db.pragma('table_info(sales)')
       const salesNames = salesColumns.map((c) => c.name)
       if (!salesNames.includes('status')) {
@@ -247,8 +247,8 @@ class DatabaseManager {
         this._db.exec('ALTER TABLE sales ADD COLUMN annulled_at TEXT')
       }
 
-      // Migración Task 9 (CRM): extiende customers con campos adicionales y
-      // agrega is_credit a sales para soporte de ventas a crédito.
+      // MigraciÃ³n Task 9 (CRM): extiende customers con campos adicionales y
+      // agrega is_credit a sales para soporte de ventas a crÃ©dito.
       const custColumns = this._db.pragma('table_info(customers)')
       const custNames = custColumns.map((c) => c.name)
       // Agrega tax_id como alias de identification_number si no existe
@@ -272,7 +272,7 @@ class DatabaseManager {
       if (!custNames.includes('blocked')) {
         this._db.exec('ALTER TABLE customers ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0')
       }
-      // Agrega is_credit a sales para marcar ventas a crédito
+      // Agrega is_credit a sales para marcar ventas a crÃ©dito
       const salesCols2 = this._db.pragma('table_info(sales)')
       const salesNames2 = salesCols2.map((c) => c.name)
       if (!salesNames2.includes('is_credit')) {
@@ -281,7 +281,7 @@ class DatabaseManager {
       if (!salesNames2.includes('credit_amount_usd')) {
         this._db.exec('ALTER TABLE sales ADD COLUMN credit_amount_usd REAL NOT NULL DEFAULT 0')
       }
-      // Task 16: Migración RBAC — agrega status a users para activar/desactivar cuentas.
+      // Task 16: MigraciÃ³n RBAC â€” agrega status a users para activar/desactivar cuentas.
       const userCols = this._db.pragma('table_info(users)')
       const userNames = userCols.map((c) => c.name)
       if (!userNames.includes('status')) {
@@ -311,15 +311,15 @@ class DatabaseManager {
         this._db.exec('ALTER TABLE business_settings ADD COLUMN last_clock_check TEXT')
       }
 
-      // Task 23: Crea índices para optimizar la búsqueda de ofertas activas.
-      // El índice compuesto en (product_id, is_active) acelera la consulta
+      // Task 23: Crea Ã­ndices para optimizar la bÃºsqueda de ofertas activas.
+      // El Ã­ndice compuesto en (product_id, is_active) acelera la consulta
       // de ofertas activas al escanear productos en el POS.
       this._db.exec(`
         CREATE INDEX IF NOT EXISTS idx_product_offers_product_active
         ON product_offers(product_id, is_active)
       `)
 
-      // Task 24: Migración de impuestos (IVA + IGTF).
+      // Task 24: MigraciÃ³n de impuestos (IVA + IGTF).
       // Agrega tax_type a products si no existe.
       const prodColsTax = this._db.pragma('table_info(products)')
       const prodNamesTax = prodColsTax.map((c) => c.name)
@@ -334,7 +334,7 @@ class DatabaseManager {
         this._db.exec('ALTER TABLE sale_payments ADD COLUMN igtf_amount REAL NOT NULL DEFAULT 0')
       }
 
-      // Task 26: Agrega z_report_number a cash_shifts para auditoría fiscal.
+      // Task 26: Agrega z_report_number a cash_shifts para auditorÃ­a fiscal.
       const shiftColsZ = this._db.pragma('table_info(cash_shifts)')
       const shiftNamesZ = shiftColsZ.map((c) => c.name)
       if (!shiftNamesZ.includes('z_report_number')) {
@@ -353,8 +353,8 @@ class DatabaseManager {
         this._db.exec('ALTER TABLE cash_shifts ADD COLUMN total_sales_ves REAL NOT NULL DEFAULT 0')
       }
 
-      // Task 15: Migración de sincronización en la nube (Cloud Sync).
-      // Agrega columnas de configuración cloud a business_settings.
+      // Task 15: MigraciÃ³n de sincronizaciÃ³n en la nube (Cloud Sync).
+      // Agrega columnas de configuraciÃ³n cloud a business_settings.
       const bsColsCloud = this._db.pragma('table_info(business_settings)')
       const bsNamesCloud = bsColsCloud.map((c) => c.name)
       if (!bsNamesCloud.includes('cloud_sync_enabled')) {
@@ -367,8 +367,8 @@ class DatabaseManager {
         this._db.exec('ALTER TABLE business_settings ADD COLUMN cloud_api_key TEXT')
       }
 
-      // Crea la tabla de cola de sincronización cloud si no existe.
-      // Almacena los payloads pendientes de envío con reintentos automáticos.
+      // Crea la tabla de cola de sincronizaciÃ³n cloud si no existe.
+      // Almacena los payloads pendientes de envÃ­o con reintentos automÃ¡ticos.
       this._db.exec(`
         CREATE TABLE IF NOT EXISTS cloud_sync_queue (
           id           TEXT PRIMARY KEY,
@@ -381,17 +381,17 @@ class DatabaseManager {
         )
       `)
 
-      // Task 28: Migración de identificación visual y ubicación en almacén.
+      // Task 28: MigraciÃ³n de identificaciÃ³n visual y ubicaciÃ³n en almacÃ©n.
       // Agrega columnas para almacenar imagen del producto, caso de uso,
-      // ubicación física en el almacén y etiquetas de búsqueda.
+      // ubicaciÃ³n fÃ­sica en el almacÃ©n y etiquetas de bÃºsqueda.
       this._runVisualWarehouseMigration()
 
-      // Task 31: Migración para agregar soporte de litros ('lt') al constraint CHECK de unit_type.
+      // Task 31: MigraciÃ³n para agregar soporte de litros ('lt') al constraint CHECK de unit_type.
       // SQLite no permite ALTER TABLE para modificar CHECK constraints, por lo que
-      // se usa la estrategia: CREATE new → INSERT → DROP old → RENAME.
+      // se usa la estrategia: CREATE new â†’ INSERT â†’ DROP old â†’ RENAME.
       // NOTA: NO usar ALTER TABLE RENAME TO en la tabla original porque SQLite
       // actualiza internamente las FK constraints de otras tablas para apuntar
-      // al nuevo nombre (products_old), y al dropearlo quedan huérfanas.
+      // al nuevo nombre (products_old), y al dropearlo quedan huÃ©rfanas.
       const prodSql = this._db
         .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='products'")
         .get()
@@ -431,8 +431,8 @@ class DatabaseManager {
         `)
       }
 
-      // Agrega void_code a users (código de barras para autorizar voids)
-      // NOTA: SQLite no permite UNIQUE en ALTER TABLE ADD COLUMN, se crea índice aparte.
+      // Agrega void_code a users (cÃ³digo de barras para autorizar voids)
+      // NOTA: SQLite no permite UNIQUE en ALTER TABLE ADD COLUMN, se crea Ã­ndice aparte.
       const userCols2 = this._db.pragma('table_info(users)')
       const userNames2 = userCols2.map((c) => c.name)
       if (!userNames2.includes('void_code')) {
@@ -452,10 +452,10 @@ class DatabaseManager {
         )
       `)
 
-      // Reparación de FKs corruptas: la migración anterior (RENAME TO) hizo que
-      // SQLite reescribiera REFERENCES products(id) → REFERENCES "products_old"(id)
-      // en el DDL de todas las tablas que tenían FK a products. Esto dejó FKs
-      // huérfanas al dropear products_old. Detectamos y reparamos automáticamente.
+      // ReparaciÃ³n de FKs corruptas: la migraciÃ³n anterior (RENAME TO) hizo que
+      // SQLite reescribiera REFERENCES products(id) â†’ REFERENCES "products_old"(id)
+      // en el DDL de todas las tablas que tenÃ­an FK a products. Esto dejÃ³ FKs
+      // huÃ©rfanas al dropear products_old. Detectamos y reparamos automÃ¡ticamente.
       const FK_TABLES_TO_REPAIR = ['sale_items', 'inventory_movements', 'product_bundles', 'product_offers']
       for (const tbl of FK_TABLES_TO_REPAIR) {
         const row = this._db
@@ -479,7 +479,7 @@ class DatabaseManager {
         }
       }
 
-      // Migración: agrega columnas de pago multi-método a customer_ledger
+      // MigraciÃ³n: agrega columnas de pago multi-mÃ©todo a customer_ledger
       // para el sistema de abonos (CreditPaymentModal).
       const clCols = this._db.pragma('table_info(customer_ledger)')
       const clNames = clCols.map((c) => c.name)
@@ -500,7 +500,7 @@ class DatabaseManager {
         )
       }
 
-      // Task NUEVO: Columnas de configuración del negocio para facturación venezolana
+      // Task NUEVO: Columnas de configuraciÃ³n del negocio para facturaciÃ³n venezolana
       const bizCols = this._db.pragma('table_info(business_settings)')
       const bizNames = bizCols.map((c) => c.name)
       if (!bizNames.includes('business_address')) {
@@ -516,14 +516,14 @@ class DatabaseManager {
         this._db.exec('ALTER TABLE business_settings ADD COLUMN next_invoice_number INTEGER NOT NULL DEFAULT 1')
       }
 
-      // Task NUEVO: Número de factura secuencial en sales
+      // Task NUEVO: NÃºmero de factura secuencial en sales
       const salesColsNum = this._db.pragma('table_info(sales)')
       const salesNamesNum = salesColsNum.map((c) => c.name)
       if (!salesNamesNum.includes('invoice_number')) {
         this._db.exec('ALTER TABLE sales ADD COLUMN invoice_number INTEGER')
       }
 
-      // Task IMPRESORA: Configuración de impresora térmica ESC/POS
+      // Task IMPRESORA: ConfiguraciÃ³n de impresora tÃ©rmica ESC/POS
       const bizColsPrinter = this._db.pragma('table_info(business_settings)')
       const bizNamesPrinter = bizColsPrinter.map((c) => c.name)
       if (!bizNamesPrinter.includes('printer_enabled')) {
@@ -570,10 +570,10 @@ class DatabaseManager {
 
       // Repara datos corruptos de sale_payments causados por SELECT * con
       // distinto orden de columnas entre la tabla vieja y la nueva.
-      // La migración CRYPTO recreó la tabla intercambiando created_at ↔ igtf_amount
-      // en el orden posicional, pero el INSERT INTO ... SELECT * copió por posición.
+      // La migraciÃ³n CRYPTO recreÃ³ la tabla intercambiando created_at â†” igtf_amount
+      // en el orden posicional, pero el INSERT INTO ... SELECT * copiÃ³ por posiciÃ³n.
       // Detecta filas corruptas: created_at (texto) no parece fecha ISO (sin guiones)
-      // y igtf_amount (real) es anómalamente grande.
+      // y igtf_amount (real) es anÃ³malamente grande.
       const spCols = this._db.pragma('table_info(sale_payments)')
       const spNames = spCols.map((c) => c.name)
       if (spNames.includes('igtf_amount') && spNames.includes('created_at')) {
@@ -640,14 +640,14 @@ class DatabaseManager {
    */
   getDb() {
     if (!this._db) {
-      throw new Error('La base de datos no está inicializada. Llama a connect() primero.')
+      throw new Error('La base de datos no estÃ¡ inicializada. Llama a connect() primero.')
     }
     return this._db
   }
 
   /**
-   * Cierra la conexión de forma segura.
-   * Debe llamarse cuando la aplicación se cierra (evento 'before-quit').
+   * Cierra la conexiÃ³n de forma segura.
+   * Debe llamarse cuando la aplicaciÃ³n se cierra (evento 'before-quit').
    */
   close() {
     if (this._db) {
@@ -657,7 +657,7 @@ class DatabaseManager {
   }
 
   /**
-   * Indica si la conexión está activa.
+   * Indica si la conexiÃ³n estÃ¡ activa.
    * @returns {boolean}
    */
   get isConnected() {
@@ -666,6 +666,6 @@ class DatabaseManager {
 }
 
 // Exportamos la clase para poder instanciarla en los tests con ':memory:'
-// y el singleton para uso en el proceso principal de producción
+// y el singleton para uso en el proceso principal de producciÃ³n
 export { DatabaseManager }
 export const databaseManager = new DatabaseManager()

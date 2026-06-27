@@ -1,4 +1,4 @@
-﻿# NEXA POS
+# Reina POS
 
 ## `feat(ui): navegación minimalista con grupos e íconos + header reorganizado`
 
@@ -261,7 +261,7 @@ La impresora térmica siempre usaba ancho de 80mm (42 columnas), encoding CP850 
 ## `feat(invoice): Módulo de configuración del negocio + factura simplificada venezolana`
 
 ### Problema
-La factura (ReceiptTemplate) usaba valores hardcodeados `'Nexa POS'` y `'J-000000000'` porque PaymentModal nunca le pasaba los datos reales. No existía UI para editar los datos del negocio después del setup inicial. El número de factura era un UUID truncado (`#A1B2C3D4`) en vez de una secuencia numérica profesional. No había dirección ni teléfono del negocio en la factura.
+La factura (ReceiptTemplate) usaba valores hardcodeados `'Reina POS'` y `'J-000000000'` porque PaymentModal nunca le pasaba los datos reales. No existía UI para editar los datos del negocio después del setup inicial. El número de factura era un UUID truncado (`#A1B2C3D4`) en vez de una secuencia numérica profesional. No había dirección ni teléfono del negocio en la factura.
 
 ### Solución
 
@@ -1282,7 +1282,7 @@ Protección anti-rollback del reloj del sistema y feedback visual del período d
 ## `fix(license)` — Add RIF Validation & Fix hwId Field Name
 
 ### Problema
-El token generado por nexa-admin-tool incluye `businessId` y `hwId`, pero el LicenseService buscaba `machineId` y no validaba el RIF del negocio.
+El token generado por reina-admin-tool incluye `businessId` y `hwId`, pero el LicenseService buscaba `machineId` y no validaba el RIF del negocio.
 
 ### Archivos modificados
 - `src/main/services/LicenseService.js`
@@ -1318,7 +1318,7 @@ El token generado por nexa-admin-tool incluye `businessId` y `hwId`, pero el Lic
 Cirugia de seguridad: purgar las herramientas de generacion de licencias del repositorio del cliente e implementar una pantalla de bloqueo inteligente con mensajes dinamicos.
 
 ### Archivos eliminados
-- `scripts/license-gen.js` — ELIMINADO (vive en nexa-admin-tool, proyecto separado)
+- `scripts/license-gen.js` — ELIMINADO (vive en reina-admin-tool, proyecto separado)
 - `resources/keys/private.key` — No existia en este repo (correcto)
 
 ### Archivos nuevos
@@ -1345,12 +1345,12 @@ Cirugia de seguridad: purgar las herramientas de generacion de licencias del rep
 - Mensajes dinamicos segun el codigo de razon:
   - EXPIRED → "Periodo de prueba terminado"
   - HARDWARE_MISMATCH → "Licencia no valida para este equipo"
-  - NOT_FOUND → "Nexa POS no esta activado"
+  - NOT_FOUND → "Reina POS no esta activado"
   - INVALID → "Token de licencia invalido"
   - NO_PUBLIC_KEY → "Error de configuracion"
 - Muestra el Machine ID con boton Copiar al portapapeles
 - Textarea monospace para pegar el token JWT
-- Boton "Activar Nexa POS" llama license:verify-and-save
+- Boton "Activar Reina POS" llama license:verify-and-save
 - Al activar exitosamente: llama onUnlock() para desbloquear la app
 
 **App.jsx — guardia global**
@@ -3220,7 +3220,7 @@ Importar productos masivamente desde Excel/CSV y desde la API de Open Food Facts
 ## Arquitectura de Archivos
 
 ```
-nexa-pos/
+reina-pos/
 â”œâ”€â”€ docs/
 â”‚   â”œâ”€â”€ ARCHITECTURE.md
 â”‚   â”œâ”€â”€ ROADMAP.md
@@ -3560,7 +3560,7 @@ Busqueda con camino completo (3):
 ## `feat(task-25)` — Fiscal Spooler Driver (HKA Printers)
 
 ### Objetivo
-Sistema de traducción de ventas Nexa POS a comandos de texto (.txt) para impresoras fiscales The Factory HKA mediante el Spooler.
+Sistema de traducción de ventas Reina POS a comandos de texto (.txt) para impresoras fiscales The Factory HKA mediante el Spooler.
 
 ### Archivos nuevos
 - `src/main/services/FiscalPrinterService.js` — Clase principal del driver fiscal
@@ -3585,7 +3585,7 @@ Sistema de traducción de ventas Nexa POS a comandos de texto (.txt) para impres
 
 **Estructura de Comando Fiscal**
 ```
-H**NEXA POS - FACTURA FISCAL
+H**Reina POS - FACTURA FISCAL
 F**YYYYMMDD
 
 i01|00001000|0000001550|Coca Cola 350ml    ← Ítem con IVA

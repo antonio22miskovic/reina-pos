@@ -1,4 +1,4 @@
-# NEXA POS - DEVELOPMENT ROADMAP
+# Reina POS - DEVELOPMENT ROADMAP
 
 ## PHASE 1: SECURITY & CORE FOUNDATION
 - [x] **Task 0:** Hardware Fingerprint Licensing & Anti-Piracy Module. (Generate unique machine ID based on Motherboard/CPU).

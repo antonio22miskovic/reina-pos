@@ -15,15 +15,15 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  // Cierra la conexión al finalizar cada test para liberar recursos
+  // Cierra la conexiÃ³n al finalizar cada test para liberar recursos
   manager.close()
 })
 
 // ---------------------------------------------------------------------------
-// Conexión y configuración
+// ConexiÃ³n y configuraciÃ³n
 // ---------------------------------------------------------------------------
 
-describe('DatabaseManager — conexión y PRAGMAs', () => {
+describe('DatabaseManager â€” conexiÃ³n y PRAGMAs', () => {
   it('se conecta correctamente a una base de datos en memoria', () => {
     manager.connect(':memory:')
     expect(manager.isConnected).toBe(true)
@@ -34,17 +34,17 @@ describe('DatabaseManager — conexión y PRAGMAs', () => {
     const db = manager.getDb()
 
     // SQLite no soporta WAL en bases de datos en memoria; retorna 'memory'.
-    // En un archivo físico retornaría 'wal'. Verificamos que el PRAGMA se ejecutó
-    // sin error y que el modo es uno de los dos valores válidos para este contexto.
+    // En un archivo fÃ­sico retornarÃ­a 'wal'. Verificamos que el PRAGMA se ejecutÃ³
+    // sin error y que el modo es uno de los dos valores vÃ¡lidos para este contexto.
     const result = db.pragma('journal_mode', { simple: true })
     expect(['wal', 'memory']).toContain(result)
   })
 
-  it('activa la verificación de claves foráneas', () => {
+  it('activa la verificaciÃ³n de claves forÃ¡neas', () => {
     manager.connect(':memory:')
     const db = manager.getDb()
 
-    // foreign_keys = 1 significa que está habilitado
+    // foreign_keys = 1 significa que estÃ¡ habilitado
     const result = db.pragma('foreign_keys', { simple: true })
     expect(result).toBe(1)
   })
@@ -53,7 +53,7 @@ describe('DatabaseManager — conexión y PRAGMAs', () => {
     expect(manager.isConnected).toBe(false)
   })
 
-  it('isConnected retorna false después de llamar a close()', () => {
+  it('isConnected retorna false despuÃ©s de llamar a close()', () => {
     manager.connect(':memory:')
     manager.close()
     expect(manager.isConnected).toBe(false)
@@ -61,10 +61,10 @@ describe('DatabaseManager — conexión y PRAGMAs', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Migración del schema
+// MigraciÃ³n del schema
 // ---------------------------------------------------------------------------
 
-describe('DatabaseManager — migración del schema', () => {
+describe('DatabaseManager â€” migraciÃ³n del schema', () => {
   it('crea todas las tablas definidas en el schema', () => {
     manager.connect(':memory:')
     const db = manager.getDb()
@@ -78,7 +78,7 @@ describe('DatabaseManager — migración del schema', () => {
     }
   })
 
-  it('la migración es idempotente: connect() puede llamarse dos veces sin error', () => {
+  it('la migraciÃ³n es idempotente: connect() puede llamarse dos veces sin error', () => {
     // Simula un reinicio de la app; CREATE TABLE IF NOT EXISTS no debe lanzar error
     manager.connect(':memory:')
     manager.close()
@@ -90,34 +90,34 @@ describe('DatabaseManager — migración del schema', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Validación de parámetros y manejo de errores
+// ValidaciÃ³n de parÃ¡metros y manejo de errores
 // ---------------------------------------------------------------------------
 
-describe('DatabaseManager — validación y errores', () => {
+describe('DatabaseManager â€” validaciÃ³n y errores', () => {
   it('lanza error si se llama a getDb() antes de connect()', () => {
-    expect(() => manager.getDb()).toThrow('La base de datos no está inicializada')
+    expect(() => manager.getDb()).toThrow('La base de datos no estÃ¡ inicializada')
   })
 
-  it('lanza error si la ruta proporcionada es un string vacío', () => {
+  it('lanza error si la ruta proporcionada es un string vacÃ­o', () => {
     expect(() => manager.connect('')).toThrow(
-      'La ruta de la base de datos debe ser un string no vacío'
+      'La ruta de la base de datos debe ser un string no vacÃ­o'
     )
   })
 
   it('lanza error si la ruta proporcionada es solo espacios', () => {
     expect(() => manager.connect('   ')).toThrow(
-      'La ruta de la base de datos debe ser un string no vacío'
+      'La ruta de la base de datos debe ser un string no vacÃ­o'
     )
   })
 
   it('lanza error si la ruta proporcionada no es un string', () => {
     expect(() => manager.connect(12345)).toThrow(
-      'La ruta de la base de datos debe ser un string no vacío'
+      'La ruta de la base de datos debe ser un string no vacÃ­o'
     )
   })
 
   it('lanza error si la ruta apunta a un directorio inexistente', () => {
     // better-sqlite3 lanza un error si la ruta padre no existe
-    expect(() => manager.connect('/ruta/que/no/existe/nexa.sqlite')).toThrow()
+    expect(() => manager.connect('/ruta/que/no/existe/reina.sqlite')).toThrow()
   })
 })

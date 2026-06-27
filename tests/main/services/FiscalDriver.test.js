@@ -3,8 +3,8 @@
  * 
  * Task 25: Tests del Fiscal Spooler Driver para impresoras The Factory HKA.
  * Tests funcionales REALES que verifican:
- * - Formato de máscara de precio (10 dígitos)
- * - Formato de máscara de cantidad (8 dígitos)
+ * - Formato de mÃ¡scara de precio (10 dÃ­gitos)
+ * - Formato de mÃ¡scara de cantidad (8 dÃ­gitos)
  * - Estructura de comandos con tasas IVA
  * - Flujo de IGTF para pagos en efectivo USD
  * - Integridad de escritura en carpeta del spooler
@@ -28,9 +28,9 @@ import {
   DEFAULT_SPOOLER_PATH
 } from '../../../src/main/services/FiscalPrinterService.js'
 
-describe('FiscalPrinterService - Formatos de Máscara', () => {
+describe('FiscalPrinterService - Formatos de MÃ¡scara', () => {
   describe('formatPrice', () => {
-    // Test de Máscara de Precio: valida que un producto de 5.25 Bs genere exactamente "0000000525"
+    // Test de MÃ¡scara de Precio: valida que un producto de 5.25 Bs genere exactamente "0000000525"
     it('should format price 5.25 as 10 digits without dots', () => {
       const result = formatPrice(5.25)
       expect(result).toBe('0000000525')
@@ -79,7 +79,7 @@ describe('FiscalPrinterService - Formatos de Máscara', () => {
   })
 
   describe('formatQuantity', () => {
-    // Test de Máscara de Cantidad: valida que 2.5 kg genere exactamente "00002500"
+    // Test de MÃ¡scara de Cantidad: valida que 2.5 kg genere exactamente "00002500"
     it('should format quantity 2.5 as 8 digits', () => {
       const result = formatQuantity(2.5)
       expect(result).toBe('00002500')
@@ -156,7 +156,7 @@ describe('FiscalPrinterService - Mapeo de Tasas IVA', () => {
   })
 })
 
-describe('FiscalPrinterService - Cálculo de IGTF', () => {
+describe('FiscalPrinterService - CÃ¡lculo de IGTF', () => {
   describe('calculateIGTF', () => {
     it('should calculate 3% IGTF correctly', () => {
       expect(calculateIGTF(100)).toBe(3)
@@ -205,7 +205,7 @@ describe('FiscalPrinterService - Estructura de Comando', () => {
     const command = generateFiscalCommand(saleData)
     const lines = command.split('\n')
     
-    // El primer ítem debe contener el código de tasa
+    // El primer Ã­tem debe contener el cÃ³digo de tasa
     const itemLine = lines.find(line => line.startsWith('i01'))
     expect(itemLine).toBeDefined()
     expect(itemLine).toContain('i01')
@@ -226,17 +226,17 @@ describe('FiscalPrinterService - Estructura de Comando', () => {
     const command = generateFiscalCommand(saleData)
     const lines = command.split('\n')
     
-    // Buscar línea de ítem
+    // Buscar lÃ­nea de Ã­tem
     const itemLine = lines.find(line => line.startsWith('i01'))
     expect(itemLine).toBeDefined()
     
-    // Formato: CódigoIVA|Cantidad|Price|Descripción
+    // Formato: CÃ³digoIVA|Cantidad|Price|DescripciÃ³n
     // i01|00001000|0000000150|Coca Cola
     const parts = itemLine.split('|')
-    expect(parts[0]).toBe('i01')        // Código IVA
+    expect(parts[0]).toBe('i01')        // CÃ³digo IVA
     expect(parts[1]).toBe('00001000')   // Cantidad
     expect(parts[2]).toBe('0000000150') // Precio
-    expect(parts[3]).toContain('Coca')  // Descripción
+    expect(parts[3]).toContain('Coca')  // DescripciÃ³n
   })
 
   it('should include S** for subtotal', () => {
@@ -271,7 +271,7 @@ describe('FiscalPrinterService - Estructura de Comando', () => {
     const command = generateFiscalCommand(saleData)
     const lines = command.split('\n')
     
-    // La línea con 101 debe estar cerca del final
+    // La lÃ­nea con 101 debe estar cerca del final
     const closingLine = lines.find(line => line.startsWith('101|'))
     expect(closingLine).toBeDefined()
     expect(closingLine).toContain('101|')
@@ -279,7 +279,7 @@ describe('FiscalPrinterService - Estructura de Comando', () => {
 })
 
 describe('FiscalPrinterService - Flujo IGTF', () => {
-  // Test de Flujo IGTF: simula una venta en dólares y verifica que
+  // Test de Flujo IGTF: simula una venta en dÃ³lares y verifica que
   // la cadena de texto resultante contenga el comando "D**0300"
   it('should include D**0300 command for CASH_USD payments', () => {
     const saleData = {
@@ -368,10 +368,10 @@ describe('FiscalPrinterService - Integridad de Archivo', () => {
   // Test de Integridad de Archivo: verifica que el servicio intente
   // escribir en la ruta C:/HKA/IntSpooler/pnd/ y maneje el error si la carpeta no existe.
   
-  const testDir = path.join(os.tmpdir(), `nexa-fiscal-test-${Date.now()}`)
+  const testDir = path.join(os.tmpdir(), `reina-fiscal-test-${Date.now()}`)
 
   afterEach(() => {
-    // Limpia el directorio de prueba después de cada test
+    // Limpia el directorio de prueba despuÃ©s de cada test
     try {
       if (fs.existsSync(testDir)) {
         fs.rmSync(testDir, { recursive: true, force: true })
@@ -393,7 +393,7 @@ describe('FiscalPrinterService - Integridad de Archivo', () => {
   })
 
   it('should write correct content to file', async () => {
-    const fiscalCommand = 'H**NEXA POS TEST\n101|0000001000\nEND'
+    const fiscalCommand = 'H**Reina POS TEST\n101|0000001000\nEND'
     
     const result = await writeFiscalFile(fiscalCommand, testDir)
     
@@ -436,7 +436,7 @@ describe('FiscalPrinterService - Integridad de Archivo', () => {
   })
 })
 
-describe('FiscalPrinterService - Integración Completa', () => {
+describe('FiscalPrinterService - IntegraciÃ³n Completa', () => {
   it('should generate complete fiscal command with all components', () => {
     const saleData = {
       items: [
@@ -459,9 +459,9 @@ describe('FiscalPrinterService - Integración Completa', () => {
     const lines = command.split('\n')
 
     // Verifica estructura
-    expect(lines[0]).toContain('H**NEXA POS')
+    expect(lines[0]).toContain('H**Reina POS')
     
-    // Verifica ítems (2 líneas)
+    // Verifica Ã­tems (2 lÃ­neas)
     expect(lines.some(l => l.startsWith('i01|'))).toBe(true)  // Coca Cola - G
     expect(lines.some(l => l.startsWith('i02|'))).toBe(true)  // Pan - R
     

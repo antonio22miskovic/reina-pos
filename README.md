@@ -1,4 +1,4 @@
-# nexa-pos
+# reina-pos
 
 An Electron application with React
 
