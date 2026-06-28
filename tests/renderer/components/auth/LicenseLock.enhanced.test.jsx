@@ -112,6 +112,24 @@ describe('LicenseLockScreen - Validación de inputs', () => {
     })
     expect(screen.getByText(/RS256/i)).toBeInTheDocument()
   })
+
+  it('auto-formatea el RIF al escribir (sin guiones)', () => {
+    render(<LicenseLockScreen reason="NOT_FOUND" onUnlock={vi.fn()} />)
+    const rifInput = screen.getByPlaceholderText(/J-7237626382/i)
+    // Usuario escribe sin guiones
+    fireEvent.change(rifInput, { target: { value: 'j123456780' } })
+    // El formatter debe insertar ambos guiones
+    expect(rifInput.value).toBe('J-12345678-0')
+  })
+
+  it('auto-formatea paste con caracteres especiales', () => {
+    render(<LicenseLockScreen reason="NOT_FOUND" onUnlock={vi.fn()} />)
+    const rifInput = screen.getByPlaceholderText(/J-7237626382/i)
+    // Paste con caracteres raros
+    fireEvent.change(rifInput, { target: { value: 'V 87.654-32' } })
+    // El formatter limpia y formatea
+    expect(rifInput.value).toBe('V-8765432')
+  })
 })
 
 // ─── Tests de handleActivate (silent failure fix) ─────────────────────────

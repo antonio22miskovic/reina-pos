@@ -29,6 +29,42 @@ export function isValidVenezuelanRif(rif) {
 }
 
 /**
+ * Formatea visualmente un RIF mientras el usuario escribe.
+ *
+ * Reglas:
+ *   - Solo permite letras (A-Z) y dígitos (0-9); descarta todo lo demás
+ *   - Convierte a mayúsculas
+ *   - Inserta un guion después de la primera letra
+ *   - Si hay 9+ dígitos, inserta un segundo guion antes del último (check digit)
+ *   - NO valida que la letra sea una válida (J/V/G/E/P); eso es trabajo del validador
+ *   - NO valida el dígito verificador; eso es trabajo de isValidRifCheckDigit
+ *   - Limita a 9 dígitos totales (8 + check)
+ *
+ * @param {string} raw - Texto crudo del input
+ * @returns {string} RIF formateado (puede ser parcial durante typing)
+ */
+export function formatRif(raw) {
+  if (typeof raw !== 'string') return ''
+
+  // 1. Limpiar: solo letras y dígitos, uppercase
+  const cleaned = raw.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  if (cleaned.length === 0) return ''
+
+  // 2. Primera posición es la letra
+  const letter = cleaned[0]
+  const digits = cleaned.slice(1)
+  if (digits.length === 0) return letter + '-'
+
+  // 3. Si hay 9+ dígitos: 8 + check digit con dash
+  if (digits.length >= 9) {
+    return letter + '-' + digits.slice(0, 8) + '-' + digits.slice(8, 9)
+  }
+
+  // 4. 1-8 dígitos: solo con primer dash
+  return letter + '-' + digits
+}
+
+/**
  * Valida el dígito verificador del RIF usando el algoritmo mod 11 del SENIAT.
  *
  * Solo se valida cuando el RIF tiene la forma `L-NNNNNNNN-D` (8 dígitos + check digit).
