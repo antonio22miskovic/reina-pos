@@ -2,6 +2,14 @@ import { ipcMain } from 'electron'
 import { v4 as uuidv4 } from 'uuid'
 import bcrypt from 'bcryptjs'
 import { databaseManager } from '../db/databaseManager'
+import {
+  isValidVenezuelanRif,
+  isValidRifCheckDigit,
+  isValidJwtStructure,
+  isValidBusinessName,
+  isValidUsername,
+  isValidPassword
+} from '../utils/validators'
 
 /**
  * Número de rondas de sal para bcrypt.
@@ -103,10 +111,11 @@ export function registerSetupHandlers() {
 /**
  * Valida el payload recibido por save-initial-config.
  * Retorna un string con el mensaje de error o null si todo es válido.
+ * Exportada para facilitar testing sin necesidad de invocar el handler IPC.
  * @param {unknown} payload
  * @returns {string|null}
  */
-function validateInitialConfigPayload(payload) {
+export function validateInitialConfigPayload(payload) {
   // Verifica que el payload sea un objeto no nulo
   if (!payload || typeof payload !== 'object') {
     return 'El payload de configuración es inválido.'
@@ -114,19 +123,25 @@ function validateInitialConfigPayload(payload) {
 
   const { licenseKey, businessName, rif, enableCreditSystem, username, password } = payload
 
-  // Validación de licenseKey
+  // Validación de licenseKey (estructura JWT)
   if (typeof licenseKey !== 'string' || licenseKey.trim().length === 0) {
     return 'La clave de licencia es requerida.'
   }
-
-  // Validación de businessName
-  if (typeof businessName !== 'string' || businessName.trim().length === 0) {
-    return 'El nombre del negocio es requerido.'
+  if (!isValidJwtStructure(licenseKey)) {
+    return 'La clave de licencia no tiene estructura JWT válida (debe tener 3 partes separadas por puntos).'
   }
 
-  // Validación de RIF venezolano
+  // Validación de businessName
+  if (!isValidBusinessName(businessName)) {
+    return 'El nombre del negocio es inválido (3-100 caracteres, letras, números y puntuación común).'
+  }
+
+  // Validación de RIF venezolano (formato + dígito verificador SENIAT)
   if (!isValidVenezuelanRif(rif)) {
     return 'El RIF no tiene un formato válido. Ejemplo: J-12345678-0 o V-12345678.'
+  }
+  if (!isValidRifCheckDigit(rif)) {
+    return 'El dígito verificador del RIF no coincide con el algoritmo SENIAT.'
   }
 
   // Validación del toggle (debe ser booleano)
@@ -135,30 +150,14 @@ function validateInitialConfigPayload(payload) {
   }
 
   // Validación de username
-  if (typeof username !== 'string' || username.trim().length < 3) {
-    return 'El nombre de usuario debe tener al menos 3 caracteres.'
+  if (!isValidUsername(username)) {
+    return 'El nombre de usuario es inválido (3-30 caracteres, alfanumérico, guion bajo o guion medio).'
   }
 
   // Validación de contraseña (mínimo 8 caracteres)
-  if (typeof password !== 'string' || password.length < 8) {
+  if (!isValidPassword(password)) {
     return 'La contraseña debe tener al menos 8 caracteres.'
   }
 
   return null
-}
-
-/**
- * Valida el formato del RIF venezolano.
- * Formatos aceptados:
- *   - J-12345678-0  (letra + guion + 8 dígitos + guion + 1 dígito)
- *   - V-12345678    (letra + guion + 8 dígitos)
- *   - J-123456789   (letra + guion + 9 dígitos)
- * Letras válidas: V, J, G, E, P (mayúsculas o minúsculas)
- * @param {unknown} rif
- * @returns {boolean}
- */
-export function isValidVenezuelanRif(rif) {
-  if (typeof rif !== 'string') return false
-  // Regex: letra válida + guion + 8 o 9 dígitos + (guion + 1 dígito opcional)
-  return /^[VJGEPvjgep]-\d{8,9}(-\d)?$/.test(rif.trim())
 }

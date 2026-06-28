@@ -6,6 +6,13 @@ import LoginScreen from './components/LoginScreen'
 import Dashboard from './components/Dashboard'
 import LicenseLockScreen from './components/auth/LicenseLockScreen'
 
+/**
+ * Razón especial que indica que la app nunca fue configurada.
+ * Se usa para mostrar el SetupWizard en lugar del LicenseLockScreen
+ * en una instalación nueva, evitando el bug "PC virgen atrapada".
+ */
+const NOT_CONFIGURED = 'NOT_CONFIGURED'
+
 export default function App() {
   const view    = useAppStore((s) => s.view)
   const setView = useAppStore((s) => s.setView)
@@ -16,31 +23,55 @@ export default function App() {
     document.documentElement.dataset.theme = theme
   }, [theme])
 
-  // Estado de la licencia â€” null = verificando, objeto = resultado
+  // Estado de la licencia — null = verificando, objeto = resultado
   const [licenseStatus, setLicenseStatus] = useState(null)
 
   useEffect(() => {
-    // Verifica la licencia ANTES de cualquier otra acciÃ³n al arrancar
-    // Si la licencia es invÃ¡lida, bloquea el acceso a toda la app
-    checkLicense()
+    initializeApp()
   }, [])
 
-  async function checkLicense() {
-    try {
-      const res = await window.api.checkLicenseStatus()
-      if (res.success) {
-        setLicenseStatus(res.data)
+  /**
+   * Flujo de inicialización:
+   *   1. Consulta checkSetupStatus PRIMERO.
+   *      - Si la app nunca fue configurada (o falla) → muestra SetupWizard.
+   *        Esto evita que una PC virgen quede atrapada en el LicenseLockScreen
+   *        con una DB vacía donde el UPDATE de la licencia no persiste nada.
+   *   2. Si ya está configurada → consulta checkLicenseStatus.
+   *      - Licencia válida → carga wizard o login.
+   *      - Licencia inválida → LicenseLockScreen para reactivar.
+   */
+  async function initializeApp() {
+    let setupIsConfigured = false
 
-        // Solo continÃºa con el flujo normal si la licencia es vÃ¡lida
-        if (res.data.isValid) {
+    try {
+      const setupRes = await window.api.checkSetupStatus()
+      setupIsConfigured = setupRes.success && setupRes.data.isConfigured
+    } catch (err) {
+      // Si checkSetupStatus falla, asumimos que la app NO está configurada
+      // y mostramos el wizard (es el camino más seguro ante DB no inicializada).
+      console.error('[App] checkSetupStatus falló, asumiendo no configurada:', err)
+    }
+
+    if (!setupIsConfigured) {
+      // Primera instalación: ir directo al wizard
+      setView('wizard')
+      setLicenseStatus({ isValid: false, reason: NOT_CONFIGURED, lifetime: false })
+      return
+    }
+
+    // Ya configurada: verificar licencia
+    try {
+      const licenseRes = await window.api.checkLicenseStatus()
+      if (licenseRes.success) {
+        setLicenseStatus(licenseRes.data)
+        if (licenseRes.data.isValid) {
           loadAppState()
         }
       } else {
-        // Error de IPC â€” bloquea con razÃ³n INVALID como fallback seguro
         setLicenseStatus({ isValid: false, reason: 'INVALID', lifetime: false })
       }
-    } catch {
-      // Error inesperado â€” bloquea por seguridad
+    } catch (err) {
+      console.error('[App] checkLicenseStatus falló:', err)
       setLicenseStatus({ isValid: false, reason: 'INVALID', lifetime: false })
     }
   }
@@ -57,7 +88,6 @@ export default function App() {
         }
       })
       .catch(() => {
-        // Si el IPC falla, mostramos el wizard como fallback seguro
         setView('wizard')
       })
   }
@@ -72,7 +102,7 @@ export default function App() {
     }
   }
 
-  // â”€â”€ Pantalla de carga mientras se verifica la licencia â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─── Pantalla de carga mientras se verifica la licencia ─────────────────────
   if (licenseStatus === null) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center">
@@ -84,8 +114,14 @@ export default function App() {
     )
   }
 
-  // â”€â”€ Guardia de licencia â€” bloquea TODA la app si la licencia es invÃ¡lida â”€â”€
-  // NingÃºn componente de la app se renderiza hasta que la licencia sea vÃ¡lida
+  // ─── Primera instalación: mostrar wizard directamente ─────────────────────
+  // Sin este branch, una PC virgen vería LicenseLockScreen con DB vacía,
+  // y el UPDATE de la licencia no persistiría nada (tabla business_settings vacía).
+  if (!licenseStatus.isValid && licenseStatus.reason === NOT_CONFIGURED) {
+    return <SetupWizard />
+  }
+
+  // ─── Guardia de licencia: bloquea la app si la licencia es inválida ──────
   if (!licenseStatus.isValid) {
     return (
       <LicenseLockScreen
@@ -95,9 +131,8 @@ export default function App() {
     )
   }
 
-  // â”€â”€ Flujo normal de la app (licencia vÃ¡lida) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─── Flujo normal de la app (licencia válida) ─────────────────────────────
 
-  // Pantalla de carga mientras se verifica el estado de configuraciÃ³n
   if (view === 'loading') {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">

@@ -1,4 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
+import {
+  isValidVenezuelanRif,
+  isValidJwtStructure,
+  decodeJwtHeader
+} from '../../utils/validators'
 
 /**
  * Mensajes de UI para cada código de razón de bloqueo.
@@ -50,13 +55,21 @@ const LOCK_MESSAGES = {
 }
 
 /**
- * LicenseLockScreen — Pantalla de bloqueo inteligente de licencia.
- * Se muestra cuando la licencia es inválida, expirada o no existe.
- *
- * Props:
- *   reason    - Código de razón del bloqueo (LICENSE_REASON_CODES)
- *   onUnlock  - Callback al activar exitosamente la licencia
+ * Mapeo de códigos de razón del backend a mensajes amigables para el usuario.
+ * El backend retorna códigos como 'INVALID', 'HARDWARE_MISMATCH', etc.
  */
+const FRIENDLY_ERRORS = {
+  INVALID:              'El token no es válido. Verifica que esté completo y sin modificar.',
+  EXPIRED:              'La licencia ha expirado. Contacta al proveedor para renovarla.',
+  HARDWARE_MISMATCH:    'La licencia fue generada para otro equipo. Solicita una nueva con el Machine ID actual.',
+  BUSINESS_ID_MISMATCH: 'La licencia no corresponde a este RIF. Verifica que coincida con el registrado.',
+  NOT_FOUND:            'No se encontró la licencia en la base de datos.',
+  NO_PUBLIC_KEY:        'Falta la llave pública de verificación. Contacta al soporte técnico.',
+  CLOCK_MANIPULATION:   'Se detectó manipulación del reloj del sistema. Restaura la hora correcta.'
+}
+
+const ACTIVATION_TIMEOUT_MS = 10_000
+
 export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
   const [machineId, setMachineId]   = useState('')
   const [rif, setRif]               = useState('')
@@ -65,6 +78,17 @@ export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
   const [activateError, setActivateError] = useState(null)
   const [copied, setCopied]         = useState(false)
 
+  // Validez derivada (tiempo real)
+  const isRifValid = useMemo(() => isValidVenezuelanRif(rif), [rif])
+  const isTokenValid = useMemo(() => isValidJwtStructure(token), [token])
+  const isFormValid = isRifValid && isTokenValid
+
+  // Header del JWT para mostrar el algoritmo detectado
+  const jwtHeader = useMemo(() => {
+    if (!isTokenValid) return null
+    return decodeJwtHeader(token)
+  }, [token, isTokenValid])
+
   // Carga el Machine ID al montar la pantalla
   useEffect(() => {
     window.api.getMachineId().then((res) => {
@@ -72,12 +96,10 @@ export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
     }).catch(() => {})
   }, [])
 
-  // Copia el Machine ID al portapapeles
   async function handleCopyMachineId() {
     try {
       await navigator.clipboard.writeText(machineId)
     } catch {
-      // Fallback para entornos sin clipboard API
       const el = document.createElement('textarea')
       el.value = machineId
       document.body.appendChild(el)
@@ -89,36 +111,63 @@ export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
     setTimeout(() => setCopied(false), 2000)
   }
 
-  // Activa la licencia con el token ingresado
+  /**
+   * Activa la licencia con el token ingresado.
+   * Robusto contra:
+   *   - Excepciones del IPC (try/catch)
+   *   - Cuelgues del main process (timeout 10s con Promise.race)
+   *   - finally garantiza que isActivating siempre se resetee
+   */
   async function handleActivate(e) {
     e?.preventDefault()
-    if (!token.trim() || !rif.trim() || isActivating) return
+    if (!isFormValid || isActivating) return
 
     setIsActivating(true)
     setActivateError(null)
 
-    const res = await window.api.verifyAndSaveLicense({ 
-      token: token.trim(),
-      rif:   rif.trim().toUpperCase()
+    console.log('[LicenseLock] Activando licencia...', {
+      rifLen: rif.trim().length,
+      tokenLen: token.trim().length
     })
-    setIsActivating(false)
 
-    if (res.success) {
-      // Notifica al App.jsx para refrescar el estado y desbloquear
-      onUnlock()
-    } else {
-      setActivateError(res.error || 'Token inválido. Verifica el token con tu proveedor.')
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(
+        () => reject(new Error('Timeout: el proceso principal no respondió en 10s')),
+        ACTIVATION_TIMEOUT_MS
+      )
+    )
+
+    try {
+      const res = await Promise.race([
+        window.api.verifyAndSaveLicense({
+          token: token.trim(),
+          rif:   rif.trim().toUpperCase()
+        }),
+        timeoutPromise
+      ])
+
+      console.log('[LicenseLock] Respuesta recibida:', res)
+
+      if (res.success) {
+        onUnlock()
+      } else {
+        const friendly = FRIENDLY_ERRORS[res.error] || res.error || 'Token inválido. Verifica el token con tu proveedor.'
+        setActivateError(friendly)
+      }
+    } catch (err) {
+      console.error('[LicenseLock] Error al activar:', err)
+      setActivateError(`Error: ${err.message}. Revisa la consola del main process.`)
+    } finally {
+      setIsActivating(false)
     }
   }
 
-  // Obtiene el mensaje correspondiente al código de razón
   const msg = LOCK_MESSAGES[reason] ?? LOCK_MESSAGES.NOT_FOUND
 
   return (
     <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
       <div className="w-full max-w-lg flex flex-col gap-6">
 
-        {/* Header con logo y estado de bloqueo */}
         <div className="text-center">
           <div className="text-5xl mb-3">{msg.icon}</div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Reina POS</h1>
@@ -126,7 +175,7 @@ export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
           <p className="text-slate-400 text-sm mt-1 max-w-md mx-auto">{msg.subtitle}</p>
         </div>
 
-        {/* Machine ID — el usuario lo copia y lo envía al proveedor */}
+        {/* Machine ID */}
         <div className="bg-slate-900 border border-slate-700 rounded-xl p-4">
           <div className="flex items-center justify-between mb-2">
             <p className="text-xs text-slate-400 uppercase tracking-wider font-semibold">
@@ -153,7 +202,6 @@ export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
 
         {/* Formulario de activación */}
         <form onSubmit={handleActivate} className="bg-slate-900 border border-slate-700 rounded-xl p-5 flex flex-col gap-4">
-          {/* Campo RIF */}
           <div>
             <label className="text-sm font-medium text-slate-300 block mb-1.5">
               🏢 RIF del Negocio
@@ -161,47 +209,56 @@ export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
             <input
               type="text"
               value={rif}
-              onChange={(e) => { setRif(e.target.value); setActivateError(null) }}
+              onChange={(e) => { setRif(e.target.value.toUpperCase()); setActivateError(null) }}
               placeholder="J-7237626382"
+              maxLength={12}
               className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2.5
                 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2
                 focus:ring-indigo-500 transition-colors uppercase"
             />
+            {isRifValid && (
+              <p className="text-xs text-emerald-400 mt-1">
+                ✓ RIF válido
+              </p>
+            )}
             <p className="text-xs text-slate-600 mt-1">
               Ingresa el RIF de tu negocio (será validado contra la licencia)
             </p>
           </div>
 
-          {/* Campo Token JWT */}
           <div>
             <label className="text-sm font-medium text-slate-300 block mb-1.5">
               🔐 Token de Activación JWT
             </label>
             <textarea
               value={token}
-              onChange={(e) => { setToken(e.target.value); setActivateError(null) }}
+              onChange={(e) => { setToken(e.target.value.trim()); setActivateError(null) }}
               placeholder="Pega aquí el token JWT proporcionado por tu proveedor..."
               rows={5}
+              maxLength={4096}
               className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2.5
                 text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-2
                 focus:ring-indigo-500 transition-colors font-mono resize-none"
             />
+            {jwtHeader && (
+              <p className="text-xs text-emerald-400 mt-1">
+                ✓ JWT válido ({jwtHeader.alg || 'algoritmo desconocido'})
+              </p>
+            )}
             <p className="text-xs text-slate-600 mt-1">
               Formato: eyJ... (JWT firmado con RSA-256)
             </p>
           </div>
 
-          {/* Error de activación */}
           {activateError && (
             <div className="bg-red-950/50 border border-red-800/50 rounded-lg px-4 py-3">
               <p className="text-red-400 text-sm">{activateError}</p>
             </div>
           )}
 
-          {/* Botón de activación */}
           <button
             type="submit"
-            disabled={!token.trim() || !rif.trim() || isActivating}
+            disabled={!isFormValid || isActivating}
             className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white
               font-bold text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed
               flex items-center justify-center gap-2"
