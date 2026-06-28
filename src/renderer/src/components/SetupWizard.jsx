@@ -114,6 +114,10 @@ function StepLicense({ data, onChange, errors }) {
     return decodeJwtHeader(data.licenseKey)
   }, [data.licenseKey])
 
+  // Estado derivado de validación del RIF
+  const isRifFormatValid = isValidVenezuelanRif(data.rif)
+  const isRifCheckDigitValid = isValidRifCheckDigit(data.rif)
+
   async function handleCopyMachineId() {
     try {
       await navigator.clipboard.writeText(data.hardwareId)
@@ -134,9 +138,9 @@ function StepLicense({ data, onChange, errors }) {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h2 className="text-xl font-bold text-white mb-1">Activación de Licencia</h2>
+        <h2 className="text-xl font-bold text-white mb-1">Identidad de la Licencia</h2>
         <p className="text-sm text-slate-400">
-          Comparte tu Machine ID con el proveedor para obtener tu token de licencia.
+          El RIF, el Machine ID y el token se validan juntos para activar el sistema.
         </p>
       </div>
 
@@ -165,9 +169,35 @@ function StepLicense({ data, onChange, errors }) {
         </p>
       </div>
 
+      {/* RIF del Negocio — se pide aquí porque se valida junto con la licencia */}
+      <Field
+        label="🏢 RIF del Negocio"
+        error={errors.rif}
+        hint={!isRifFormatValid && data.rif ? 'Formato: J-12345678-0 o V-12345678' : null}
+      >
+        <input
+          type="text"
+          value={data.rif}
+          onChange={(e) => onChange('rif', e.target.value.toUpperCase())}
+          placeholder="J-12345678-0"
+          maxLength={12}
+          className={`bg-slate-800 border rounded-lg px-4 py-2.5 text-white placeholder-slate-500
+            focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors
+            ${errors.rif ? 'border-red-500' : 'border-slate-600'}`}
+        />
+        {isRifFormatValid && isRifCheckDigitValid && (
+          <p className="text-xs text-emerald-400 mt-1">✓ RIF válido</p>
+        )}
+        {isRifFormatValid && !isRifCheckDigitValid && (
+          <p className="text-xs text-amber-400 mt-1">
+            ⚠ Formato válido pero el dígito verificador no coincide con el algoritmo SENIAT
+          </p>
+        )}
+      </Field>
+
       {/* Token de licencia RSA */}
       <Field
-        label="Token de Licencia RSA"
+        label="🔐 Token de Licencia RSA"
         error={errors.licenseKey}
         hint={!jwtHeader ? 'Formato esperado: eyJ... (JWT firmado con RSA-256)' : null}
       >
@@ -183,9 +213,8 @@ function StepLicense({ data, onChange, errors }) {
             ${errors.licenseKey ? 'border-red-500' : 'border-slate-600'}`}
         />
         {jwtHeader && (
-          <p className="text-xs text-emerald-400 mt-1 flex items-center gap-1">
-            <span>✓</span>
-            <span>Formato JWT válido ({jwtHeader.alg || 'algoritmo desconocido'})</span>
+          <p className="text-xs text-emerald-400 mt-1">
+            ✓ Formato JWT válido ({jwtHeader.alg || 'algoritmo desconocido'})
           </p>
         )}
       </Field>
@@ -198,8 +227,6 @@ function StepLicense({ data, onChange, errors }) {
 function StepBusiness({ data, onChange, errors }) {
   // Estado derivado de validación
   const isBusinessNameValid = isValidBusinessName(data.businessName)
-  const isRifFormatValid = isValidVenezuelanRif(data.rif)
-  const isRifCheckDigitValid = isValidRifCheckDigit(data.rif)
 
   return (
     <div className="flex flex-col gap-6">
@@ -220,31 +247,6 @@ function StepBusiness({ data, onChange, errors }) {
             ${errors.businessName ? 'border-red-500' : 'border-slate-600'}`}
         />
         <ValidBadge show={isBusinessNameValid} label="Nombre válido" />
-      </Field>
-
-      <Field
-        label="RIF"
-        error={errors.rif}
-        hint={!isRifFormatValid ? 'Formato: J-12345678-0 o V-12345678' : null}
-      >
-        <input
-          type="text"
-          value={data.rif}
-          onChange={(e) => onChange('rif', e.target.value.toUpperCase())}
-          placeholder="J-12345678-0"
-          maxLength={12}
-          className={`bg-slate-800 border rounded-lg px-4 py-2.5 text-white placeholder-slate-500
-            focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors
-            ${errors.rif ? 'border-red-500' : 'border-slate-600'}`}
-        />
-        {isRifFormatValid && isRifCheckDigitValid && (
-          <ValidBadge show={true} label="RIF válido" />
-        )}
-        {isRifFormatValid && !isRifCheckDigitValid && (
-          <p className="text-xs text-amber-400 mt-1">
-            ⚠ Formato válido pero el dígito verificador no coincide con el algoritmo SENIAT
-          </p>
-        )}
       </Field>
 
       <div className="flex items-center justify-between bg-slate-800 border border-slate-700 rounded-lg px-4 py-3">
@@ -376,11 +378,13 @@ export default function SetupWizard() {
 
   // Validez derivada por paso (sin mostrar errores hasta que se intente avanzar)
   const stepValid = useMemo(() => {
-    if (step === 1) return isValidJwtStructure(form.licenseKey)
-    if (step === 2) {
-      return isValidBusinessName(form.businessName) &&
+    if (step === 1) {
+      return isValidJwtStructure(form.licenseKey) &&
              isValidVenezuelanRif(form.rif) &&
              isValidRifCheckDigit(form.rif)
+    }
+    if (step === 2) {
+      return isValidBusinessName(form.businessName)
     }
     if (step === 3) {
       return isValidUsername(form.username) &&
@@ -394,17 +398,19 @@ export default function SetupWizard() {
     if (!stepValid) {
       // Construye errores para mostrar feedback al usuario
       const newErrors = {}
-      if (step === 1 && !isValidJwtStructure(form.licenseKey)) {
-        newErrors.licenseKey = 'Pega un token JWT válido (3 partes separadas por puntos).'
-      }
-      if (step === 2) {
-        if (!isValidBusinessName(form.businessName)) {
-          newErrors.businessName = 'Nombre inválido (3-100 caracteres, letras, números y puntuación común).'
+      if (step === 1) {
+        if (!isValidJwtStructure(form.licenseKey)) {
+          newErrors.licenseKey = 'Pega un token JWT válido (3 partes separadas por puntos).'
         }
         if (!isValidVenezuelanRif(form.rif)) {
           newErrors.rif = 'Formato de RIF inválido. Ejemplo: J-12345678-0 o V-12345678.'
         } else if (!isValidRifCheckDigit(form.rif)) {
           newErrors.rif = 'El dígito verificador del RIF no coincide con el algoritmo SENIAT.'
+        }
+      }
+      if (step === 2) {
+        if (!isValidBusinessName(form.businessName)) {
+          newErrors.businessName = 'Nombre inválido (3-100 caracteres, letras, números y puntuación común).'
         }
       }
       if (step === 3) {
@@ -436,7 +442,10 @@ export default function SetupWizard() {
     setSubmitError(null)
 
     // Verifica el token RSA antes de guardar la configuración
-    const licenseRes = await window.api.verifyAndSaveLicense({ token: form.licenseKey })
+    const licenseRes = await window.api.verifyAndSaveLicense({
+      token: form.licenseKey,
+      rif:   form.rif
+    })
     if (!licenseRes.success) {
       setIsSubmitting(false)
       setSubmitError(`Licencia inválida: ${licenseRes.error}`)
