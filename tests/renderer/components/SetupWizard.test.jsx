@@ -183,7 +183,7 @@ describe('SetupWizard - Step 1 (Identidad de Licencia)', () => {
     expect(screen.getByText(/Formato JWT válido/i)).toBeInTheDocument()
   })
 
-  it('muestra "✓ RIF válido" cuando RIF pasa formato y check digit', () => {
+  it('muestra "✓ RIF válido" cuando RIF tiene formato válido', () => {
     render(<SetupWizard />)
 
     const rifInput = screen.getByPlaceholderText(/J-12345678/i)
@@ -192,13 +192,16 @@ describe('SetupWizard - Step 1 (Identidad de Licencia)', () => {
     expect(screen.getByText(/✓ RIF válido/)).toBeInTheDocument()
   })
 
-  it('muestra advertencia cuando RIF tiene check digit SENIAT inválido', () => {
+  it('muestra "✓ RIF válido" incluso cuando el check digit SENIAT es inválido (ya no se valida)', () => {
     render(<SetupWizard />)
 
     const rifInput = screen.getByPlaceholderText(/J-12345678/i)
     fireEvent.change(rifInput, { target: { value: 'J-12345678-9' } })
 
-    expect(screen.getByText(/dígito verificador no coincide/i)).toBeInTheDocument()
+    // J-12345678-9 tiene formato válido (cumple regex), aunque el check digit
+    // no coincide con el algoritmo SENIAT. Esto se permite para no bloquear
+    // negocios sin RIF formal.
+    expect(screen.getByText(/✓ RIF válido/)).toBeInTheDocument()
   })
 
   it('auto-uppercase el RIF al escribir', () => {

@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import {
   isValidVenezuelanRif,
-  isValidRifCheckDigit,
   isValidJwtStructure,
   isValidJwtAlgorithm,
   decodeJwtHeader,
@@ -120,7 +119,6 @@ function StepLicense({ data, onChange, errors, tokenValidation }) {
 
   // Estado derivado de validación del RIF
   const isRifFormatValid = isValidVenezuelanRif(data.rif)
-  const isRifCheckDigitValid = isValidRifCheckDigit(data.rif)
 
   // Estado derivado de validación profunda del token (recibido del padre)
   const tokenStructureValid = isValidJwtStructure(data.licenseKey)
@@ -199,13 +197,8 @@ function StepLicense({ data, onChange, errors, tokenValidation }) {
             focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors
             ${errors.rif ? 'border-red-500' : 'border-slate-600'}`}
         />
-        {isRifFormatValid && isRifCheckDigitValid && (
+        {isRifFormatValid && (
           <p className="text-xs text-emerald-400 mt-1">✓ RIF válido</p>
-        )}
-        {isRifFormatValid && !isRifCheckDigitValid && (
-          <p className="text-xs text-amber-400 mt-1">
-            ⚠ Formato válido pero el dígito verificador no coincide con el algoritmo SENIAT
-          </p>
         )}
       </Field>
 
@@ -461,8 +454,7 @@ export default function SetupWizard() {
              tokenValidation.isBusinessIdMatch &&
              tokenValidation.isHwIdMatch &&
              !tokenValidation.isTokenExpired &&
-             isValidVenezuelanRif(form.rif) &&
-             isValidRifCheckDigit(form.rif)
+             isValidVenezuelanRif(form.rif)
     }
     if (step === 2) {
       return isValidBusinessName(form.businessName)
@@ -493,8 +485,6 @@ export default function SetupWizard() {
         }
         if (!isValidVenezuelanRif(form.rif)) {
           newErrors.rif = 'Formato de RIF inválido. Ejemplo: J-12345678-0 o V-12345678.'
-        } else if (!isValidRifCheckDigit(form.rif)) {
-          newErrors.rif = 'El dígito verificador del RIF no coincide con el algoritmo SENIAT.'
         }
       }
       if (step === 2) {

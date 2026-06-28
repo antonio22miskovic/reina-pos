@@ -74,10 +74,10 @@ describe('validateInitialConfigPayload', () => {
     expect(validateInitialConfigPayload(p)).toMatch(/formato válido/)
   })
 
-  it('rechaza RIF con dígito verificador SENIAT inválido', () => {
-    // J-12345678-9: check digit calculado es 5 (no 9)
+  it('acepta RIF con cualquier dígito verificador (ya no se valida SENIAT)', () => {
+    // J-12345678-9: check digit calculado es 5 (no 9), pero ya no se valida
     const p = { ...validPayload, rif: 'J-12345678-9' }
-    expect(validateInitialConfigPayload(p)).toMatch(/SENIAT/)
+    expect(validateInitialConfigPayload(p)).toBeNull()
   })
 
   it('acepta RIF sin dígito verificador declarado', () => {
