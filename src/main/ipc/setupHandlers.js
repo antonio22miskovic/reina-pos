@@ -4,7 +4,6 @@ import bcrypt from 'bcryptjs'
 import { databaseManager } from '../db/databaseManager'
 import {
   isValidVenezuelanRif,
-  isValidRifCheckDigit,
   isValidJwtStructure,
   isValidBusinessName,
   isValidUsername,
@@ -136,12 +135,9 @@ export function validateInitialConfigPayload(payload) {
     return 'El nombre del negocio es inválido (3-100 caracteres, letras, números y puntuación común).'
   }
 
-  // Validación de RIF venezolano (formato + dígito verificador SENIAT)
+  // Validación de RIF venezolano (formato)
   if (!isValidVenezuelanRif(rif)) {
     return 'El RIF no tiene un formato válido. Ejemplo: J-12345678-0 o V-12345678.'
-  }
-  if (!isValidRifCheckDigit(rif)) {
-    return 'El dígito verificador del RIF no coincide con el algoritmo SENIAT.'
   }
 
   // Validación del toggle (debe ser booleano)
