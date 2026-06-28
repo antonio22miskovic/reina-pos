@@ -46,6 +46,7 @@ beforeEach(() => {
   global.window = global.window || {}
   global.window.api = {
     getHardwareId:         vi.fn().mockResolvedValue({ success: true, data: TEST_HARDWARE_ID }),
+    verifyLicense:         vi.fn().mockResolvedValue({ success: true, data: { licenseType: 'lifetime' } }),
     verifyAndSaveLicense:  vi.fn().mockResolvedValue({ success: true, data: { licenseType: 'lifetime' } }),
     saveInitialConfig:     vi.fn().mockResolvedValue({ success: true })
   }
@@ -304,8 +305,12 @@ describe('SetupWizard - Step 1 (Identidad de Licencia)', () => {
 // ─── Tests de Step 2 (Negocio) ────────────────────────────────────────────
 
 describe('SetupWizard - Step 2 (Negocio)', () => {
-  function goToStep2() {
+  async function goToStep2() {
     render(<SetupWizard />)
+    // Esperar hardwareId
+    await waitFor(() => {
+      expect(screen.getByText(TEST_HARDWARE_ID)).toBeInTheDocument()
+    })
     // Step 1: llenar RIF y Token con valores validos
     fireEvent.change(screen.getByPlaceholderText(/J-12345678/i), {
       target: { value: TEST_RIF }
@@ -313,24 +318,31 @@ describe('SetupWizard - Step 2 (Negocio)', () => {
     fireEvent.change(screen.getByPlaceholderText(/Pega aquí el token JWT/i), {
       target: { value: VALID_JWT }
     })
-    fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
+    // Siguiente: ahora es async (backend verify)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
+    })
+    // Esperar a que aparezca el Step 2
+    await waitFor(() => {
+      expect(screen.getByText(/Datos del Negocio/i)).toBeInTheDocument()
+    })
   }
 
-  it('deshabilita Siguiente si businessName está vacío', () => {
-    goToStep2()
+  it('deshabilita Siguiente si businessName está vacío', async () => {
+    await goToStep2()
     expect(screen.getByRole('button', { name: /Siguiente/i })).toBeDisabled()
   })
 
-  it('deshabilita Siguiente si businessName es muy corto (2 chars)', () => {
-    goToStep2()
+  it('deshabilita Siguiente si businessName es muy corto (2 chars)', async () => {
+    await goToStep2()
     fireEvent.change(screen.getByPlaceholderText(/Mi Empresa C.A./i), {
       target: { value: 'AB' }
     })
     expect(screen.getByRole('button', { name: /Siguiente/i })).toBeDisabled()
   })
 
-  it('muestra error de businessName al intentar avanzar con valor inválido', () => {
-    goToStep2()
+  it('muestra error de businessName al intentar avanzar con valor inválido', async () => {
+    await goToStep2()
     fireEvent.change(screen.getByPlaceholderText(/Mi Empresa C.A./i), {
       target: { value: 'A' }
     })
@@ -340,24 +352,24 @@ describe('SetupWizard - Step 2 (Negocio)', () => {
     expect(nextBtn).toBeDisabled()
   })
 
-  it('muestra "✓ Nombre válido" cuando businessName es válido', () => {
-    goToStep2()
+  it('muestra "✓ Nombre válido" cuando businessName es válido', async () => {
+    await goToStep2()
     fireEvent.change(screen.getByPlaceholderText(/Mi Empresa C.A./i), {
       target: { value: 'Panadería La Arepa' }
     })
     expect(screen.getByText(/Nombre válido/i)).toBeInTheDocument()
   })
 
-  it('habilita Siguiente cuando businessName es válido', () => {
-    goToStep2()
+  it('habilita Siguiente cuando businessName es válido', async () => {
+    await goToStep2()
     fireEvent.change(screen.getByPlaceholderText(/Mi Empresa C.A./i), {
       target: { value: 'Mi Empresa C.A.' }
     })
     expect(screen.getByRole('button', { name: /Siguiente/i })).not.toBeDisabled()
   })
 
-  it('NO contiene el campo RIF (ahora vive en Step 1)', () => {
-    goToStep2()
+  it('NO contiene el campo RIF (ahora vive en Step 1)', async () => {
+    await goToStep2()
     expect(screen.queryByPlaceholderText(/J-12345678/i)).not.toBeInTheDocument()
   })
 })
@@ -365,8 +377,11 @@ describe('SetupWizard - Step 2 (Negocio)', () => {
 // ─── Tests de Step 3 (Admin) ──────────────────────────────────────────────
 
 describe('SetupWizard - Step 3 (Admin)', () => {
-  function goToStep3() {
+  async function goToStep3() {
     render(<SetupWizard />)
+    await waitFor(() => {
+      expect(screen.getByText(TEST_HARDWARE_ID)).toBeInTheDocument()
+    })
     // Step 1
     fireEvent.change(screen.getByPlaceholderText(/J-12345678/i), {
       target: { value: TEST_RIF }
@@ -374,7 +389,12 @@ describe('SetupWizard - Step 3 (Admin)', () => {
     fireEvent.change(screen.getByPlaceholderText(/Pega aquí el token JWT/i), {
       target: { value: VALID_JWT }
     })
-    fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
+    })
+    await waitFor(() => {
+      expect(screen.getByText(/Datos del Negocio/i)).toBeInTheDocument()
+    })
     // Step 2
     fireEvent.change(screen.getByPlaceholderText(/Mi Empresa C.A./i), {
       target: { value: 'Mi Empresa C.A.' }
@@ -382,8 +402,8 @@ describe('SetupWizard - Step 3 (Admin)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
   }
 
-  it('deshabilita Finalizar si username es muy corto', () => {
-    goToStep3()
+  it('deshabilita Finalizar si username es muy corto', async () => {
+    await goToStep3()
     fireEvent.change(screen.getByPlaceholderText(/^admin$/i), {
       target: { value: 'ab' }
     })
@@ -396,8 +416,8 @@ describe('SetupWizard - Step 3 (Admin)', () => {
     expect(screen.getByRole('button', { name: /Finalizar/i })).toBeDisabled()
   })
 
-  it('deshabilita Finalizar si password es muy corto', () => {
-    goToStep3()
+  it('deshabilita Finalizar si password es muy corto', async () => {
+    await goToStep3()
     fireEvent.change(screen.getByPlaceholderText(/^admin$/i), {
       target: { value: 'admin' }
     })
@@ -410,8 +430,8 @@ describe('SetupWizard - Step 3 (Admin)', () => {
     expect(screen.getByRole('button', { name: /Finalizar/i })).toBeDisabled()
   })
 
-  it('deshabilita Finalizar si las contraseñas no coinciden', () => {
-    goToStep3()
+  it('deshabilita Finalizar si las contraseñas no coinciden', async () => {
+    await goToStep3()
     fireEvent.change(screen.getByPlaceholderText(/^admin$/i), {
       target: { value: 'admin' }
     })
@@ -424,8 +444,8 @@ describe('SetupWizard - Step 3 (Admin)', () => {
     expect(screen.getByRole('button', { name: /Finalizar/i })).toBeDisabled()
   })
 
-  it('habilita Finalizar cuando todos los campos son válidos', () => {
-    goToStep3()
+  it('habilita Finalizar cuando todos los campos son válidos', async () => {
+    await goToStep3()
     fireEvent.change(screen.getByPlaceholderText(/^admin$/i), {
       target: { value: 'admin' }
     })
@@ -438,15 +458,15 @@ describe('SetupWizard - Step 3 (Admin)', () => {
     expect(screen.getByRole('button', { name: /Finalizar/i })).not.toBeDisabled()
   })
 
-  it('muestra barra de fuerza de password al escribir', () => {
-    goToStep3()
+  it('muestra barra de fuerza de password al escribir', async () => {
+    await goToStep3()
     const passwordInput = screen.getByPlaceholderText(/Mínimo 8 caracteres/i)
     fireEvent.change(passwordInput, { target: { value: 'MiPass123!' } })
     expect(screen.getByText(/Muy fuerte/i)).toBeInTheDocument()
   })
 
-  it('muestra "✓ Las contraseñas coinciden" cuando coinciden', () => {
-    goToStep3()
+  it('muestra "✓ Las contraseñas coinciden" cuando coinciden', async () => {
+    await goToStep3()
     fireEvent.change(screen.getByPlaceholderText(/Mínimo 8 caracteres/i), {
       target: { value: 'password123' }
     })
@@ -460,29 +480,44 @@ describe('SetupWizard - Step 3 (Admin)', () => {
 // ─── Tests de navegación ──────────────────────────────────────────────────
 
 describe('SetupWizard - Navegación', () => {
-  it('avanza de step 1 a 2 al hacer clic en Siguiente con datos válidos', () => {
+  it('avanza de step 1 a 2 al hacer clic en Siguiente con datos válidos', async () => {
     render(<SetupWizard />)
+    await waitFor(() => {
+      expect(screen.getByText(TEST_HARDWARE_ID)).toBeInTheDocument()
+    })
     fireEvent.change(screen.getByPlaceholderText(/J-12345678/i), {
       target: { value: TEST_RIF }
     })
     fireEvent.change(screen.getByPlaceholderText(/Pega aquí el token JWT/i), {
       target: { value: VALID_JWT }
     })
-    fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
+    })
 
     // Step 2 debe estar visible (Título "Datos del Negocio")
-    expect(screen.getByText(/Datos del Negocio/i)).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByText(/Datos del Negocio/i)).toBeInTheDocument()
+    })
   })
 
-  it('retrocede de step 2 a 1 con botón Atrás', () => {
+  it('retrocede de step 2 a 1 con botón Atrás', async () => {
     render(<SetupWizard />)
+    await waitFor(() => {
+      expect(screen.getByText(TEST_HARDWARE_ID)).toBeInTheDocument()
+    })
     fireEvent.change(screen.getByPlaceholderText(/J-12345678/i), {
       target: { value: TEST_RIF }
     })
     fireEvent.change(screen.getByPlaceholderText(/Pega aquí el token JWT/i), {
       target: { value: VALID_JWT }
     })
-    fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
+    })
+    await waitFor(() => {
+      expect(screen.getByText(/Datos del Negocio/i)).toBeInTheDocument()
+    })
     fireEvent.click(screen.getByRole('button', { name: /Atrás/i }))
 
     // Step 1 debe estar visible de nuevo
@@ -498,8 +533,11 @@ describe('SetupWizard - Navegación', () => {
 // ─── Tests de submit ──────────────────────────────────────────────────────
 
 describe('SetupWizard - Submit', () => {
-  function fillAllValidFields() {
+  async function fillAllValidFields() {
     render(<SetupWizard />)
+    await waitFor(() => {
+      expect(screen.getByText(TEST_HARDWARE_ID)).toBeInTheDocument()
+    })
     // Step 1
     fireEvent.change(screen.getByPlaceholderText(/J-12345678/i), {
       target: { value: TEST_RIF }
@@ -507,7 +545,12 @@ describe('SetupWizard - Submit', () => {
     fireEvent.change(screen.getByPlaceholderText(/Pega aquí el token JWT/i), {
       target: { value: VALID_JWT }
     })
-    fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
+    })
+    await waitFor(() => {
+      expect(screen.getByText(/Datos del Negocio/i)).toBeInTheDocument()
+    })
     // Step 2
     fireEvent.change(screen.getByPlaceholderText(/Mi Empresa C.A./i), {
       target: { value: 'Mi Empresa C.A.' }
@@ -525,8 +568,89 @@ describe('SetupWizard - Submit', () => {
     })
   }
 
+  it('Siguiente en Step 1 llama verifyLicense del backend (firma RSA)', async () => {
+    render(<SetupWizard />)
+    await waitFor(() => {
+      expect(screen.getByText(TEST_HARDWARE_ID)).toBeInTheDocument()
+    })
+    fireEvent.change(screen.getByPlaceholderText(/J-12345678/i), {
+      target: { value: TEST_RIF }
+    })
+    fireEvent.change(screen.getByPlaceholderText(/Pega aquí el token JWT/i), {
+      target: { value: VALID_JWT }
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
+    })
+
+    await waitFor(() => {
+      expect(window.api.verifyLicense).toHaveBeenCalledWith({
+        token: VALID_JWT,
+        rif:   TEST_RIF
+      })
+    })
+  })
+
+  it('Siguiente en Step 1 muestra error moderno si el backend rechaza el token', async () => {
+    window.api.verifyLicense = vi.fn().mockResolvedValue({
+      success: false,
+      error: 'INVALID'
+    })
+
+    render(<SetupWizard />)
+    await waitFor(() => {
+      expect(screen.getByText(TEST_HARDWARE_ID)).toBeInTheDocument()
+    })
+    fireEvent.change(screen.getByPlaceholderText(/J-12345678/i), {
+      target: { value: TEST_RIF }
+    })
+    fireEvent.change(screen.getByPlaceholderText(/Pega aquí el token JWT/i), {
+      target: { value: VALID_JWT }
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
+    })
+
+    await waitFor(() => {
+      expect(screen.getByText(/No se pudo activar la licencia/i)).toBeInTheDocument()
+    })
+    // Se queda en Step 1
+    expect(screen.getByText(/Identidad de la Licencia/i)).toBeInTheDocument()
+  })
+
+  it('Siguiente muestra spinner durante la verificación backend', async () => {
+    let resolveVerify
+    window.api.verifyLicense = vi.fn().mockReturnValue(
+      new Promise((resolve) => { resolveVerify = resolve })
+    )
+
+    render(<SetupWizard />)
+    await waitFor(() => {
+      expect(screen.getByText(TEST_HARDWARE_ID)).toBeInTheDocument()
+    })
+    fireEvent.change(screen.getByPlaceholderText(/J-12345678/i), {
+      target: { value: TEST_RIF }
+    })
+    fireEvent.change(screen.getByPlaceholderText(/Pega aquí el token JWT/i), {
+      target: { value: VALID_JWT }
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
+
+    // Mientras la promesa no se resuelve, debe mostrar el texto
+    await waitFor(() => {
+      expect(screen.getByText(/Verificando licencia/i)).toBeInTheDocument()
+    })
+    // El botón debe estar deshabilitado
+    expect(screen.getByRole('button', { name: /Verificando licencia/i })).toBeDisabled()
+
+    // Resolvemos la promesa
+    await act(async () => {
+      resolveVerify({ success: true, data: { licenseType: 'lifetime' } })
+    })
+  })
+
   it('envía RIF Y token a verifyAndSaveLicense al hacer clic en Finalizar', async () => {
-    fillAllValidFields()
+    await fillAllValidFields()
     fireEvent.click(screen.getByRole('button', { name: /Finalizar/i }))
 
     await waitFor(() => {
@@ -538,7 +662,7 @@ describe('SetupWizard - Submit', () => {
   })
 
   it('llama saveInitialConfig con todos los datos', async () => {
-    fillAllValidFields()
+    await fillAllValidFields()
     fireEvent.click(screen.getByRole('button', { name: /Finalizar/i }))
 
     await waitFor(() => {
@@ -559,7 +683,7 @@ describe('SetupWizard - Submit', () => {
       error: 'HARDWARE_MISMATCH'
     })
 
-    fillAllValidFields()
+    await fillAllValidFields()
     fireEvent.click(screen.getByRole('button', { name: /Finalizar/i }))
 
     await waitFor(() => {
@@ -575,7 +699,7 @@ describe('SetupWizard - Submit', () => {
       error: 'INVALID'
     })
 
-    fillAllValidFields()
+    await fillAllValidFields()
     fireEvent.click(screen.getByRole('button', { name: /Finalizar/i }))
 
     await waitFor(() => {
@@ -589,7 +713,7 @@ describe('SetupWizard - Submit', () => {
       error: 'Error al guardar'
     })
 
-    fillAllValidFields()
+    await fillAllValidFields()
     fireEvent.click(screen.getByRole('button', { name: /Finalizar/i }))
 
     await waitFor(() => {
@@ -603,7 +727,7 @@ describe('SetupWizard - Submit', () => {
       error: 'INVALID'
     })
 
-    fillAllValidFields()
+    await fillAllValidFields()
     fireEvent.click(screen.getByRole('button', { name: /Finalizar/i }))
 
     await waitFor(() => {

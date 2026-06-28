@@ -506,6 +506,14 @@ const api = {
   getAppPath: () => ipcRenderer.invoke('app:get-path'),
 
   /**
+   * Verifica el token JWT con la llave pública RSA sin persistir nada.
+   * Usado por el SetupWizard para validar en el botón "Siguiente" antes
+   * de avanzar al siguiente paso. Detecta firmas manipuladas.
+   * @param {{ token: string, rif: string }} payload
+   */
+  verifyLicense: (payload) => ipcRenderer.invoke('license:verify-only', payload),
+
+  /**
    * Verifica el token JWT con la llave pública RSA y lo guarda en la DB si es válido.
    * @param {{ token: string }} payload
    */
