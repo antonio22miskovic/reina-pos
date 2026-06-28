@@ -400,6 +400,7 @@ export default function SetupWizard() {
   const [form, setForm] = useState(INITIAL_FORM)
   const [errors, setErrors] = useState({})
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isVerifying, setIsVerifying] = useState(false)
   const [submitError, setSubmitError] = useState(null)
 
   // Carga el Hardware ID al montar el wizard
@@ -467,7 +468,18 @@ export default function SetupWizard() {
     return false
   }, [step, form, tokenValidation])
 
-  function handleNext() {
+  // Mapeo de códigos de razón del backend a mensajes amigables
+  const FRIENDLY_LICENSE_ERRORS = {
+    INVALID:              'El token no es válido. Verifica que esté completo y sin modificar.',
+    EXPIRED:              'La licencia ha expirado. Contacta al proveedor para renovarla.',
+    HARDWARE_MISMATCH:    'Esta licencia fue generada para otro equipo. Solicita una nueva con el Machine ID actual.',
+    BUSINESS_ID_MISMATCH: 'La licencia no corresponde a este RIF. Verifica que coincida con el registrado.',
+    NOT_FOUND:            'No se encontró la licencia en la base de datos.',
+    NO_PUBLIC_KEY:        'Falta la llave pública de verificación. Contacta al soporte técnico.',
+    CLOCK_MANIPULATION:   'Se detectó manipulación del reloj del sistema. Restaura la hora correcta.'
+  }
+
+  async function handleNext() {
     if (!stepValid) {
       // Construye errores para mostrar feedback al usuario
       const newErrors = {}
@@ -506,23 +518,37 @@ export default function SetupWizard() {
       setErrors(newErrors)
       return
     }
+
+    // Step 1: validación backend con firma RSA antes de avanzar.
+    // La validación client-side (estructura + contenido del payload) ya pasó,
+    // pero la firma RSA solo la puede verificar el main process.
+    if (step === 1) {
+      setIsVerifying(true)
+      setSubmitError(null)
+      try {
+        const res = await window.api.verifyLicense({
+          token: form.licenseKey,
+          rif:   form.rif
+        })
+        if (!res.success) {
+          const friendly = FRIENDLY_LICENSE_ERRORS[res.error] || res.error || 'No se pudo verificar la licencia.'
+          setSubmitError(friendly)
+          return
+        }
+        // Token válido: avanzar a Step 2
+        setStep(2)
+      } finally {
+        setIsVerifying(false)
+      }
+      return
+    }
+
     setStep((s) => s + 1)
   }
 
   function handleBack() {
     setStep((s) => s - 1)
     setErrors({})
-  }
-
-  // Mapeo de códigos de razón del backend a mensajes amigables
-  const FRIENDLY_LICENSE_ERRORS = {
-    INVALID:              'El token no es válido. Verifica que esté completo y sin modificar.',
-    EXPIRED:              'La licencia ha expirado. Contacta al proveedor para renovarla.',
-    HARDWARE_MISMATCH:    'Esta licencia fue generada para otro equipo. Solicita una nueva con el Machine ID actual.',
-    BUSINESS_ID_MISMATCH: 'La licencia no corresponde a este RIF. Verifica que coincida con el registrado.',
-    NOT_FOUND:            'No se encontró la licencia en la base de datos.',
-    NO_PUBLIC_KEY:        'Falta la llave pública de verificación. Contacta al soporte técnico.',
-    CLOCK_MANIPULATION:   'Se detectó manipulación del reloj del sistema. Restaura la hora correcta.'
   }
 
   async function handleSubmit() {
@@ -622,12 +648,20 @@ export default function SetupWizard() {
               <button
                 type="button"
                 onClick={handleNext}
-                disabled={!stepValid}
+                disabled={!stepValid || isVerifying}
                 className="flex-1 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500
                   text-white transition-colors text-sm font-semibold
-                  disabled:opacity-40 disabled:cursor-not-allowed"
+                  disabled:opacity-40 disabled:cursor-not-allowed
+                  flex items-center justify-center gap-2"
               >
-                Siguiente
+                {isVerifying ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Verificando licencia...</span>
+                  </>
+                ) : (
+                  <>Siguiente</>
+                )}
               </button>
             ) : (
               <button

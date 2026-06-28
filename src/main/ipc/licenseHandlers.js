@@ -66,6 +66,44 @@ export function registerLicenseHandlers() {
   })
 
   // -------------------------------------------------------------------------
+  // license:verify-only
+  // Verifica el token JWT con la llave pública RSA SIN persistir nada.
+  // Usado por el SetupWizard para validar en el botón "Siguiente" antes
+  // de que el usuario avance al siguiente paso. Detecta firmas manipuladas
+  // que la validación client-side (estructura + contenido del payload) no
+  // puede detectar.
+  // -------------------------------------------------------------------------
+  ipcMain.handle('license:verify-only', async (_event, payload) => {
+    if (!payload || typeof payload.token !== 'string' || !payload.token.trim()) {
+      return { success: false, error: 'El token de licencia es requerido.' }
+    }
+
+    try {
+      const expectedBusinessId = payload.rif?.trim()?.toUpperCase() || null
+
+      if (!expectedBusinessId) {
+        return { success: false, error: 'El RIF del negocio es requerido.' }
+      }
+
+      // Verifica con db=null: no actualiza last_clock_check ni requiere row existente
+      const result = await licenseService.verifyLicense(
+        payload.token.trim(),
+        expectedBusinessId,
+        null
+      )
+
+      if (!result.isValid) {
+        return { success: false, error: result.reason }
+      }
+
+      return { success: true, data: result.data }
+    } catch (error) {
+      console.error('[license:verify-only] Error:', error)
+      return { success: false, error: error.message }
+    }
+  })
+
+  // -------------------------------------------------------------------------
   // license:check-status
   // Verifica si la licencia guardada en la DB sigue siendo válida.
   // Se llama al arrancar la app para decidir si mostrar la pantalla de bloqueo.
