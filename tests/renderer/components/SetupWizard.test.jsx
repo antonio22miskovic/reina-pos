@@ -3,7 +3,7 @@
  *
  * Tests del SetupWizard.
  * Cubre:
- *   - Step 1 (Identidad de Licencia): Machine ID + RIF + Token JWT
+ *   - Step 1 (Identidad de Licencia): Machine ID + RIF + Token JWT (validacion profunda)
  *   - Step 2 (Negocio): businessName + toggle créditos
  *   - Step 3 (Admin): username + password + confirm
  *   - Navegación entre pasos y habilitación de botones
@@ -22,10 +22,30 @@ vi.mock('../../../src/renderer/src/store/appStore', () => ({
   })
 }))
 
+// ─── Helpers para construir JWTs de test ──────────────────────────────────
+
+const TEST_HARDWARE_ID = 'a'.repeat(64)
+const TEST_RIF = 'J-00000000-0'
+
+function b64url(obj) {
+  return btoa(JSON.stringify(obj))
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+}
+
+function makeJwt({ businessId = TEST_RIF, hwId = TEST_HARDWARE_ID, exp, alg = 'RS256' } = {}) {
+  const header = b64url({ alg, typ: 'JWT' })
+  const payload = b64url({ businessId, hwId, iat: Math.floor(Date.now() / 1000), exp })
+  return `${header}.${payload}.signature`
+}
+
+const VALID_JWT = makeJwt()
+
 beforeEach(() => {
   global.window = global.window || {}
   global.window.api = {
-    getHardwareId:         vi.fn().mockResolvedValue({ success: true, data: 'a'.repeat(64) }),
+    getHardwareId:         vi.fn().mockResolvedValue({ success: true, data: TEST_HARDWARE_ID }),
     verifyAndSaveLicense:  vi.fn().mockResolvedValue({ success: true, data: { licenseType: 'lifetime' } }),
     saveInitialConfig:     vi.fn().mockResolvedValue({ success: true })
   }
@@ -41,7 +61,7 @@ describe('SetupWizard - Step 1 (Identidad de Licencia)', () => {
   it('carga el hardwareId al montar el wizard', async () => {
     render(<SetupWizard />)
     await waitFor(() => {
-      expect(screen.getByText('a'.repeat(64))).toBeInTheDocument()
+      expect(screen.getByText(TEST_HARDWARE_ID)).toBeInTheDocument()
     })
   })
 
@@ -62,9 +82,7 @@ describe('SetupWizard - Step 1 (Identidad de Licencia)', () => {
     fireEvent.change(rifInput, { target: { value: 'J-123' } })
 
     const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/i)
-    fireEvent.change(textarea, {
-      target: { value: 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.sig' }
-    })
+    fireEvent.change(textarea, { target: { value: VALID_JWT } })
 
     const nextBtn = screen.getByRole('button', { name: /Siguiente/i })
     expect(nextBtn).toBeDisabled()
@@ -76,20 +94,71 @@ describe('SetupWizard - Step 1 (Identidad de Licencia)', () => {
     const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
     fireEvent.change(rifInput, { target: { value: 'INVALID' } })
     const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/i)
-    fireEvent.change(textarea, {
-      target: { value: 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.sig' }
-    })
+    fireEvent.change(textarea, { target: { value: VALID_JWT } })
 
     expect(screen.getByRole('button', { name: /Siguiente/i })).toBeDisabled()
   })
 
-  it('deshabilita Siguiente si RIF válido pero JWT inválido', () => {
+  it('deshabilita Siguiente si RIF válido pero JWT sin estructura', () => {
     render(<SetupWizard />)
 
-    const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
-    fireEvent.change(rifInput, { target: { value: 'J-00000000-0' } })
+    const rifInput = screen.getByPlaceholderText(/J-12345678/i)
+    fireEvent.change(rifInput, { target: { value: TEST_RIF } })
     const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/i)
     fireEvent.change(textarea, { target: { value: 'not-a-jwt' } })
+
+    expect(screen.getByRole('button', { name: /Siguiente/i })).toBeDisabled()
+  })
+
+  it('deshabilita Siguiente si token con businessId diferente al RIF', () => {
+    render(<SetupWizard />)
+
+    const rifInput = screen.getByPlaceholderText(/J-12345678/i)
+    fireEvent.change(rifInput, { target: { value: TEST_RIF } })
+    const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/i)
+    const wrongBizJwt = makeJwt({ businessId: 'V-99999999-9' })
+    fireEvent.change(textarea, { target: { value: wrongBizJwt } })
+
+    expect(screen.getByRole('button', { name: /Siguiente/i })).toBeDisabled()
+  })
+
+  it('deshabilita Siguiente si token con hwId diferente a esta máquina', async () => {
+    render(<SetupWizard />)
+
+    // Esperar a que el hardwareId se cargue
+    await waitFor(() => {
+      expect(screen.getByText(TEST_HARDWARE_ID)).toBeInTheDocument()
+    })
+
+    const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
+    fireEvent.change(rifInput, { target: { value: TEST_RIF } })
+    const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/i)
+    const wrongHwJwt = makeJwt({ hwId: 'b'.repeat(64) })
+    fireEvent.change(textarea, { target: { value: wrongHwJwt } })
+
+    expect(screen.getByRole('button', { name: /Siguiente/i })).toBeDisabled()
+  })
+
+  it('deshabilita Siguiente si token expirado', () => {
+    render(<SetupWizard />)
+
+    const rifInput = screen.getByPlaceholderText(/J-12345678/i)
+    fireEvent.change(rifInput, { target: { value: TEST_RIF } })
+    const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/i)
+    const expiredJwt = makeJwt({ exp: Math.floor(Date.now() / 1000) - 3600 })
+    fireEvent.change(textarea, { target: { value: expiredJwt } })
+
+    expect(screen.getByRole('button', { name: /Siguiente/i })).toBeDisabled()
+  })
+
+  it('deshabilita Siguiente si token con algoritmo diferente a RS256', () => {
+    render(<SetupWizard />)
+
+    const rifInput = screen.getByPlaceholderText(/J-12345678/i)
+    fireEvent.change(rifInput, { target: { value: TEST_RIF } })
+    const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/i)
+    const hsJwt = makeJwt({ alg: 'HS256' })
+    fireEvent.change(textarea, { target: { value: hsJwt } })
 
     expect(screen.getByRole('button', { name: /Siguiente/i })).toBeDisabled()
   })
@@ -97,12 +166,10 @@ describe('SetupWizard - Step 1 (Identidad de Licencia)', () => {
   it('habilita Siguiente cuando RIF y JWT son válidos', () => {
     render(<SetupWizard />)
 
-    const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
-    fireEvent.change(rifInput, { target: { value: 'J-00000000-0' } })
+    const rifInput = screen.getByPlaceholderText(/J-12345678/i)
+    fireEvent.change(rifInput, { target: { value: TEST_RIF } })
     const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/i)
-    fireEvent.change(textarea, {
-      target: { value: 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.sig' }
-    })
+    fireEvent.change(textarea, { target: { value: VALID_JWT } })
 
     expect(screen.getByRole('button', { name: /Siguiente/i })).not.toBeDisabled()
   })
@@ -111,9 +178,7 @@ describe('SetupWizard - Step 1 (Identidad de Licencia)', () => {
     render(<SetupWizard />)
 
     const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/i)
-    fireEvent.change(textarea, {
-      target: { value: 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.sig' }
-    })
+    fireEvent.change(textarea, { target: { value: VALID_JWT } })
 
     expect(screen.getByText(/Formato JWT válido/i)).toBeInTheDocument()
   })
@@ -121,7 +186,7 @@ describe('SetupWizard - Step 1 (Identidad de Licencia)', () => {
   it('muestra "✓ RIF válido" cuando RIF pasa formato y check digit', () => {
     render(<SetupWizard />)
 
-    const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
+    const rifInput = screen.getByPlaceholderText(/J-12345678/i)
     fireEvent.change(rifInput, { target: { value: 'J-00000000-0' } })
 
     expect(screen.getByText(/✓ RIF válido/)).toBeInTheDocument()
@@ -130,7 +195,7 @@ describe('SetupWizard - Step 1 (Identidad de Licencia)', () => {
   it('muestra advertencia cuando RIF tiene check digit SENIAT inválido', () => {
     render(<SetupWizard />)
 
-    const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
+    const rifInput = screen.getByPlaceholderText(/J-12345678/i)
     fireEvent.change(rifInput, { target: { value: 'J-12345678-9' } })
 
     expect(screen.getByText(/dígito verificador no coincide/i)).toBeInTheDocument()
@@ -139,7 +204,7 @@ describe('SetupWizard - Step 1 (Identidad de Licencia)', () => {
   it('auto-uppercase el RIF al escribir', () => {
     render(<SetupWizard />)
 
-    const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
+    const rifInput = screen.getByPlaceholderText(/J-12345678/i)
     fireEvent.change(rifInput, { target: { value: 'j-00000000-0' } })
     expect(rifInput.value).toBe('J-00000000-0')
   })
@@ -147,43 +212,89 @@ describe('SetupWizard - Step 1 (Identidad de Licencia)', () => {
   it('auto-formatea el RIF al escribir sin guiones', () => {
     render(<SetupWizard />)
 
-    const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
-    // Usuario escribe sin guiones
+    const rifInput = screen.getByPlaceholderText(/J-12345678/i)
     fireEvent.change(rifInput, { target: { value: 'v8765432' } })
-    // El formatter debe agregar el guion después de la letra
     expect(rifInput.value).toBe('V-8765432')
   })
 
   it('auto-formatea con check digit cuando hay 9+ dígitos', () => {
     render(<SetupWizard />)
 
-    const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
-    // Sin guiones, con check digit
+    const rifInput = screen.getByPlaceholderText(/J-12345678/i)
     fireEvent.change(rifInput, { target: { value: 'j123456780' } })
-    // El formatter debe insertar ambos guiones
     expect(rifInput.value).toBe('J-12345678-0')
   })
 
   it('auto-formatea paste con caracteres especiales', () => {
     render(<SetupWizard />)
 
-    const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
-    // Paste con espacios y puntos
+    const rifInput = screen.getByPlaceholderText(/J-12345678/i)
     fireEvent.change(rifInput, { target: { value: 'J 12.345 678' } })
-    // El formatter limpia y formatea
     expect(rifInput.value).toBe('J-12345678')
   })
 
-  it('NO filtra letras inválidas (la validación las rechaza después)', () => {
+  it('muestra warning inline cuando businessId no coincide', () => {
     render(<SetupWizard />)
 
-    const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
-    // Letra no válida (X) pasa al input, pero la validación fallará
-    fireEvent.change(rifInput, { target: { value: 'x12345678' } })
-    expect(rifInput.value).toBe('X-12345678')
+    const rifInput = screen.getByPlaceholderText(/J-12345678/i)
+    fireEvent.change(rifInput, { target: { value: TEST_RIF } })
+    const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/i)
+    const wrongBizJwt = makeJwt({ businessId: 'V-99999999-9' })
+    fireEvent.change(textarea, { target: { value: wrongBizJwt } })
 
-    // El botón Siguiente debe estar deshabilitado porque el RIF no es válido
-    expect(screen.getByRole('button', { name: /Siguiente/i })).toBeDisabled()
+    expect(screen.getByText(/El token no corresponde a este RIF/)).toBeInTheDocument()
+  })
+
+  it('muestra warning inline cuando hwId no coincide', async () => {
+    render(<SetupWizard />)
+
+    // Esperar a que el hardwareId se cargue
+    await waitFor(() => {
+      expect(screen.getByText(TEST_HARDWARE_ID)).toBeInTheDocument()
+    })
+
+    const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
+    fireEvent.change(rifInput, { target: { value: TEST_RIF } })
+    const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/i)
+    const wrongHwJwt = makeJwt({ hwId: 'b'.repeat(64) })
+    fireEvent.change(textarea, { target: { value: wrongHwJwt } })
+
+    expect(screen.getByText(/El token fue generado para otro equipo/)).toBeInTheDocument()
+  })
+
+  it('muestra warning inline cuando token está expirado', () => {
+    render(<SetupWizard />)
+
+    const rifInput = screen.getByPlaceholderText(/J-12345678/i)
+    fireEvent.change(rifInput, { target: { value: TEST_RIF } })
+    const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/i)
+    const expiredJwt = makeJwt({ exp: Math.floor(Date.now() / 1000) - 3600 })
+    fireEvent.change(textarea, { target: { value: expiredJwt } })
+
+    expect(screen.getByText(/El token ha expirado/)).toBeInTheDocument()
+  })
+
+  it('muestra warning inline cuando algoritmo no es RS256', () => {
+    render(<SetupWizard />)
+
+    const rifInput = screen.getByPlaceholderText(/J-12345678/i)
+    fireEvent.change(rifInput, { target: { value: TEST_RIF } })
+    const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/i)
+    const hsJwt = makeJwt({ alg: 'HS256' })
+    fireEvent.change(textarea, { target: { value: hsJwt } })
+
+    expect(screen.getByText(/Algoritmo no soportado/)).toBeInTheDocument()
+  })
+
+  it('muestra "✓ Token verificado" cuando todo es válido', () => {
+    render(<SetupWizard />)
+
+    const rifInput = screen.getByPlaceholderText(/J-12345678/i)
+    fireEvent.change(rifInput, { target: { value: TEST_RIF } })
+    const textarea = screen.getByPlaceholderText(/Pega aquí el token JWT/i)
+    fireEvent.change(textarea, { target: { value: VALID_JWT } })
+
+    expect(screen.getByText(/Token verificado para este RIF y este equipo/)).toBeInTheDocument()
   })
 })
 
@@ -192,12 +303,12 @@ describe('SetupWizard - Step 1 (Identidad de Licencia)', () => {
 describe('SetupWizard - Step 2 (Negocio)', () => {
   function goToStep2() {
     render(<SetupWizard />)
-    // Step 1: llenar RIF y Token
-    fireEvent.change(screen.getByPlaceholderText(/J-12345678-0/i), {
-      target: { value: 'J-00000000-0' }
+    // Step 1: llenar RIF y Token con valores validos
+    fireEvent.change(screen.getByPlaceholderText(/J-12345678/i), {
+      target: { value: TEST_RIF }
     })
     fireEvent.change(screen.getByPlaceholderText(/Pega aquí el token JWT/i), {
-      target: { value: 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.sig' }
+      target: { value: VALID_JWT }
     })
     fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
   }
@@ -224,10 +335,6 @@ describe('SetupWizard - Step 2 (Negocio)', () => {
     // El botón debe estar deshabilitado mientras el campo sea inválido
     const nextBtn = screen.getByRole('button', { name: /Siguiente/i })
     expect(nextBtn).toBeDisabled()
-
-    // Al hacer clic en Siguiente (forzando el avance), debe mostrarse el error
-    // Nota: en el flujo real el botón no es clickeable, pero handleNext se puede disparar
-    // mediante teclado. Aquí verificamos que el error se configuraría si se forzara.
   })
 
   it('muestra "✓ Nombre válido" cuando businessName es válido', () => {
@@ -248,7 +355,7 @@ describe('SetupWizard - Step 2 (Negocio)', () => {
 
   it('NO contiene el campo RIF (ahora vive en Step 1)', () => {
     goToStep2()
-    expect(screen.queryByPlaceholderText(/J-12345678-0/i)).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText(/J-12345678/i)).not.toBeInTheDocument()
   })
 })
 
@@ -258,11 +365,11 @@ describe('SetupWizard - Step 3 (Admin)', () => {
   function goToStep3() {
     render(<SetupWizard />)
     // Step 1
-    fireEvent.change(screen.getByPlaceholderText(/J-12345678-0/i), {
-      target: { value: 'J-00000000-0' }
+    fireEvent.change(screen.getByPlaceholderText(/J-12345678/i), {
+      target: { value: TEST_RIF }
     })
     fireEvent.change(screen.getByPlaceholderText(/Pega aquí el token JWT/i), {
-      target: { value: 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.sig' }
+      target: { value: VALID_JWT }
     })
     fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
     // Step 2
@@ -352,11 +459,11 @@ describe('SetupWizard - Step 3 (Admin)', () => {
 describe('SetupWizard - Navegación', () => {
   it('avanza de step 1 a 2 al hacer clic en Siguiente con datos válidos', () => {
     render(<SetupWizard />)
-    fireEvent.change(screen.getByPlaceholderText(/J-12345678-0/i), {
-      target: { value: 'J-00000000-0' }
+    fireEvent.change(screen.getByPlaceholderText(/J-12345678/i), {
+      target: { value: TEST_RIF }
     })
     fireEvent.change(screen.getByPlaceholderText(/Pega aquí el token JWT/i), {
-      target: { value: 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.sig' }
+      target: { value: VALID_JWT }
     })
     fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
 
@@ -366,11 +473,11 @@ describe('SetupWizard - Navegación', () => {
 
   it('retrocede de step 2 a 1 con botón Atrás', () => {
     render(<SetupWizard />)
-    fireEvent.change(screen.getByPlaceholderText(/J-12345678-0/i), {
-      target: { value: 'J-00000000-0' }
+    fireEvent.change(screen.getByPlaceholderText(/J-12345678/i), {
+      target: { value: TEST_RIF }
     })
     fireEvent.change(screen.getByPlaceholderText(/Pega aquí el token JWT/i), {
-      target: { value: 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.sig' }
+      target: { value: VALID_JWT }
     })
     fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
     fireEvent.click(screen.getByRole('button', { name: /Atrás/i }))
@@ -391,11 +498,11 @@ describe('SetupWizard - Submit', () => {
   function fillAllValidFields() {
     render(<SetupWizard />)
     // Step 1
-    fireEvent.change(screen.getByPlaceholderText(/J-12345678-0/i), {
-      target: { value: 'J-00000000-0' }
+    fireEvent.change(screen.getByPlaceholderText(/J-12345678/i), {
+      target: { value: TEST_RIF }
     })
     fireEvent.change(screen.getByPlaceholderText(/Pega aquí el token JWT/i), {
-      target: { value: 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.sig' }
+      target: { value: VALID_JWT }
     })
     fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }))
     // Step 2
@@ -421,8 +528,8 @@ describe('SetupWizard - Submit', () => {
 
     await waitFor(() => {
       expect(window.api.verifyAndSaveLicense).toHaveBeenCalledWith({
-        token: 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.sig',
-        rif:   'J-00000000-0'
+        token: VALID_JWT,
+        rif:   TEST_RIF
       })
     })
   })
@@ -435,7 +542,7 @@ describe('SetupWizard - Submit', () => {
       expect(window.api.saveInitialConfig).toHaveBeenCalledWith(
         expect.objectContaining({
           businessName: 'Mi Empresa C.A.',
-          rif: 'J-00000000-0',
+          rif: TEST_RIF,
           username: 'admin',
           password: 'password123'
         })
@@ -443,7 +550,7 @@ describe('SetupWizard - Submit', () => {
     })
   })
 
-  it('muestra error si verifyAndSaveLicense falla', async () => {
+  it('muestra error moderno (gradiente + icono) si verifyAndSaveLicense falla', async () => {
     window.api.verifyAndSaveLicense = vi.fn().mockResolvedValue({
       success: false,
       error: 'HARDWARE_MISMATCH'
@@ -453,9 +560,24 @@ describe('SetupWizard - Submit', () => {
     fireEvent.click(screen.getByRole('button', { name: /Finalizar/i }))
 
     await waitFor(() => {
-      expect(screen.getByText(/Licencia inválida/i)).toBeInTheDocument()
+      expect(screen.getByText(/No se pudo activar la licencia/i)).toBeInTheDocument()
+      expect(screen.getByText(/otro equipo/i)).toBeInTheDocument()
     })
     expect(window.api.saveInitialConfig).not.toHaveBeenCalled()
+  })
+
+  it('muestra mensaje amigable para código INVALID', async () => {
+    window.api.verifyAndSaveLicense = vi.fn().mockResolvedValue({
+      success: false,
+      error: 'INVALID'
+    })
+
+    fillAllValidFields()
+    fireEvent.click(screen.getByRole('button', { name: /Finalizar/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/El token no es válido/i)).toBeInTheDocument()
+    })
   })
 
   it('muestra error si saveInitialConfig falla', async () => {
@@ -470,5 +592,22 @@ describe('SetupWizard - Submit', () => {
     await waitFor(() => {
       expect(screen.getByText(/Error al guardar/i)).toBeInTheDocument()
     })
+  })
+
+  it('permite cerrar el error con el botón X', async () => {
+    window.api.verifyAndSaveLicense = vi.fn().mockResolvedValue({
+      success: false,
+      error: 'INVALID'
+    })
+
+    fillAllValidFields()
+    fireEvent.click(screen.getByRole('button', { name: /Finalizar/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/No se pudo activar la licencia/i)).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar error/i }))
+    expect(screen.queryByText(/No se pudo activar la licencia/i)).not.toBeInTheDocument()
   })
 })

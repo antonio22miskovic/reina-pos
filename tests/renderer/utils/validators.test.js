@@ -3,7 +3,10 @@ import {
   isValidVenezuelanRif,
   isValidRifCheckDigit,
   isValidJwtStructure,
+  isValidJwtAlgorithm,
   decodeJwtHeader,
+  decodeJwtPayload,
+  normalizeRif,
   isValidBusinessName,
   isValidUsername,
   isValidPassword,
@@ -122,6 +125,97 @@ describe('formatRif', () => {
 
   it('NO filtra letras inválidas: "x12345678" → "X-12345678" (validador rechaza después)', () => {
     expect(formatRif('x12345678')).toBe('X-12345678')
+  })
+})
+
+// ─── Tests de decodeJwtPayload ────────────────────────────────────────────
+
+describe('decodeJwtPayload', () => {
+  const validPayload = { businessId: 'J-12345678-0', hwId: 'abc123', iat: 1234567890, exp: 9999999999 }
+  const validPayloadB64 = btoa(JSON.stringify(validPayload))
+    .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
+  const validToken = `eyJhbGciOiJSUzI1NiJ9.${validPayloadB64}.signature`
+
+  it('decodifica businessId, hwId, iat, exp', () => {
+    const result = decodeJwtPayload(validToken)
+    expect(result).toEqual(validPayload)
+  })
+
+  it('decodifica correctamente sin exp (token lifetime)', () => {
+    const lifetimePayload = { businessId: 'J-123', hwId: 'abc', iat: 123 }
+    const b64 = btoa(JSON.stringify(lifetimePayload))
+      .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
+    const token = `eyJhbGciOiJSUzI1NiJ9.${b64}.signature`
+    const result = decodeJwtPayload(token)
+    expect(result.exp).toBeUndefined()
+  })
+
+  it('retorna null para token con menos de 3 partes', () => {
+    expect(decodeJwtPayload('abc.def')).toBe(null)
+  })
+
+  it('retorna null para token con payload corrupto', () => {
+    expect(decodeJwtPayload('eyJhbGciOiJSUzI1NiJ9.!!!invalid!!!.sig')).toBe(null)
+  })
+
+  it('retorna null para null/undefined/no-string', () => {
+    expect(decodeJwtPayload(null)).toBe(null)
+    expect(decodeJwtPayload(undefined)).toBe(null)
+    expect(decodeJwtPayload(123)).toBe(null)
+  })
+})
+
+// ─── Tests de isValidJwtAlgorithm ──────────────────────────────────────────
+
+describe('isValidJwtAlgorithm', () => {
+  it('acepta JWT con alg RS256', () => {
+    expect(isValidJwtAlgorithm('eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.sig')).toBe(true)
+  })
+
+  it('rechaza JWT con alg HS256', () => {
+    // header = {"alg":"HS256","typ":"JWT"}
+    expect(isValidJwtAlgorithm('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig')).toBe(false)
+  })
+
+  it('rechaza JWT sin alg', () => {
+    // header = {"typ":"JWT"} (sin alg)
+    expect(isValidJwtAlgorithm('eyJ0eXAiOiJKV1QifQ.eyJzdWIiOiIxIn0.sig')).toBe(false)
+  })
+
+  it('rechaza token sin estructura JWT válida', () => {
+    expect(isValidJwtAlgorithm('not-a-jwt')).toBe(false)
+    expect(isValidJwtAlgorithm('')).toBe(false)
+  })
+})
+
+// ─── Tests de normalizeRif ─────────────────────────────────────────────────
+
+describe('normalizeRif', () => {
+  it('uppercase + strip dashes: "j-12345" → "J12345"', () => {
+    expect(normalizeRif('j-12345')).toBe('J12345')
+  })
+
+  it('strip dashes: "J-12345-6" → "J123456"', () => {
+    expect(normalizeRif('J-12345-6')).toBe('J123456')
+  })
+
+  it('trim espacios: " J-12345 " → "J12345"', () => {
+    expect(normalizeRif(' J-12345 ')).toBe('J12345')
+  })
+
+  it('retorna "" para null/undefined', () => {
+    expect(normalizeRif(null)).toBe('')
+    expect(normalizeRif(undefined)).toBe('')
+  })
+
+  it('no-string retorna ""', () => {
+    expect(normalizeRif(123)).toBe('')
+    expect(normalizeRif({})).toBe('')
+  })
+
+  it('compara RIFs con/sin guiones como iguales', () => {
+    expect(normalizeRif('J-00000000-0')).toBe(normalizeRif('J000000000'))
+    expect(normalizeRif('V-12345678')).toBe(normalizeRif('v12345678'))
   })
 })
 
