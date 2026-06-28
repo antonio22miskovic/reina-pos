@@ -3,7 +3,10 @@ import {
   isValidVenezuelanRif,
   isValidRifCheckDigit,
   isValidJwtStructure,
+  isValidJwtAlgorithm,
   decodeJwtHeader,
+  decodeJwtPayload,
+  normalizeRif,
   isValidBusinessName,
   isValidUsername,
   isValidPassword,
@@ -105,7 +108,7 @@ function Field({ label, error, hint, children }) {
 
 // ─── Step 1: Licencia ───────────────────────────────────────────────────────
 
-function StepLicense({ data, onChange, errors }) {
+function StepLicense({ data, onChange, errors, tokenValidation }) {
   const [copied, setCopied] = useState(false)
 
   // Decodifica el header del JWT para mostrar el algoritmo detectado
@@ -118,6 +121,16 @@ function StepLicense({ data, onChange, errors }) {
   // Estado derivado de validación del RIF
   const isRifFormatValid = isValidVenezuelanRif(data.rif)
   const isRifCheckDigitValid = isValidRifCheckDigit(data.rif)
+
+  // Estado derivado de validación profunda del token (recibido del padre)
+  const tokenStructureValid = isValidJwtStructure(data.licenseKey)
+  const hasTokenStructure = tokenStructureValid && tokenValidation.header !== null
+  const isTokenFullyValid =
+    tokenStructureValid &&
+    tokenValidation.hasRs256Algorithm &&
+    tokenValidation.isBusinessIdMatch &&
+    tokenValidation.isHwIdMatch &&
+    !tokenValidation.isTokenExpired
 
   async function handleCopyMachineId() {
     try {
@@ -200,7 +213,7 @@ function StepLicense({ data, onChange, errors }) {
       <Field
         label="🔐 Token de Licencia RSA"
         error={errors.licenseKey}
-        hint={!jwtHeader ? 'Formato esperado: eyJ... (JWT firmado con RSA-256)' : null}
+        hint={!tokenStructureValid ? 'Formato esperado: eyJ... (JWT firmado con RSA-256)' : null}
       >
         <textarea
           value={data.licenseKey}
@@ -213,10 +226,41 @@ function StepLicense({ data, onChange, errors }) {
             font-mono text-xs resize-none
             ${errors.licenseKey ? 'border-red-500' : 'border-slate-600'}`}
         />
-        {jwtHeader && (
+        {/* Validación de estructura + algoritmo */}
+        {hasTokenStructure && (
           <p className="text-xs text-emerald-400 mt-1">
             ✓ Formato JWT válido ({jwtHeader.alg || 'algoritmo desconocido'})
           </p>
+        )}
+        {hasTokenStructure && !tokenValidation.hasRs256Algorithm && (
+          <p className="text-xs text-amber-400 mt-1">
+            ⚠ Algoritmo no soportado (debe ser RS256)
+          </p>
+        )}
+        {/* Validación de contenido (payload) */}
+        {hasTokenStructure && tokenValidation.payload && (
+          <>
+            {!tokenValidation.isBusinessIdMatch && (
+              <p className="text-xs text-amber-400 mt-1">
+                ⚠ El token no corresponde a este RIF
+              </p>
+            )}
+            {!tokenValidation.isHwIdMatch && (
+              <p className="text-xs text-amber-400 mt-1">
+                ⚠ El token fue generado para otro equipo
+              </p>
+            )}
+            {tokenValidation.isTokenExpired && (
+              <p className="text-xs text-amber-400 mt-1">
+                ⚠ El token ha expirado
+              </p>
+            )}
+            {isTokenFullyValid && (
+              <p className="text-xs text-emerald-400 mt-1">
+                ✓ Token verificado para este RIF y este equipo
+              </p>
+            )}
+          </>
         )}
       </Field>
     </div>
@@ -377,10 +421,46 @@ export default function SetupWizard() {
     setErrors((e) => ({ ...e, [field]: undefined }))
   }
 
+  // ─── Validación profunda del token (decodifica payload sin verificar firma) ───
+
+  const tokenValidation = useMemo(() => {
+    // Si la estructura no es válida, todo lo demás es falso/null
+    if (!isValidJwtStructure(form.licenseKey)) {
+      return {
+        payload: null,
+        header: null,
+        hasRs256Algorithm: false,
+        isBusinessIdMatch: true,   // no aplicable
+        isHwIdMatch: true,         // no aplicable
+        isTokenExpired: false
+      }
+    }
+    const header = decodeJwtHeader(form.licenseKey)
+    const payload = decodeJwtPayload(form.licenseKey)
+    return {
+      payload,
+      header,
+      hasRs256Algorithm: header?.alg === 'RS256',
+      isBusinessIdMatch: payload && form.rif
+        ? normalizeRif(payload.businessId) === normalizeRif(form.rif)
+        : true,
+      isHwIdMatch: payload && form.hardwareId
+        ? payload.hwId === form.hardwareId
+        : true,
+      isTokenExpired: payload && payload.exp !== undefined
+        ? Math.floor(Date.now() / 1000) > payload.exp
+        : false
+    }
+  }, [form.licenseKey, form.rif, form.hardwareId])
+
   // Validez derivada por paso (sin mostrar errores hasta que se intente avanzar)
   const stepValid = useMemo(() => {
     if (step === 1) {
       return isValidJwtStructure(form.licenseKey) &&
+             isValidJwtAlgorithm(form.licenseKey) &&
+             tokenValidation.isBusinessIdMatch &&
+             tokenValidation.isHwIdMatch &&
+             !tokenValidation.isTokenExpired &&
              isValidVenezuelanRif(form.rif) &&
              isValidRifCheckDigit(form.rif)
     }
@@ -393,7 +473,7 @@ export default function SetupWizard() {
              form.password === form.confirmPassword
     }
     return false
-  }, [step, form])
+  }, [step, form, tokenValidation])
 
   function handleNext() {
     if (!stepValid) {
@@ -402,6 +482,14 @@ export default function SetupWizard() {
       if (step === 1) {
         if (!isValidJwtStructure(form.licenseKey)) {
           newErrors.licenseKey = 'Pega un token JWT válido (3 partes separadas por puntos).'
+        } else if (!isValidJwtAlgorithm(form.licenseKey)) {
+          newErrors.licenseKey = 'El algoritmo del token debe ser RS256 (firma RSA).'
+        } else if (!tokenValidation.isBusinessIdMatch) {
+          newErrors.licenseKey = 'El token no corresponde a este RIF. Solicita una licencia para este negocio.'
+        } else if (!tokenValidation.isHwIdMatch) {
+          newErrors.licenseKey = 'El token fue generado para otro equipo. Solicita una licencia con el Machine ID de este equipo.'
+        } else if (tokenValidation.isTokenExpired) {
+          newErrors.licenseKey = 'El token ha expirado. Contacta al proveedor para renovarlo.'
         }
         if (!isValidVenezuelanRif(form.rif)) {
           newErrors.rif = 'Formato de RIF inválido. Ejemplo: J-12345678-0 o V-12345678.'
@@ -436,6 +524,17 @@ export default function SetupWizard() {
     setErrors({})
   }
 
+  // Mapeo de códigos de razón del backend a mensajes amigables
+  const FRIENDLY_LICENSE_ERRORS = {
+    INVALID:              'El token no es válido. Verifica que esté completo y sin modificar.',
+    EXPIRED:              'La licencia ha expirado. Contacta al proveedor para renovarla.',
+    HARDWARE_MISMATCH:    'Esta licencia fue generada para otro equipo. Solicita una nueva con el Machine ID actual.',
+    BUSINESS_ID_MISMATCH: 'La licencia no corresponde a este RIF. Verifica que coincida con el registrado.',
+    NOT_FOUND:            'No se encontró la licencia en la base de datos.',
+    NO_PUBLIC_KEY:        'Falta la llave pública de verificación. Contacta al soporte técnico.',
+    CLOCK_MANIPULATION:   'Se detectó manipulación del reloj del sistema. Restaura la hora correcta.'
+  }
+
   async function handleSubmit() {
     if (!stepValid) return
 
@@ -449,7 +548,8 @@ export default function SetupWizard() {
     })
     if (!licenseRes.success) {
       setIsSubmitting(false)
-      setSubmitError(`Licencia inválida: ${licenseRes.error}`)
+      const friendly = FRIENDLY_LICENSE_ERRORS[licenseRes.error] || licenseRes.error || 'No se pudo verificar la licencia.'
+      setSubmitError(friendly)
       return
     }
 
@@ -482,13 +582,35 @@ export default function SetupWizard() {
         <div className="bg-slate-800/50 border border-slate-700 rounded-2xl p-8 shadow-2xl backdrop-blur-sm">
           <StepIndicator current={step} total={TOTAL_STEPS} />
 
-          {step === 1 && <StepLicense data={form} onChange={handleChange} errors={errors} />}
+          {step === 1 && <StepLicense data={form} onChange={handleChange} errors={errors} tokenValidation={tokenValidation} />}
           {step === 2 && <StepBusiness data={form} onChange={handleChange} errors={errors} />}
           {step === 3 && <StepAdmin data={form} onChange={handleChange} errors={errors} />}
 
           {submitError && (
-            <div className="mt-4 p-3 bg-red-900/40 border border-red-700 rounded-lg">
-              <p className="text-sm text-red-300">{submitError}</p>
+            <div className="mt-5 relative overflow-hidden rounded-xl border border-red-800/50 bg-gradient-to-br from-red-950/70 to-red-900/30 p-4 shadow-lg shadow-red-950/20">
+              <div className="flex items-start gap-3">
+                <div className="flex-shrink-0 w-10 h-10 rounded-full bg-red-500/20 border border-red-500/30 flex items-center justify-center">
+                  <span className="text-xl">⚠️</span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-sm font-semibold text-red-200 mb-1">
+                    No se pudo activar la licencia
+                  </h3>
+                  <p className="text-sm text-red-300/90 leading-relaxed">
+                    {submitError}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSubmitError(null)}
+                  className="flex-shrink-0 text-red-400/60 hover:text-red-300 transition-colors p-1 -mt-1 -mr-1"
+                  aria-label="Cerrar error"
+                >
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
             </div>
           )}
 

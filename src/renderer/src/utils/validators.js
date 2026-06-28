@@ -144,6 +144,50 @@ export function decodeJwtHeader(token) {
   }
 }
 
+/**
+ * Decodifica el payload de un JWT sin verificar la firma.
+ * Retorna el objeto del payload (espera: { businessId, hwId, iat, exp })
+ * o null si falla.
+ *
+ * @param {string} token - Token JWT con estructura válida
+ * @returns {object|null} Payload decodificado o null
+ */
+export function decodeJwtPayload(token) {
+  try {
+    if (typeof token !== 'string') return null
+    const parts = token.trim().split('.')
+    if (parts.length !== 3) return null
+    const payloadJson = atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'))
+    return JSON.parse(payloadJson)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Valida que el header del JWT use el algoritmo RS256 (firma RSA).
+ *
+ * @param {string} token - Token JWT con estructura válida
+ * @returns {boolean} true si alg es RS256
+ */
+export function isValidJwtAlgorithm(token) {
+  if (!isValidJwtStructure(token)) return false
+  const header = decodeJwtHeader(token)
+  return header?.alg === 'RS256'
+}
+
+/**
+ * Normaliza un RIF para comparación consistente:
+ * mayúsculas, sin guiones, sin espacios.
+ *
+ * @param {string} rif
+ * @returns {string} RIF normalizado
+ */
+export function normalizeRif(rif) {
+  if (typeof rif !== 'string') return ''
+  return rif.replace(/[\s-]/g, '').toUpperCase()
+}
+
 // ─── Nombre del negocio ─────────────────────────────────────────────────────
 
 /**
