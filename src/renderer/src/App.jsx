@@ -117,12 +117,14 @@ export default function App() {
   // ─── Primera instalación: mostrar wizard directamente ─────────────────────
   // Sin este branch, una PC virgen vería LicenseLockScreen con DB vacía,
   // y el UPDATE de la licencia no persistiría nada (tabla business_settings vacía).
-  if (!licenseStatus.isValid && licenseStatus.reason === NOT_CONFIGURED) {
+  if (view === 'wizard') {
     return <SetupWizard />
   }
 
   // ─── Guardia de licencia: bloquea la app si la licencia es inválida ──────
-  if (!licenseStatus.isValid) {
+  // Se excluye NOT_CONFIGURED porque en una instalación nueva el wizard es el
+  // que determina la vista, no el estado de licencia (que aún no se ha verificado).
+  if (!licenseStatus.isValid && licenseStatus.reason !== NOT_CONFIGURED) {
     return (
       <LicenseLockScreen
         reason={licenseStatus.reason}

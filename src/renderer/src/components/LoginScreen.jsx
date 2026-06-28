@@ -14,7 +14,7 @@ export default function LoginScreen() {
     e.preventDefault()
     setError(null)
 
-    // ValidaciÃ³n mÃ­nima en el frontend antes de invocar el IPC
+    // Validación mínima en el frontend antes de invocar el IPC
     if (!username.trim() || !password) {
       setError('Por favor completa todos los campos.')
       return
@@ -30,8 +30,8 @@ export default function LoginScreen() {
       // Guarda el usuario en el store y redirige al dashboard
       login(response.data)
     } else {
-      // Muestra el mensaje genÃ©rico que viene del proceso principal
-      setError(response.error ?? 'Error al iniciar sesiÃ³n.')
+      // Muestra el mensaje genérico que viene del proceso principal
+      setError(response.error ?? 'Error al iniciar sesión.')
     }
   }
 
@@ -41,7 +41,7 @@ export default function LoginScreen() {
         {/* Cabecera */}
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-white tracking-tight">Reina POS</h1>
-          <p className="text-slate-400 mt-1 text-sm">Inicia sesiÃ³n para continuar</p>
+          <p className="text-slate-400 mt-1 text-sm">Inicia sesión para continuar</p>
         </div>
 
         {/* Tarjeta del formulario */}
@@ -71,7 +71,7 @@ export default function LoginScreen() {
 
             {/* Campo password con toggle de visibilidad */}
             <div className="flex flex-col gap-1">
-              <label className="text-sm font-medium text-slate-300">ContraseÃ±a</label>
+              <label className="text-sm font-medium text-slate-300">Contraseña</label>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
@@ -80,22 +80,22 @@ export default function LoginScreen() {
                     setPassword(e.target.value)
                     setError(null)
                   }}
-                  placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+                  placeholder="••••••••"
                   autoComplete="current-password"
                   className="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2.5
                     text-white placeholder-slate-500 focus:outline-none focus:ring-2
                     focus:ring-indigo-500 transition-colors pr-11"
                 />
-                {/* BotÃ³n para mostrar u ocultar la contraseÃ±a */}
+                {/* Botón para mostrar u ocultar la contraseña */}
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400
                     hover:text-slate-200 transition-colors"
-                  aria-label={showPassword ? 'Ocultar contraseÃ±a' : 'Mostrar contraseÃ±a'}
+                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                 >
                   {showPassword ? (
-                    // Ãcono ojo tachado (ocultar)
+                    // Ícono ojo tachado (ocultar)
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       className="w-5 h-5"
@@ -111,7 +111,7 @@ export default function LoginScreen() {
                       />
                     </svg>
                   ) : (
-                    // Ãcono ojo (mostrar)
+                    // Ícono ojo (mostrar)
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       className="w-5 h-5"
@@ -144,7 +144,7 @@ export default function LoginScreen() {
               </div>
             )}
 
-            {/* BotÃ³n de submit */}
+            {/* Botón de submit */}
             <button
               type="submit"
               disabled={isLoading}
@@ -155,7 +155,7 @@ export default function LoginScreen() {
               {isLoading && (
                 <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
               )}
-              {isLoading ? 'Verificando...' : 'Iniciar SesiÃ³n'}
+              {isLoading ? 'Verificando...' : 'Iniciar Sesión'}
             </button>
           </div>
         </form>

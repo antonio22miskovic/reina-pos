@@ -65,11 +65,11 @@ export function registerSetupHandlers() {
         db.prepare(
           `
           INSERT INTO business_settings
-            (id, business_name, rif, tenant_id, license_key, license_mode,
-             max_nodes, enable_credit_system, enable_cloud_sync)
+            (id, business_name, rif, tenant_id, license_key, license_token,
+             license_mode, max_nodes, enable_credit_system, enable_cloud_sync)
           VALUES
-            (@id, @business_name, @rif, @tenant_id, @license_key, @license_mode,
-             @max_nodes, @enable_credit_system, @enable_cloud_sync)
+            (@id, @business_name, @rif, @tenant_id, @license_key, @license_token,
+             @license_mode, @max_nodes, @enable_credit_system, @enable_cloud_sync)
         `
         ).run({
           id: settingsId,
@@ -77,6 +77,7 @@ export function registerSetupHandlers() {
           rif: payload.rif.trim().toUpperCase(),
           tenant_id: uuidv4(),
           license_key: payload.licenseKey.trim(),
+          license_token: payload.licenseKey.trim(),
           license_mode: 'FLAT',
           max_nodes: 1,
           enable_credit_system: payload.enableCreditSystem ? 1 : 0,

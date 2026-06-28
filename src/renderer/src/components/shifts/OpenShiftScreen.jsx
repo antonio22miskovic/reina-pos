@@ -34,7 +34,7 @@ export default function OpenShiftScreen() {
     setIsSubmitting(false)
 
     if (res.success) {
-      // Guarda el turno reciÃ©n abierto en el store para desbloquear el dashboard
+      // Guarda el turno recién abierto en el store para desbloquear el dashboard
       setActiveShift(res.data)
     } else {
       setError(res.error ?? 'Error al abrir el turno.')
@@ -50,7 +50,7 @@ export default function OpenShiftScreen() {
             className="w-16 h-16 rounded-full bg-indigo-900/50 border border-indigo-700
             flex items-center justify-center mx-auto mb-4"
           >
-            <span className="text-3xl">ðŸ”</span>
+            <span className="text-3xl">🔐</span>
           </div>
           <h1 className="text-2xl font-bold text-white">Apertura de Turno</h1>
           <p className="text-slate-400 text-sm mt-1">
@@ -108,7 +108,7 @@ export default function OpenShiftScreen() {
             {currentRate.rate === 0 && (
               <div className="p-3 bg-amber-900/30 border border-amber-700 rounded-lg">
                 <p className="text-xs text-amber-300">
-                  âš ï¸ No hay tasa BCV configurada. Puedes abrir el turno igualmente.
+                  ⚠️ No hay tasa BCV configurada. Puedes abrir el turno igualmente.
                 </p>
               </div>
             )}
@@ -135,7 +135,7 @@ export default function OpenShiftScreen() {
                   Abriendo turno...
                 </>
               ) : (
-                'ðŸ”“ Abrir Turno'
+                '🔓 Abrir Turno'
               )}
             </button>
           </div>
