@@ -7,7 +7,8 @@ import {
   isValidBusinessName,
   isValidUsername,
   isValidPassword,
-  passwordStrength
+  passwordStrength,
+  formatRif
 } from '../../../src/renderer/src/utils/validators'
 
 // ─── Tests del validador de RIF venezolano ────────────────────────────────────
@@ -72,6 +73,55 @@ describe('isValidVenezuelanRif', () => {
 
   it('rechaza RIF con espacios internos', () => {
     expect(isValidVenezuelanRif('J-1234 5678')).toBe(false)
+  })
+})
+
+// ─── Tests de formatRif (auto-formato visual) ─────────────────────────────
+
+describe('formatRif', () => {
+  it('retorna string vacío para input vacío', () => {
+    expect(formatRif('')).toBe('')
+  })
+
+  it('retorna string vacío para input solo con caracteres especiales', () => {
+    expect(formatRif('.-_!@#$%^&*()')).toBe('')
+  })
+
+  it('retorna string vacío para null/undefined', () => {
+    expect(formatRif(null)).toBe('')
+    expect(formatRif(undefined)).toBe('')
+  })
+
+  it('agrega dash después de la primera letra: "j" → "J-"', () => {
+    expect(formatRif('j')).toBe('J-')
+  })
+
+  it('preserva el dash existente: "J-123" → "J-123"', () => {
+    expect(formatRif('J-123')).toBe('J-123')
+  })
+
+  it('cap en 9 dígitos: "j1234567890" → "J-12345678-9"', () => {
+    expect(formatRif('j1234567890')).toBe('J-12345678-9')
+  })
+
+  it('formatea con check digit: "v123456780" → "V-12345678-0"', () => {
+    expect(formatRif('v123456780')).toBe('V-12345678-0')
+  })
+
+  it('elimina caracteres especiales: "J-12 34 5-6.78" → "J-12345678"', () => {
+    expect(formatRif('J-12 34 5-6.78')).toBe('J-12345678')
+  })
+
+  it('acepta pasted text con formato parcial: "J-12345-678" → "J-12345678"', () => {
+    expect(formatRif('J-12345-678')).toBe('J-12345678')
+  })
+
+  it('auto-uppercase: "v8765432" → "V-8765432"', () => {
+    expect(formatRif('v8765432')).toBe('V-8765432')
+  })
+
+  it('NO filtra letras inválidas: "x12345678" → "X-12345678" (validador rechaza después)', () => {
+    expect(formatRif('x12345678')).toBe('X-12345678')
   })
 })
 

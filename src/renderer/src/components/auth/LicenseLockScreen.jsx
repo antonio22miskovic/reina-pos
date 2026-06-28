@@ -2,7 +2,8 @@ import { useState, useEffect, useMemo } from 'react'
 import {
   isValidVenezuelanRif,
   isValidJwtStructure,
-  decodeJwtHeader
+  decodeJwtHeader,
+  formatRif
 } from '../../utils/validators'
 
 /**
@@ -209,12 +210,12 @@ export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
             <input
               type="text"
               value={rif}
-              onChange={(e) => { setRif(e.target.value.toUpperCase()); setActivateError(null) }}
+              onChange={(e) => { setRif(formatRif(e.target.value)); setActivateError(null) }}
               placeholder="J-7237626382"
               maxLength={12}
               className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2.5
                 text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2
-                focus:ring-indigo-500 transition-colors uppercase"
+                focus:ring-indigo-500 transition-colors"
             />
             {isRifValid && (
               <p className="text-xs text-emerald-400 mt-1">

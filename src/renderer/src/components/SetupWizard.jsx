@@ -7,7 +7,8 @@ import {
   isValidBusinessName,
   isValidUsername,
   isValidPassword,
-  passwordStrength
+  passwordStrength,
+  formatRif
 } from '../utils/validators'
 import { useAppStore } from '../store/appStore'
 
@@ -178,7 +179,7 @@ function StepLicense({ data, onChange, errors }) {
         <input
           type="text"
           value={data.rif}
-          onChange={(e) => onChange('rif', e.target.value.toUpperCase())}
+          onChange={(e) => onChange('rif', formatRif(e.target.value))}
           placeholder="J-12345678-0"
           maxLength={12}
           className={`bg-slate-800 border rounded-lg px-4 py-2.5 text-white placeholder-slate-500

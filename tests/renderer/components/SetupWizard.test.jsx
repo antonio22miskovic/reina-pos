@@ -143,6 +143,48 @@ describe('SetupWizard - Step 1 (Identidad de Licencia)', () => {
     fireEvent.change(rifInput, { target: { value: 'j-00000000-0' } })
     expect(rifInput.value).toBe('J-00000000-0')
   })
+
+  it('auto-formatea el RIF al escribir sin guiones', () => {
+    render(<SetupWizard />)
+
+    const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
+    // Usuario escribe sin guiones
+    fireEvent.change(rifInput, { target: { value: 'v8765432' } })
+    // El formatter debe agregar el guion después de la letra
+    expect(rifInput.value).toBe('V-8765432')
+  })
+
+  it('auto-formatea con check digit cuando hay 9+ dígitos', () => {
+    render(<SetupWizard />)
+
+    const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
+    // Sin guiones, con check digit
+    fireEvent.change(rifInput, { target: { value: 'j123456780' } })
+    // El formatter debe insertar ambos guiones
+    expect(rifInput.value).toBe('J-12345678-0')
+  })
+
+  it('auto-formatea paste con caracteres especiales', () => {
+    render(<SetupWizard />)
+
+    const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
+    // Paste con espacios y puntos
+    fireEvent.change(rifInput, { target: { value: 'J 12.345 678' } })
+    // El formatter limpia y formatea
+    expect(rifInput.value).toBe('J-12345678')
+  })
+
+  it('NO filtra letras inválidas (la validación las rechaza después)', () => {
+    render(<SetupWizard />)
+
+    const rifInput = screen.getByPlaceholderText(/J-12345678-0/i)
+    // Letra no válida (X) pasa al input, pero la validación fallará
+    fireEvent.change(rifInput, { target: { value: 'x12345678' } })
+    expect(rifInput.value).toBe('X-12345678')
+
+    // El botón Siguiente debe estar deshabilitado porque el RIF no es válido
+    expect(screen.getByRole('button', { name: /Siguiente/i })).toBeDisabled()
+  })
 })
 
 // ─── Tests de Step 2 (Negocio) ────────────────────────────────────────────
