@@ -4,6 +4,7 @@ import { useAppStore } from '../store/appStore'
 import { useThemeStore } from '../store/themeStore'
 import { formatRemainingTime, isTrialLicense, isExpiringSoon } from '../utils/licenseTime'
 import Sidebar from './Sidebar'
+import LogoHorizontal from './LogoHorizontal'
 
 /**
  * Hook que carga y mantiene actualizado el estado de la red P2P.
@@ -221,7 +222,7 @@ export default function Layout({ children, currentSection }) {
           >
             ☰
           </button>
-          <span className="text-white font-bold text-lg tracking-tight flex-shrink-0">Reina POS</span>
+          <LogoHorizontal height={22} className="flex-shrink-0" />
         </div>
 
         <div className="flex items-center gap-3 min-w-0 flex-wrap justify-end">

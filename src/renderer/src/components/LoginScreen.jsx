@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAppStore } from '../store/appStore'
+import LogoHorizontal from './LogoHorizontal'
 
 export default function LoginScreen() {
   const login = useAppStore((s) => s.login)
@@ -40,7 +41,7 @@ export default function LoginScreen() {
       <div className="w-full max-w-sm">
         {/* Cabecera */}
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-white tracking-tight">Reina POS</h1>
+          <LogoHorizontal height={36} className="mx-auto" />
           <p className="text-slate-400 mt-1 text-sm">Inicia sesión para continuar</p>
         </div>
 

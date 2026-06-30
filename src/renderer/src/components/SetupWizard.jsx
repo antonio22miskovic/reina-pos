@@ -13,6 +13,7 @@ import {
   formatRif
 } from '../utils/validators'
 import { useAppStore } from '../store/appStore'
+import LogoHorizontal from './LogoHorizontal'
 
 // ─── Componente auxiliar: indicador de paso activo ──────────────────────────
 
@@ -591,7 +592,7 @@ export default function SetupWizard() {
     <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-white tracking-tight">Reina POS</h1>
+          <LogoHorizontal height={36} className="mx-auto" />
           <p className="text-slate-400 mt-1 text-sm">Configuración inicial</p>
         </div>
 

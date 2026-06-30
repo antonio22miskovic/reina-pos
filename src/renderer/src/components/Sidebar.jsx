@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import PropTypes from 'prop-types'
 import { useAppStore } from '../store/appStore'
+import LogoHorizontal from './LogoHorizontal'
 
 const ADMIN_SECTIONS = [
   'home', 'currency', 'inventory', 'products', 'offers',
@@ -60,7 +61,7 @@ export default function Sidebar({ open, onClose, section }) {
           flex flex-col overflow-y-auto`}
       >
         <div className="px-5 py-4 border-b border-slate-700">
-          <span className="text-white font-bold text-lg tracking-tight">Reina POS</span>
+          <LogoHorizontal height={28} />
         </div>
 
         <nav className="flex-1 px-3 py-4 flex flex-col gap-1">
