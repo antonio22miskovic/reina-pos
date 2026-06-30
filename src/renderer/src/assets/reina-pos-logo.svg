@@ -47,6 +47,7 @@
     <path d="M4748 1973 c6 -2 18 -2 25 0 6 3 1 5 -13 5 -14 0 -19 -2 -12 -5z"/>
     <path d="M5393 523 c4 -3 10 -3 14 0 3 4 0 7 -7 7 -7 0 -10 -3 -7 -7z"/>
   </g>
-  <text x="160" y="170" font-family="Georgia, 'Times New Roman', serif" font-size="56" fill="#C59B3C">eina</text>
+  <path d="M187 137 l1.5 -7 l3 3 l3 -6 l3 6 l3 -3 l1.5 7 z" fill="#C59B3C" />
+  <text x="160" y="170" font-family="Georgia, 'Times New Roman', serif" font-size="56" fill="#C59B3C">eına</text>
   <text x="275" y="170" font-family="Georgia, 'Times New Roman', serif" font-size="56" fill="#C59B3C" font-weight="bold">POS</text>
 </svg>
