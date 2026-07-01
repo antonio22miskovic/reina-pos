@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types'
 
-export default function LogoIcon({ width = 40, height = 40, className = '' }) {
+export default function LogoIcon({ width, height, className = '' }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -8,6 +8,7 @@ export default function LogoIcon({ width = 40, height = 40, className = '' }) {
       width={width}
       height={height}
       className={className}
+      preserveAspectRatio="xMidYMid meet"
       aria-label="Reina POS logo"
     >
       <g transform="translate(0,437) scale(0.1,-0.1)" fill="#C59B3C" stroke="none">

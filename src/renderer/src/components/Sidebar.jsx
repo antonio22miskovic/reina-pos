@@ -60,7 +60,7 @@ export default function Sidebar({ open, onClose, section }) {
           ${open ? 'translate-x-0' : '-translate-x-full'}
           flex flex-col overflow-y-auto`}
       >
-        <div className="px-5 py-4 border-b border-slate-700">
+        <div className="pl-3 pr-5 py-4 border-b border-slate-700">
           <LogoHorizontal className="w-48" />
         </div>
 

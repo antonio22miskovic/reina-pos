@@ -41,7 +41,9 @@ export default function LoginScreen() {
       <div className="w-full max-w-sm">
         {/* Cabecera */}
         <div className="flex flex-col items-center mb-10">
-          <LogoHorizontal className="w-96" />
+          <div className="w-96 max-w-full">
+            <LogoHorizontal className="w-full" />
+          </div>
           <p className="text-slate-400 mt-4 text-sm">Inicia sesión para continuar</p>
         </div>
 

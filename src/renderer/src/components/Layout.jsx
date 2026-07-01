@@ -5,6 +5,7 @@ import { useThemeStore } from '../store/themeStore'
 import { formatRemainingTime, isTrialLicense, isExpiringSoon } from '../utils/licenseTime'
 import Sidebar from './Sidebar'
 import LogoHorizontal from './LogoHorizontal'
+import LogoIcon from './LogoIcon'
 
 /**
  * Hook que carga y mantiene actualizado el estado de la red P2P.
@@ -222,7 +223,7 @@ export default function Layout({ children, currentSection }) {
           >
             ☰
           </button>
-          <LogoHorizontal className="w-36 flex-shrink-0" />
+          <LogoIcon className="w-12 h-12" />
         </div>
 
         <div className="flex items-center gap-3 min-w-0 flex-wrap justify-end">

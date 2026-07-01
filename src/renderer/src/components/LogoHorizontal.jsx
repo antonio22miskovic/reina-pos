@@ -4,7 +4,7 @@ export default function LogoHorizontal({ width, height, className = '' }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 800 200"
+      viewBox="-180 0 800 200"
       width={width}
       height={height}
       className={className}
