@@ -170,11 +170,11 @@ export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
     <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
       <div className="w-full max-w-lg flex flex-col gap-6">
 
-        <div className="text-center">
+        <div className="flex flex-col items-center">
           <div className="text-5xl mb-3">{msg.icon}</div>
-          <LogoHorizontal className="w-64 mx-auto" />
-          <p className={`text-lg font-semibold mt-2 ${msg.color}`}>{msg.title}</p>
-          <p className="text-slate-400 text-sm mt-1 max-w-md mx-auto">{msg.subtitle}</p>
+          <LogoHorizontal className="w-64" />
+          <p className={`text-lg font-semibold mt-3 ${msg.color}`}>{msg.title}</p>
+          <p className="text-slate-400 text-sm mt-1 max-w-md text-center">{msg.subtitle}</p>
         </div>
 
         {/* Machine ID */}

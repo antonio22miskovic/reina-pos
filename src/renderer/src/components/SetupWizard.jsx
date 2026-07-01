@@ -591,9 +591,9 @@ export default function SetupWizard() {
   return (
     <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <LogoHorizontal className="w-80 mx-auto" />
-          <p className="text-slate-400 mt-1 text-sm">Configuración inicial</p>
+        <div className="flex flex-col items-center mb-8">
+          <LogoHorizontal className="w-80" />
+          <p className="text-slate-400 mt-3 text-sm">Configuración inicial</p>
         </div>
 
         <div className="bg-slate-800/50 border border-slate-700 rounded-2xl p-8 shadow-2xl backdrop-blur-sm">
