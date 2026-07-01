@@ -222,7 +222,7 @@ export default function Layout({ children, currentSection }) {
           >
             ☰
           </button>
-          <LogoHorizontal height={22} className="flex-shrink-0" />
+          <LogoHorizontal className="w-36 flex-shrink-0" />
         </div>
 
         <div className="flex items-center gap-3 min-w-0 flex-wrap justify-end">

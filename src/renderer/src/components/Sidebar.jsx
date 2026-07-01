@@ -61,7 +61,7 @@ export default function Sidebar({ open, onClose, section }) {
           flex flex-col overflow-y-auto`}
       >
         <div className="px-5 py-4 border-b border-slate-700">
-          <LogoHorizontal height={28} />
+          <LogoHorizontal className="w-48" />
         </div>
 
         <nav className="flex-1 px-3 py-4 flex flex-col gap-1">

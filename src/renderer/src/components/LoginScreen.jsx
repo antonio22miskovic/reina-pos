@@ -40,9 +40,9 @@ export default function LoginScreen() {
     <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
         {/* Cabecera */}
-        <div className="text-center mb-8">
-          <LogoHorizontal height={36} className="mx-auto" />
-          <p className="text-slate-400 mt-1 text-sm">Inicia sesión para continuar</p>
+        <div className="text-center mb-10">
+          <LogoHorizontal className="w-80 mx-auto" />
+          <p className="text-slate-400 mt-4 text-sm">Inicia sesión para continuar</p>
         </div>
 
         {/* Tarjeta del formulario */}

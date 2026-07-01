@@ -172,7 +172,7 @@ export default function LicenseLockScreen({ reason = 'NOT_FOUND', onUnlock }) {
 
         <div className="text-center">
           <div className="text-5xl mb-3">{msg.icon}</div>
-          <LogoHorizontal height={32} className="mx-auto" />
+          <LogoHorizontal className="w-64 mx-auto" />
           <p className={`text-lg font-semibold mt-2 ${msg.color}`}>{msg.title}</p>
           <p className="text-slate-400 text-sm mt-1 max-w-md mx-auto">{msg.subtitle}</p>
         </div>

@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types'
 
-export default function LogoHorizontal({ width, height = 36, className = '' }) {
+export default function LogoHorizontal({ width, height, className = '' }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -8,6 +8,7 @@ export default function LogoHorizontal({ width, height = 36, className = '' }) {
       width={width}
       height={height}
       className={className}
+      preserveAspectRatio="xMidYMid meet"
       aria-label="Reina POS"
     >
       <g transform="translate(15, 200) scale(0.037, -0.037)" fill="#C59B3C" stroke="none">
